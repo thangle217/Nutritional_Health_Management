@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nhom12.nutrition.auth.AuthStore;
+import com.nhom12.nutrition.auth.AuthTokens;
 import com.nhom12.nutrition.shared.config.SecurityConfig;
 import com.nhom12.nutrition.shared.error.BusinessException;
 import com.nhom12.nutrition.shared.error.GlobalExceptionHandler;
@@ -24,6 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,6 +39,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Import({GlobalExceptionHandler.class, SecurityConfig.class, GlobalExceptionHandlerTest.DummyErrorController.class})
 @ActiveProfiles("test")
 class GlobalExceptionHandlerTest {
+
+    @MockitoBean
+    private AuthStore authStore;
+
+    @MockitoBean
+    private AuthTokens authTokens;
 
     @Autowired
     private MockMvc mockMvc;
