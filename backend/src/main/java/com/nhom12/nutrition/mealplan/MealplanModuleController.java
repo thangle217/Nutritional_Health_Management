@@ -68,8 +68,19 @@ public class MealplanModuleController {
         UUID prescription=UUID.randomUUID(), version=UUID.randomUUID();
         UUID patientId=jdbc.queryForObject("SELECT patient_id FROM nutrition.assignment WHERE id=?",UUID.class,r.assignmentId());
         jdbc.update("INSERT INTO nutrition.prescription(id,patient_id,assignment_id,created_by,period_start,period_end) VALUES (?,?,?,?,?,?)",prescription,patientId,r.assignmentId(),u.clinicianId(),r.start(),r.end());
-        jdbc.update("""INSERT INTO nutrition.prescription_version(id,prescription_id,patient_id,version_no,effective_on,through_date,target_kcal,protein_percent,carb_percent,fat_percent,water_ml,avoid_food_notes,patient_instruction,change_reason,created_by)
-                VALUES (?,?,?,1,?,?,?,?,?,?,?,?,?,?,?)""",version,prescription,patientId,r.start(),r.end(),r.targetKcal(),r.proteinPercent(),r.carbPercent(),r.fatPercent(),r.waterMl(),r.avoidFoodNotes(),r.patientInstruction(),null,u.clinicianId());
+        jdbc.update("""
+                INSERT INTO nutrition.prescription_version(
+                    id, prescription_id, patient_id, version_no,
+                    effective_on, through_date, target_kcal,
+                    protein_percent, carb_percent, fat_percent,
+                    water_ml, avoid_food_notes, patient_instruction,
+                    change_reason, created_by
+                )
+                VALUES (?,?,?,1,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                version, prescription, patientId, r.start(), r.end(),
+                r.targetKcal(), r.proteinPercent(), r.carbPercent(), r.fatPercent(),
+                r.waterMl(), r.avoidFoodNotes(), r.patientInstruction(), null, u.clinicianId());
         return jdbc.queryForMap("SELECT * FROM nutrition.prescription_version WHERE id=?",version);
     }
 
@@ -82,8 +93,19 @@ public class MealplanModuleController {
         if(u.role()==Role.DOCTOR && !u.clinicianId().equals(jdbc.queryForObject("SELECT doctor_id FROM nutrition.assignment WHERE id=?",UUID.class,p.get("assignment_id")))) throw forbidden();
         Integer n=jdbc.queryForObject("SELECT COALESCE(MAX(version_no),0)+1 FROM nutrition.prescription_version WHERE prescription_id=?",Integer.class,id);
         UUID version=UUID.randomUUID();
-        jdbc.update("""INSERT INTO nutrition.prescription_version(id,prescription_id,patient_id,version_no,effective_on,through_date,target_kcal,protein_percent,carb_percent,fat_percent,water_ml,change_reason,created_by)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",version,id,p.get("patient_id"),n,r.effectiveOn(),r.throughDate(),r.targetKcal(),r.proteinPercent(),r.carbPercent(),r.fatPercent(),r.waterMl(),r.changeReason(),u.clinicianId());
+        jdbc.update("""
+                INSERT INTO nutrition.prescription_version(
+                    id, prescription_id, patient_id, version_no,
+                    effective_on, through_date, target_kcal,
+                    protein_percent, carb_percent, fat_percent,
+                    water_ml, change_reason, created_by
+                )
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                version, id, p.get("patient_id"), n,
+                r.effectiveOn(), r.throughDate(), r.targetKcal(),
+                r.proteinPercent(), r.carbPercent(), r.fatPercent(),
+                r.waterMl(), r.changeReason(), u.clinicianId());
         return jdbc.queryForMap("SELECT * FROM nutrition.prescription_version WHERE id=?",version);
     }
 
@@ -104,8 +126,18 @@ public class MealplanModuleController {
         CurrentUser u=require(Role.DOCTOR,Role.HEAD_DOCTOR);
         Map<String,Object> source=jdbc.queryForMap("SELECT * FROM nutrition.prescription_day WHERE version_id=? AND plan_date=?",versionId,r.sourceDate());
         UUID target=UUID.randomUUID(); jdbc.update("INSERT INTO nutrition.prescription_day(id,version_id,patient_id,plan_date,copied_from,note) VALUES (?,?,?,?,?,?)",target,versionId,source.get("patient_id"),r.targetDate(),source.get("id"),source.get("note"));
-        jdbc.update("""INSERT INTO nutrition.prescription_item(id,day_id,slot,food_version_id,quantity,unit,warning_code,warning_reason,patient_instruction,override_by,override_at)
-                SELECT gen_random_uuid(),?,slot,food_version_id,quantity,unit,warning_code,warning_reason,patient_instruction,override_by,override_at FROM nutrition.prescription_item WHERE day_id=?""",target,source.get("id"));
+        jdbc.update("""
+                INSERT INTO nutrition.prescription_item(
+                    id, day_id, slot, food_version_id, quantity, unit,
+                    warning_code, warning_reason, patient_instruction,
+                    override_by, override_at
+                )
+                SELECT gen_random_uuid(), ?, slot, food_version_id, quantity, unit,
+                       warning_code, warning_reason, patient_instruction,
+                       override_by, override_at
+                FROM nutrition.prescription_item
+                WHERE day_id=?
+                """, target, source.get("id"));
         return jdbc.queryForMap("SELECT * FROM nutrition.prescription_day WHERE id=?",target);
     }
 
