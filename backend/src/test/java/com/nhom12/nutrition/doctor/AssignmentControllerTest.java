@@ -1,0 +1,105 @@
+package com.nhom12.nutrition.doctor;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.nhom12.nutrition.doctor.dto.AssignmentResponse;
+import com.nhom12.nutrition.doctor.dto.DoctorDashboardResponse;
+import com.nhom12.nutrition.shared.config.SecurityConfig;
+import com.nhom12.nutrition.shared.error.GlobalExceptionHandler;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(controllers = {HeadDoctorAssignmentController.class, DoctorDashboardController.class})
+@Import({GlobalExceptionHandler.class, SecurityConfig.class, CurrentActorProvider.class})
+@ActiveProfiles("test")
+class AssignmentControllerTest {
+
+    private static final String PATIENT_ID = "11111111-1111-4111-8111-111111111111";
+    private static final String DOCTOR_ID = "22222222-2222-4222-8222-222222222222";
+    private static final String HEAD_DOCTOR_ID = "33333333-3333-4333-8333-333333333333";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private AssignmentService assignmentService;
+
+    @Test
+    @WithMockUser(username = DOCTOR_ID, roles = "DOCTOR")
+    void doctorCannotAssignPatients() throws Exception {
+        mockMvc.perform(post("/api/v1/head-doctor/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + PATIENT_ID + "\",\"doctorId\":\"" + DOCTOR_ID + "\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    @WithMockUser(username = PATIENT_ID, roles = "PATIENT")
+    void patientCannotAccessHeadDoctorOrDoctorEndpoints() throws Exception {
+        mockMvc.perform(get("/api/v1/head-doctor/doctors-load"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/doctors/me/dashboard"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = HEAD_DOCTOR_ID, roles = "HEAD_DOCTOR")
+    void headDoctorAssignReturns201() throws Exception {
+        UUID assignmentId = UUID.randomUUID();
+        UUID conversationId = UUID.randomUUID();
+        AssignmentResponse response = new AssignmentResponse(
+                assignmentId,
+                UUID.fromString(PATIENT_ID),
+                UUID.fromString(DOCTOR_ID),
+                UUID.fromString(HEAD_DOCTOR_ID),
+                AssignmentStatus.TRACKING,
+                (short) 1,
+                "Phân công",
+                Instant.now(),
+                null,
+                conversationId,
+                false
+        );
+        when(assignmentService.assignOrTransfer(any(), eq(UUID.fromString(HEAD_DOCTOR_ID))))
+                .thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/head-doctor/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patientId\":\"" + PATIENT_ID + "\",\"doctorId\":\"" + DOCTOR_ID + "\",\"reason\":\"Phân công\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(assignmentId.toString()))
+                .andExpect(jsonPath("$.activeSlot").value(1))
+                .andExpect(jsonPath("$.status").value("TRACKING"))
+                .andExpect(jsonPath("$.conversationId").value(conversationId.toString()));
+    }
+
+    @Test
+    @WithMockUser(username = DOCTOR_ID, roles = "DOCTOR")
+    void doctorCanViewOwnDashboard() throws Exception {
+        when(assignmentService.getMyDashboard(UUID.fromString(DOCTOR_ID)))
+                .thenReturn(new DoctorDashboardResponse(UUID.fromString(DOCTOR_ID), 12L, 30, 2L, "12/30"));
+
+        mockMvc.perform(get("/api/v1/doctors/me/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trackingCount").value(12))
+                .andExpect(jsonPath("$.maxSlots").value(30))
+                .andExpect(jsonPath("$.capacityLabel").value("12/30"));
+    }
+}

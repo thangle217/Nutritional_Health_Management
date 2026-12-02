@@ -1,0 +1,267 @@
+package com.nhom12.nutrition.doctor;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.nhom12.nutrition.audit.SystemSetting;
+import com.nhom12.nutrition.audit.SystemSettingRepository;
+import com.nhom12.nutrition.communication.Conversation;
+import com.nhom12.nutrition.communication.ConversationRepository;
+import com.nhom12.nutrition.doctor.AssignmentRepository.DoctorLoadProjection;
+import com.nhom12.nutrition.doctor.dto.AssignDoctorRequest;
+import com.nhom12.nutrition.doctor.dto.AssignmentResponse;
+import com.nhom12.nutrition.doctor.dto.DoctorDashboardResponse;
+import com.nhom12.nutrition.doctor.dto.DoctorLoadResponse;
+import com.nhom12.nutrition.doctor.dto.DoctorPatientSummaryResponse;
+import com.nhom12.nutrition.intake.AuditEventRecorder;
+import com.nhom12.nutrition.intake.PatientIntakeRepository;
+import com.nhom12.nutrition.patient.IntakeStatus;
+import com.nhom12.nutrition.shared.error.BusinessException;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AssignmentService {
+
+    public static final String MAX_ACTIVE_PATIENTS_KEY = "assignment.max_active_patients";
+    public static final int DEFAULT_MAX_SLOTS = 30;
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final AssignmentRepository assignmentRepository;
+    private final ClinicianRepository clinicianRepository;
+    private final TrackingEventRepository trackingEventRepository;
+    private final PatientIntakeRepository patientIntakeRepository;
+    private final ConversationRepository conversationRepository;
+    private final SystemSettingRepository systemSettingRepository;
+    private final RowLockService rowLockService;
+    private final AuditEventRecorder auditEventRecorder;
+
+    public AssignmentService(
+            AssignmentRepository assignmentRepository,
+            ClinicianRepository clinicianRepository,
+            TrackingEventRepository trackingEventRepository,
+            PatientIntakeRepository patientIntakeRepository,
+            ConversationRepository conversationRepository,
+            SystemSettingRepository systemSettingRepository,
+            RowLockService rowLockService,
+            AuditEventRecorder auditEventRecorder
+    ) {
+        this.assignmentRepository = assignmentRepository;
+        this.clinicianRepository = clinicianRepository;
+        this.trackingEventRepository = trackingEventRepository;
+        this.patientIntakeRepository = patientIntakeRepository;
+        this.conversationRepository = conversationRepository;
+        this.systemSettingRepository = systemSettingRepository;
+        this.rowLockService = rowLockService;
+        this.auditEventRecorder = auditEventRecorder;
+    }
+
+    @Transactional(readOnly = true)
+    public List<DoctorLoadResponse> getDoctorsLoad() {
+        int maxSlots = resolveMaxSlots();
+        return assignmentRepository.findAllDoctorTrackingLoads().stream()
+                .map(row -> new DoctorLoadResponse(
+                        row.getDoctorId(),
+                        row.getFullName(),
+                        row.getRole(),
+                        row.getSpecialty(),
+                        row.getWorkContact(),
+                        row.getTrackingCount(),
+                        maxSlots,
+                        row.getOtherAssignedCount(),
+                        row.getTrackingCount() + "/" + maxSlots
+                ))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<DoctorPatientSummaryResponse> getMyPatients(UUID doctorId, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
+        return assignmentRepository.findActivePatientSummaries(doctorId, PageRequest.of(safePage, safeSize));
+    }
+
+    @Transactional(readOnly = true)
+    public DoctorDashboardResponse getMyDashboard(UUID doctorId) {
+        int maxSlots = resolveMaxSlots();
+        DoctorLoadProjection load = assignmentRepository.findDoctorTrackingLoadByDoctorId(doctorId)
+                .orElseThrow(() -> new BusinessException(
+                        HttpStatus.NOT_FOUND,
+                        "DOCTOR_NOT_FOUND",
+                        "Không tìm thấy hồ sơ bác sĩ"
+                ));
+        return new DoctorDashboardResponse(
+                load.getDoctorId(),
+                load.getTrackingCount(),
+                maxSlots,
+                load.getOtherAssignedCount(),
+                load.getTrackingCount() + "/" + maxSlots
+        );
+    }
+
+    /**
+     * Phân công mới hoặc điều chuyển bệnh nhân sang bác sĩ mới với khóa hàng theo thứ tự cố định
+     * {@code patient -> clinician} nhằm đảm bảo giới hạn tối đa 30 suất {@code TRACKING} (BR-01).
+     */
+    @Transactional
+    public AssignmentResponse assignOrTransfer(AssignDoctorRequest req, UUID actorId) {
+        // Luôn khóa patient trước clinician để chống deadlock khi có 2 luồng điều chuyển chéo.
+        if (!rowLockService.lockPatient(req.patientId())) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "PATIENT_NOT_FOUND", "Không tìm thấy hồ sơ bệnh nhân");
+        }
+        if (!rowLockService.lockClinician(req.doctorId())) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "DOCTOR_NOT_FOUND", "Không tìm thấy bác sĩ");
+        }
+
+        Optional<Assignment> currentOpt = assignmentRepository.findByPatientIdAndEndedAtIsNull(req.patientId());
+        boolean transferred = false;
+
+        if (currentOpt.isEmpty()) {
+            boolean hasVerifiedIntake = patientIntakeRepository.existsByPatientIdAndStatus(
+                    req.patientId(),
+                    IntakeStatus.VERIFIED
+            );
+            if (!hasVerifiedIntake) {
+                throw new BusinessException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "INTAKE_NOT_VERIFIED",
+                        "Bệnh nhân chưa có hồ sơ tiếp nhận được duyệt"
+                );
+            }
+        } else {
+            Assignment current = currentOpt.get();
+            if (current.getDoctorId().equals(req.doctorId())) {
+                if (current.getStatus() == AssignmentStatus.TRACKING) {
+                    throw new BusinessException(
+                            HttpStatus.CONFLICT,
+                            "ALREADY_ASSIGNED_TO_DOCTOR",
+                            "Bệnh nhân đang được bác sĩ này theo dõi"
+                    );
+                }
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "SAME_DOCTOR_INACTIVE_ASSIGNMENT",
+                        "Bệnh nhân đang có phân công tạm dừng với bác sĩ này; sử dụng luồng phục hồi ở Phase B"
+                );
+            }
+
+            transferred = true;
+            current.setStatus(AssignmentStatus.ENDED);
+            current.setEndedAt(Instant.now());
+            current.setActiveSlot(null);
+            assignmentRepository.saveAndFlush(current);
+
+            trackingEventRepository.save(TrackingEvent.of(
+                    current.getId(),
+                    TrackingEventType.ENDED,
+                    actorId,
+                    req.reason()
+            ));
+            // TODO(Phase B / alert sync with pv-thien): Chuyển các alert OPEN/ACKNOWLEDGED sang bác sĩ mới khi điều chuyển.
+        }
+
+        int maxSlots = resolveMaxSlots();
+        List<Assignment> activeAssignments = assignmentRepository
+                .findByDoctorIdAndStatusAndEndedAtIsNullOrderByActiveSlotAsc(
+                        req.doctorId(),
+                        AssignmentStatus.TRACKING
+                );
+        if (activeAssignments.size() >= maxSlots) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "DOCTOR_CAPACITY_FULL",
+                    "Bác sĩ đã đủ " + maxSlots + "/" + maxSlots + " ca theo dõi"
+            );
+        }
+
+        short freeSlot = findSmallestFreeSlot(activeAssignments, maxSlots);
+
+        Assignment created = new Assignment(
+                req.patientId(),
+                req.doctorId(),
+                actorId,
+                AssignmentStatus.TRACKING,
+                freeSlot,
+                req.reason()
+        );
+        try {
+            created = assignmentRepository.saveAndFlush(created);
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "ASSIGNMENT_CONFLICT",
+                    "Không thể phân công do xung đột suất theo dõi hoặc dữ liệu đồng thời"
+            );
+        }
+
+        Conversation conversation = conversationRepository.save(new Conversation(created.getId()));
+
+        TrackingEventType eventType = transferred ? TrackingEventType.TRANSFERRED : TrackingEventType.ASSIGNED;
+        trackingEventRepository.save(TrackingEvent.of(created.getId(), eventType, actorId, req.reason()));
+
+        String auditAction = transferred ? "ASSIGNMENT_TRANSFERRED" : "ASSIGNMENT_CREATED";
+        auditEventRecorder.record(
+                actorId,
+                auditAction,
+                "assignment",
+                created.getId(),
+                req.patientId(),
+                req.reason(),
+                Map.of(
+                        "doctorId", req.doctorId().toString(),
+                        "activeSlot", freeSlot,
+                        "transferred", transferred
+                )
+        );
+
+        return new AssignmentResponse(
+                created.getId(),
+                created.getPatientId(),
+                created.getDoctorId(),
+                created.getAssignedBy(),
+                created.getStatus(),
+                created.getActiveSlot(),
+                created.getReason(),
+                created.getStartedAt(),
+                created.getEndedAt(),
+                conversation.getId(),
+                transferred
+        );
+    }
+
+    private short findSmallestFreeSlot(List<Assignment> activeAssignments, int maxSlots) {
+        Set<Short> occupied = new HashSet<>(activeAssignments.size());
+        for (Assignment a : activeAssignments) {
+            if (a.getActiveSlot() != null) {
+                occupied.add(a.getActiveSlot());
+            }
+        }
+        for (short slot = 1; slot <= maxSlots; slot++) {
+            if (!occupied.contains(slot)) {
+                return slot;
+            }
+        }
+        throw new BusinessException(
+                HttpStatus.CONFLICT,
+                "DOCTOR_CAPACITY_FULL",
+                "Bác sĩ đã đủ " + maxSlots + "/" + maxSlots + " ca theo dõi"
+        );
+    }
+
+    private int resolveMaxSlots() {
+        return systemSettingRepository.findById(MAX_ACTIVE_PATIENTS_KEY)
+                .map(SystemSetting::getValueJson)
+                .filter(JsonNode::canConvertToInt)
+                .map(node -> Math.max(1, Math.min(DEFAULT_MAX_SLOTS, node.asInt(DEFAULT_MAX_SLOTS))))
+                .orElse(DEFAULT_MAX_SLOTS);
+    }
+}
