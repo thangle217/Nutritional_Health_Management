@@ -12,10 +12,10 @@
 ## Checklist giai đoạn
 
 ### Phase A — Sprint 0: Khung React Frontend + Xác thực JWT (**Ưu tiên PR #1**)
-- [ ] Khởi tạo `frontend/` (React + TypeScript + Vite + Tailwind CSS + shadcn/ui + React Router + TanStack Query + React Hook Form + Zod + Recharts + Vitest), `.nvmrc`, `package-lock.json` & `.github/workflows/frontend-ci.yml`
-- [ ] Dựng 5 layout vai trò (`Public`, `Patient` với banner Cổng hạn chế/Đầy đủ, `Doctor`, `HeadDoctor`, `Admin`), `RoleGuard`, 5 semantic status tokens, `apiClient` (`/api/v1`, JWT + refresh rotation, Vite proxy `:5173 -> :8080`) & slot widget dashboard (`SCR-PAT-01`, `SCR-DOC-01`, `SCR-ADM-00`)
-- [ ] Backend Auth: JWT Access/Refresh rotation (`auth_session`), BCrypt, đăng ký `PATIENT` (`patient_code`, `joined_on`), OTP Email (`UC-AUTH-04`), `CurrentUser` helper cho 3 bạn kia dùng chung
-- [ ] Rate-limit & khóa tạm đăng nhập sai (`UC-AUTH-01`), Đổi mật khẩu (`UC-AUTH-02`), Đăng xuất (`UC-AUTH-03`), giao diện `SCR-PUB-01..04`
+- [x] Khởi tạo `frontend/` (React + TypeScript + Vite + Tailwind CSS + shadcn/ui + React Router + TanStack Query + React Hook Form + Zod + Recharts + Vitest), `.nvmrc`, `package-lock.json` & `.github/workflows/frontend-ci.yml`
+- [x] Dựng 5 layout vai trò (`Public`, `Patient` với banner Cổng hạn chế/Đầy đủ, `Doctor`, `HeadDoctor`, `Admin`), `RoleGuard`, 5 semantic status tokens, `apiClient` (`/api/v1`, JWT + refresh rotation, Vite proxy `:5173 -> :8080`) & slot widget dashboard (`SCR-PAT-01`, `SCR-DOC-01`, `SCR-ADM-00`)
+- [x] Backend Auth: JWT Access/Refresh rotation (`auth_session`), BCrypt, đăng ký `PATIENT` (`patient_code`, `joined_on`), OTP Email (`UC-AUTH-04`), `CurrentUser` helper cho 3 bạn kia dùng chung
+- [x] Rate-limit & khóa tạm đăng nhập sai (`UC-AUTH-01`), Đổi mật khẩu (`UC-AUTH-02`), Đăng xuất (`UC-AUTH-03`), giao diện `SCR-PUB-01..04`
 
 ### Phase B — Bảng hỏi Onboarding BMI & Xác minh SĐT
 - [ ] Backend + UI Bảng hỏi ban đầu (`Lưu nháp`, tự tính BMI, lựa chọn `Chưa rõ`) & Verify SĐT OTP (`SCR-PUB-05`, `SCR-PUB-05B`)
@@ -31,4 +31,4 @@
 
 | Ngày | Branch | Commit | Nội dung đã làm | Kết quả Test | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| _(mẫu)_ | `feat/dt-thien/sprint0-fe-core-auth` | `abcd123` | `feat(fe-core): init React Vite shell and JWT auth` | `mvn test PASS; npm run build PASS` | Xóa dòng mẫu khi bắt đầu |
+| 2026-12-02 | `feat/dt-thien/sprint0-fe-core-auth` | `4b4ffbe` | feat(auth): bootstrap NutriCare frontend and JWT authentication | mvn -B test 20/20; npm ci, npm run lint, npm test 9/9, npm run build PASS | Sprint 0. PostgreSQL 17. Browser login, refresh, logout PASS. OTP gateway mocked in tests. |
