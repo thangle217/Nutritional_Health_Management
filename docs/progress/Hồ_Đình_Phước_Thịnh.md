@@ -21,7 +21,7 @@
 - **Chuyển `alert` khi điều chuyển:** Chưa sửa bảng `alert` thuộc phạm vi Phan Viết Thiện; đã đánh dấu `TODO(Phase B / alert sync with pv-thien)` trong `AssignmentService`.
 - **Upload tệp đính kèm:** Giới hạn multipart tạm giữ `1 MB` (mặc định Spring Boot) và lưu tại `./data/uploads` (cấu hình qua `app.storage.root`). Cần Nhóm trưởng nâng giới hạn multipart trong `application.yml` và thêm `data/uploads/` vào `.gitignore`.
 - **Phục hồi từ `PAUSED`/`AUTO_SUSPENDED` (và `WAITING_CAPACITY` khi đủ 30/30):** Sẽ triển khai ở **Phase B** cùng luồng `tracking_pause`.
-- **Auth tạm thời:** `CurrentActorProvider` đọc UUID & role từ `SecurityContextHolder` (`@WithMockUser` trong test); sẽ thay bằng `CurrentUser` từ `auth/` sau khi PR #1 của Đặng Trần Thiện merge.
+- **Auth & `CurrentUser`:** Đã đồng bộ `CurrentActorProvider` với `CurrentUser` (`JwtAuthenticationFilter`) sau khi merge PR #1 từ `origin/main`, vẫn giữ nhánh dự phòng `@WithMockUser` cho test controller.
 - **Test đồng thời ca thứ 31:** `AssignmentConcurrencyIT` kiểm thử 2 thread tranh slot trên PostgreSQL thật khi có biến môi trường `NHOM12_IT_DB_URL` (CI và `mvn -B test` mặc định bỏ qua).
 
 ### Phase B — Tạm dừng theo dõi (`UC-PROF-03`) & Lịch khám (`UC-APPT-01`)
@@ -40,3 +40,4 @@
 | Ngày | Branch | Commit | Nội dung đã làm | Kết quả Test | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-02 | `feat/hdp-thinh/intake-30slots` | `2e7bf3d` | feat(intake,doctor): implement patient intake review and 30-slot assignment lock | mvn -B test PASS (38/38) | Hoan tat BE Phase A UC-PROF-04 va BR-01 |
+| 2026-12-02 | `feat/hdp-thinh/intake-30slots` | `d53daf9` | chore(doctor,intake): sync CurrentActorProvider with Sprint 0 CurrentUser and fix WebMvcTest mocks | mvn -B test PASS (39/39 active, 8 IT skipped) | Dong bo CurrentUser sau khi merge PR #1 |

@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nhom12.nutrition.auth.AuthStore;
+import com.nhom12.nutrition.auth.AuthTokens;
 import com.nhom12.nutrition.doctor.CurrentActorProvider;
 import com.nhom12.nutrition.intake.dto.IntakeResponse;
 import com.nhom12.nutrition.patient.IntakeStatus;
@@ -39,6 +41,12 @@ class IntakeControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private AuthStore authStore;
+
+    @MockitoBean
+    private AuthTokens authTokens;
 
     @MockitoBean
     private IntakeService intakeService;

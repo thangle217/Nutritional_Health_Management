@@ -1,5 +1,6 @@
 package com.nhom12.nutrition.doctor;
 
+import com.nhom12.nutrition.auth.CurrentUser;
 import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.shared.error.BusinessException;
 import java.util.Arrays;
@@ -13,11 +14,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 /**
- * Helper tạm thời trích xuất {@link CurrentActor} từ {@link SecurityContextHolder}.
+ * Trích xuất {@link CurrentActor} từ {@link SecurityContextHolder}.
  *
- * <p>Quy ước trong Phase A & test {@code @WithMockUser}: {@code authentication.getName()} là UUID
- * của {@code app_user} và authority mang tiền tố {@code ROLE_}. Sẽ được thay bằng
- * {@code CurrentUser} từ {@code auth/} sau khi Sprint 0 PR #1 merge.
+ * <p>Ưu tiên đọc principal {@link CurrentUser} do {@code JwtAuthenticationFilter} cung cấp, và giữ
+ * nhánh dự phòng đọc UUID từ {@code authentication.getName()} cho test {@code @WithMockUser}.
  */
 @Component
 public class CurrentActorProvider {
@@ -29,6 +29,11 @@ public class CurrentActorProvider {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Yêu cầu đăng nhập hợp lệ");
+        }
+        if (auth.getPrincipal() instanceof CurrentUser currentUser
+                && currentUser.userId() != null
+                && currentUser.role() != null) {
+            return new CurrentActor(currentUser.userId(), currentUser.role());
         }
         UUID userId;
         try {

@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nhom12.nutrition.auth.AuthStore;
+import com.nhom12.nutrition.auth.AuthTokens;
 import com.nhom12.nutrition.doctor.AssignmentAccessGuard;
 import com.nhom12.nutrition.doctor.CurrentActorProvider;
 import com.nhom12.nutrition.shared.config.SecurityConfig;
@@ -37,6 +39,10 @@ class AttachmentControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @MockitoBean
+    private AuthStore authStore;
+    @MockitoBean
+    private AuthTokens authTokens;
     @MockitoBean
     private AttachmentRepository attachmentRepository;
     @MockitoBean

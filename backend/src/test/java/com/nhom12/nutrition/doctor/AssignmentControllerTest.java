@@ -3,22 +3,30 @@ package com.nhom12.nutrition.doctor;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nhom12.nutrition.auth.AuthStore;
+import com.nhom12.nutrition.auth.AuthTokens;
+import com.nhom12.nutrition.auth.CurrentUser;
+import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.doctor.dto.AssignmentResponse;
 import com.nhom12.nutrition.doctor.dto.DoctorDashboardResponse;
 import com.nhom12.nutrition.shared.config.SecurityConfig;
 import com.nhom12.nutrition.shared.error.GlobalExceptionHandler;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -35,6 +43,12 @@ class AssignmentControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private AuthStore authStore;
+
+    @MockitoBean
+    private AuthTokens authTokens;
 
     @MockitoBean
     private AssignmentService assignmentService;
@@ -101,5 +115,21 @@ class AssignmentControllerTest {
                 .andExpect(jsonPath("$.trackingCount").value(12))
                 .andExpect(jsonPath("$.maxSlots").value(30))
                 .andExpect(jsonPath("$.capacityLabel").value("12/30"));
+    }
+
+    @Test
+    void jwtCurrentUserPrincipalWorksForHeadDoctorLoadEndpoint() throws Exception {
+        UUID headDoctorUuid = UUID.fromString(HEAD_DOCTOR_ID);
+        CurrentUser principal = new CurrentUser(headDoctorUuid, Role.HEAD_DOCTOR, null, headDoctorUuid);
+        var auth = UsernamePasswordAuthenticationToken.authenticated(
+                principal,
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_HEAD_DOCTOR"))
+        );
+        when(assignmentService.getDoctorsLoad()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/head-doctor/doctors-load").with(authentication(auth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
     }
 }
