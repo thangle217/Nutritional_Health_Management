@@ -1,0 +1,14 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { apiClient, ApiError } from '@/services/apiClient'
+import { Button } from '@/components/ui/button'
+import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
+import { StatusBadge } from '@/components/StatusBadge'
+
+export function DeclarationsPage() {
+  const client = useQueryClient(); const [description, setDescription] = useState(''); const [kind, setKind] = useState('ALLERGY'); const [severity, setSeverity] = useState('UNKNOWN')
+  const query = useQuery({ queryKey: ['declarations'], queryFn: () => apiClient<Array<Record<string, unknown>>>('/patients/me/declarations') })
+  const mutation = useMutation({ mutationFn: () => apiClient('/patients/me/declarations', { method: 'POST', body: { kind, description, severity } }), onSuccess: () => { setDescription(''); void client.invalidateQueries({ queryKey: ['declarations'] }) } })
+  if (query.isLoading) return <LoadingState />; if (query.error instanceof ApiError && query.error.response.status === 403) return <ForbiddenState />; if (query.error) return <ErrorState message={(query.error as Error).message} onRetry={() => void query.refetch()} />
+  return <section className="grid gap-5"><header className="portal-banner"><div><h1 className="text-2xl font-extrabold">Bệnh lý và dị ứng</h1><p>Khai báo để bác sĩ phụ trách xem xét.</p></div></header><form className="feature-card grid gap-3" onSubmit={e => { e.preventDefault(); mutation.mutate() }}><label className="form-field">Loại<select className="min-h-11 rounded-xl border border-input bg-white px-3" value={kind} onChange={e => setKind(e.target.value)}><option value="ALLERGY">Dị ứng</option><option value="CONDITION">Bệnh lý</option></select></label><label className="form-field">Mức độ<select className="min-h-11 rounded-xl border border-input bg-white px-3" value={severity} onChange={e => setSeverity(e.target.value)}><option>UNKNOWN</option><option>NON_CRITICAL</option><option>CRITICAL</option></select></label><label className="form-field">Mô tả<textarea className="min-h-24 rounded-xl border border-input bg-white p-3" required value={description} onChange={e => setDescription(e.target.value)} /></label>{mutation.error && <p className="form-error">{(mutation.error as Error).message}</p>}<Button disabled={mutation.isPending}>Gửi khai báo</Button></form>{(query.data ?? []).length === 0 ? <EmptyState message="Bạn chưa có khai báo nào." /> : <div className="grid gap-3">{query.data?.map(item => <article className="feature-card flex items-center justify-between" key={String(item.id)}><div><h2 className="font-bold">{String(item.kind)}</h2><p className="text-sm text-quiet">{String(item.patient_description)}</p></div><StatusBadge label={String(item.status)} tone={item.status === 'CONFIRMED' ? 'success' : item.status === 'DECLINED' ? 'danger' : 'warning'} /></article>)}</div>}</section>
+}

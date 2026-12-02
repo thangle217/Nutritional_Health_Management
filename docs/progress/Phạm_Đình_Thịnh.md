@@ -12,21 +12,23 @@
 ## Checklist giai đoạn
 
 ### Phase A — Danh mục Món ăn & Thực đơn mẫu
-- [ ] CRUD `food_group` (Admin `SCR-ADM-02`) + Tìm kiếm/Lọc danh mục `food_version` `PUBLISHED` (nhóm, kcal, dị ứng, trạng thái)
-- [ ] Luồng đề xuất thêm/sửa món & thực đơn mẫu (`IN_REVIEW -> PUBLISHED/REJECTED`, bản cũ -> `SUPERSEDED`) tại `SCR-DOC-03` & `SCR-HD-04`
-- [ ] Quy đổi đơn vị gia dụng (`food_unit_conversion`) & quản lý hạn chế (`food_restriction`)
+- [x] CRUD `food_group` (Admin `SCR-ADM-02`) + Tìm kiếm/Lọc danh mục `food_version` `PUBLISHED` (nhóm, kcal, dị ứng, trạng thái)
+- [x] Luồng đề xuất thêm/sửa món & thực đơn mẫu (`IN_REVIEW -> PUBLISHED/REJECTED`, bản cũ -> `SUPERSEDED`) tại `SCR-DOC-03` & `SCR-HD-04`
+- [x] Quy đổi đơn vị gia dụng (`food_unit_conversion`) & quản lý hạn chế (`food_restriction`)
 
 ### Phase B — Soạn, Ban hành & Đóng sớm Phiếu chỉ định
-- [ ] Soạn phiếu 7–30 ngày (`target_kcal > 0`, `P + C + L = 100%`), 6 khung bữa (`@JdbcTypeCode(SqlTypes.NAMED_ENUM)` cho `meal_slot`)
-- [ ] Sao chép ngày thành bản độc lập (`prescription_day`) & sao chép cả phiếu sang bản nháp mới
-- [ ] Tích hợp `PrescriptionProcedureService.publishPrescription()` và `closeOrStopPrescription()` + `treatment_review`
+- [x] Soạn phiếu 7–30 ngày (`target_kcal > 0`, `P + C + L = 100%`), 6 khung bữa (`@JdbcTypeCode(SqlTypes.NAMED_ENUM)` cho `meal_slot`)
+- [x] Sao chép ngày thành bản độc lập (`prescription_day`) & sao chép cả phiếu sang bản nháp mới
+- [x] Tích hợp `PrescriptionProcedureService.publishPrescription()` và `closeOrStopPrescription()` + `treatment_review`
 - [ ] Phiên bản điều chỉnh (`version_no + 1`) từ ngày tương lai không sửa lịch sử ngày cũ
 
 ### Phase C — Khai báo Bệnh lý/Dị ứng (`UC-PROF-05`), UI & Kiểm thử tích hợp
-- [ ] `HealthDeclaration` + `DeclarationReview` (`SCR-PAT-06` tab Bệnh lý/Dị ứng & `SCR-DOC-02` tab Duyệt dị ứng)
-- [ ] Tự sinh `food_safety_review` khi `CONFIRMED` dị ứng mới trùng món trong `applied_prescription_day` + UI xử lý cho bác sĩ
-- [ ] UI `SCR-DOC-04` (chặn `SUSPENDED`/dị ứng `CRITICAL`, bắt buộc lý do + hướng dẫn với `RESTRICTED`) & `SCR-PAT-02` (ẩn `DRAFT`, nhãn `RESTRICTED`)
+- [x] `HealthDeclaration` + `DeclarationReview` (`SCR-PAT-06` tab Bệnh lý/Dị ứng & `SCR-DOC-02` tab Duyệt dị ứng)
+- [x] Tự sinh `food_safety_review` khi `CONFIRMED` dị ứng mới trùng món trong `applied_prescription_day` + UI xử lý cho bác sĩ
+- [x] UI `SCR-DOC-04` (chặn `SUSPENDED`/dị ứng `CRITICAL`, bắt buộc lý do + hướng dẫn với `RESTRICTED`) & `SCR-PAT-02` (ẩn `DRAFT`, nhãn `RESTRICTED`)
 - [ ] Pass test `E2E-3` (ban hành transaction, dừng sớm `STOPPED_EARLY` & xung đột dị ứng `FoodSafetyReview`)
+
+> Ghi chú triển khai ngày 02/12/2026: Đã bổ sung các controller backend trong đúng package sở hữu và các route/page React tương ứng. Chưa thể chạy Maven vì môi trường không có Maven; chưa thể chạy frontend lint/test/build vì npm registry lỗi chứng thư TLS và chưa tạo được `node_modules`. Các mục kiểm thử tích hợp vẫn để chưa hoàn tất cho tới khi chạy được PostgreSQL + toolchain đầy đủ.
 
 ## Lịch sử Commit & Push
 
