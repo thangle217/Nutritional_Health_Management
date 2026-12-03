@@ -20,7 +20,7 @@ Tài liệu này là **luật chung** cho mọi AI agent (Antigravity, Claude Co
 
 ### 1.1. Design System & UI Reference đã khóa (NutriCare)
 
-- **Nguồn tham chiếu UI chuẩn (Source of Truth):** `docs/design/nutricare-reference.jsx` (nếu đã có trong repo) — mọi màn hình `SCR-*` và component mới phải bám sát thẩm mỹ, tỷ lệ và bảng màu này, không tự quay về giao diện nền trắng/viền xám mặc định của `shadcn/ui`.
+- **Nguồn tham chiếu UI chuẩn (Source of Truth):** `docs/design/nutricare-reference.jsx` *(bắt buộc mọi AI đọc khi file này được thêm trong PR `feat/dt-thien/ui-design-system-refresh`; ngay trong PR đó, xóa chú thích này để khóa bắt buộc 100%)* — mọi màn hình `SCR-*` và component mới phải bám sát thẩm mỹ, tỷ lệ và bảng màu này, không tự quay về giao diện nền trắng/viền xám mặc định của `shadcn/ui`.
 - **Bảng màu & CSS Variables cố định (đồng bộ trong `frontend/src/index.css`):**
   - Nền trang (`--background`): Kem dịu `#F3EDE0` (`#EAE2D0` cho khung ngoài Bác sĩ).
   - Bề mặt thẻ (`--card`, `--popover`): Kem sáng `#FAF6EE`; viền (`--border` / `--input`): `#E2DAC7` / `#DDD3BD`.
@@ -29,10 +29,12 @@ Tài liệu này là **luật chung** cho mọi AI agent (Antigravity, Claude Co
   - Chữ chính (`--foreground`): `#123832`; chữ phụ (`--muted-foreground`): `#4A5D58` (đảm bảo độ tương phản `>= 4.5:1`).
 - **Typography:** Font **`Be Vietnam Pro`** (Google Fonts / `@fontsource/be-vietnam-pro`), cỡ chữ nội dung chính tối thiểu `14px` (`text-sm`), `12px` (`text-xs`) chỉ dùng cho chú thích phụ (thân thiện cả với người lớn tuổi).
 - **Đặc trưng bố cục từng vai trò (không tự ý đổi thành sidebar nhàm chán):**
+  - **Trang chủ (Public):** Hero toàn màn hình có lớp phủ gradient tối mỏng (scrim) đảm bảo độ tương phản chữ + nút CTA chính nổi bật; giữ bố cục thoáng màu kem `#FAF6EE` / `#EFE8D8`.
   - **Auth (Đăng nhập / Quên mật khẩu):** Chia đôi bằng đường cắt cong S-curve; tranh minh họa bên phải hiển thị **cửa đóng kín ban đêm** khi ẩn mật khẩu và **cửa mở + cảnh bình minh** khi bật icon con mắt.
-  - **Bệnh nhân:** Thanh **Floating Icon Dock tròn đặt chính giữa** trên desktop + **Bottom Tab Bar** trên mobile, **vẫn giữ nguyên banner & phân quyền `Cổng hạn chế` vs `Cổng đầy đủ`** (`PatientLayout`); 4 ô sinh hiệu dùng Dark Vital Cards kèm đồ họa thiết bị SVG riêng biệt.
+  - **Bệnh nhân:** Thanh **Floating Icon Dock tròn đặt chính giữa** trên desktop + **Bottom Tab Bar** trên mobile, **vẫn giữ nguyên banner & phân quyền `Cổng hạn chế` vs `Cổng đầy đủ`** (`PatientLayout`); 4 ô sinh hiệu dùng Dark Vital Cards kèm đồ họa thiết bị SVG riêng biệt; tab **Lịch hẹn** theo luồng *Khám phá chuyên gia & lọc chuyên khoa → Chi tiết bác sĩ & chọn khung giờ trống → Xác nhận đặt lịch → Danh sách lịch hẹn có nút gọi* (không thêm luồng thanh toán/mua gói).
   - **Bác sĩ:** Sidebar 2 tông màu (`#1E5F54` phía trên để chọn bệnh nhân, `#123832` phía dưới hiển thị sinh hiệu của bệnh nhân đang chọn; tải tối đa vẫn là **`30` ca `TRACKING` theo `BR-01`**).
   - **Trưởng khoa:** Header + 4 thẻ KPI đặt trên nền xanh đậm `#123832` / `#1B4D45` độ tương phản cao.
+  - **Admin:** Đồng bộ nền kem `#F3EDE0`, thẻ `#FAF6EE`, dùng `ConfirmDialog` cho mọi thao tác khóa/mở khóa hoặc đổi vai trò và chặn Admin tự khóa/tự đổi quyền chính mình.
 - **Hợp đồng Export dùng chung (Chống gãy import giữa 4 nhánh):** Khi nâng cấp UI/Theme hoặc tách component sang `frontend/src/components/shared/`, **BẮT BUỘC giữ nguyên** các đường dẫn và tên export hiện có mà các thành viên đang import (hoặc giữ file re-export tương thích tại đường dẫn cũ):
   - `@/services/apiClient` (`apiClient`, `ApiError`, `authSession`, `login`)
   - `@/app/authContext` (`useAuth`)
@@ -42,7 +44,7 @@ Tài liệu này là **luật chung** cho mọi AI agent (Antigravity, Claude Co
   - `@/components/StatusBadge` (`StatusBadge`)
   - `@/components/ConfirmDialog` (`ConfirmDialog`)
   - `@/components/ViewState` (`LoadingState`, `EmptyState`, `ErrorState`, `ForbiddenState`)
-  - `@/components/VitalWidgets` (`InteractiveWaterGlass`, `BathroomScaleSVG`, `BloodPressureMonitorSVG`, `GlucometerSVG`)
+  - `@/components/VitalWidgets` (`InteractiveWaterGlass`, `BathroomScaleSVG`, `BloodPressureMonitorSVG`, `GlucometerSVG`, `HeartRateCard`) — *giữ nguyên tên export để không gãy import, nhưng UI bên trong cả 4 chỉ số sinh hiệu bắt buộc hiển thị theo phong cách **Dark Vital Cards (`#0F2420`)** có đồ họa SVG bên trái + thẻ kem nổi `#FAF6EE` bên phải + 2 ô chỉ số phụ phía dưới.*
   - `@/components/ToastProvider` (`ToastProvider`), `@/components/toastContext` (`useToast`)
 
 ---
