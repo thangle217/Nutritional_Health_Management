@@ -20,7 +20,7 @@ Tài liệu này là **luật chung** cho mọi AI agent (Antigravity, Claude Co
 
 ### 1.1. Design System & UI Reference đã khóa (NutriCare)
 
-- **Nguồn tham chiếu UI chuẩn (Source of Truth):** `docs/design/nutricare-reference.jsx` *(bắt buộc mọi AI đọc khi file này được thêm trong PR `feat/dt-thien/ui-design-system-refresh`; ngay trong PR đó, xóa chú thích này để khóa bắt buộc 100%)* — mọi màn hình `SCR-*` và component mới phải bám sát thẩm mỹ, tỷ lệ và bảng màu này, không tự quay về giao diện nền trắng/viền xám mặc định của `shadcn/ui`.
+- **Nguồn tham chiếu UI chuẩn (Source of Truth):** `docs/design/nutricare-reference.jsx` — mọi màn hình `SCR-*` và component mới phải bám sát thẩm mỹ, tỷ lệ và bảng màu này, không tự quay về giao diện nền trắng/viền xám mặc định của `shadcn/ui`.
 - **Bảng màu & CSS Variables cố định (đồng bộ trong `frontend/src/index.css`):**
   - Nền trang (`--background`): Kem dịu `#F3EDE0` (`#EAE2D0` cho khung ngoài Bác sĩ).
   - Bề mặt thẻ (`--card`, `--popover`): Kem sáng `#FAF6EE`; viền (`--border` / `--input`): `#E2DAC7` / `#DDD3BD`.
