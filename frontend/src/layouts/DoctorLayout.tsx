@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Activity, AlertTriangle, Calendar, FileText, LayoutDashboard, LogOut, MessageCircle, PauseCircle, Users } from 'lucide-react'
+import { Activity, AlertTriangle, BarChart3, Calendar, ClipboardList, FileText, LayoutDashboard, LogOut, MessageCircle, PauseCircle, SlidersHorizontal, Users } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -10,12 +10,16 @@ import { DOCTOR_CASE_LIMIT } from '@/utils/format'
 
 const doctorNav = [
   { to: '/doctor', label: 'Tổng quan theo dõi', Icon: LayoutDashboard, end: true },
+  { to: '/doctor/declarations', label: 'Bệnh lý & Dị ứng', Icon: ClipboardList, end: false },
   { to: '/doctor/prescriptions', label: 'Phiếu thực đơn', Icon: FileText, end: false },
+  { to: '/doctor/templates', label: 'Thực đơn mẫu', Icon: Activity, end: false },
   { to: '/doctor/foods', label: 'Kho món ăn', Icon: Activity, end: false },
+  { to: '/doctor/corrections', label: 'Hiệu chỉnh 48h', Icon: SlidersHorizontal, end: false },
   { to: '/doctor/alerts', label: 'Cảnh báo chỉ số', Icon: AlertTriangle, end: false },
   { to: '/doctor/tracking-pauses', label: 'Tạm dừng theo dõi', Icon: PauseCircle, end: false },
   { to: '/doctor/appointments', label: 'Lịch hẹn khám', Icon: Calendar, end: false },
   { to: '/doctor/chat', label: 'Hội thoại bệnh nhân', Icon: MessageCircle, end: false },
+  { to: '/doctor/reports', label: 'Báo cáo', Icon: BarChart3, end: false },
 ]
 
 export function DoctorLayout() {
@@ -37,7 +41,7 @@ export function DoctorLayout() {
   }
 
   return (
-    <div className="min-h-dvh bg-cream-deep p-3 sm:p-6 pb-20 md:pb-8">
+    <div className="min-h-dvh bg-cream-deep p-3 pb-20 sm:p-6 md:pb-8">
       <a className="skip-link" href="#main-content">
         Đến nội dung
       </a>
@@ -58,7 +62,7 @@ export function DoctorLayout() {
                     type="button"
                     variant="outline"
                     disabled={pending}
-                    className="lg:hidden min-h-9 rounded-full border-white/25 bg-white/15 px-3 py-1.5 text-xs text-paper hover:bg-white/25"
+                    className="min-h-9 rounded-full border-white/25 bg-white/15 px-3 py-1.5 text-xs text-paper hover:bg-white/25 lg:hidden"
                   >
                     <LogOut size={14} aria-hidden="true" />
                     <span>Thoát</span>

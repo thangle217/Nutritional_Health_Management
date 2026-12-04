@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, Calendar, Heart, LayoutDashboard, LogOut, MessageCircle, User, Utensils } from 'lucide-react'
+import { BookOpen, Calendar, ClipboardList, Heart, LayoutDashboard, LogOut, MessageCircle, TrendingUp, User, Utensils } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { Brand } from '@/components/Brand'
@@ -11,9 +11,11 @@ import { ApiError, logout } from '@/services/apiClient'
 
 const dockLinks = [
   { to: '/patient', label: 'Tổng quan', shortLabel: 'Tổng quan', Icon: LayoutDashboard, end: true, fullOnly: false },
-  { to: '/patient/prescriptions', label: 'Thực đơn', shortLabel: 'Thực đơn', Icon: Utensils, end: false, fullOnly: true },
-  { to: '/patient/metrics', label: 'Sinh hiệu', shortLabel: 'Sinh hiệu', Icon: Heart, end: false, fullOnly: false },
-  { to: '/patient/journals', label: 'Nhật ký', shortLabel: 'Nhật ký', Icon: BookOpen, end: false, fullOnly: false },
+  { to: '/patient/intake', label: 'Tiếp nhận', shortLabel: 'Tiếp nhận', Icon: ClipboardList, end: false, fullOnly: false },
+  { to: '/patient/prescription', label: 'Thực đơn', shortLabel: 'Thực đơn', Icon: Utensils, end: false, fullOnly: true },
+  { to: '/patient/metrics', label: 'Sinh hiệu', shortLabel: 'Sinh hiệu', Icon: Heart, end: false, fullOnly: true },
+  { to: '/patient/journal', label: 'Nhật ký', shortLabel: 'Nhật ký', Icon: BookOpen, end: false, fullOnly: true },
+  { to: '/patient/progress', label: 'Tiến độ', shortLabel: 'Tiến độ', Icon: TrendingUp, end: false, fullOnly: true },
   { to: '/patient/appointments', label: 'Lịch hẹn', shortLabel: 'Lịch hẹn', Icon: Calendar, end: false, fullOnly: false },
   { to: '/patient/chat', label: 'Tin nhắn', shortLabel: 'Chat', Icon: MessageCircle, end: false, fullOnly: true },
   { to: '/patient/profile', label: 'Hồ sơ', shortLabel: 'Hồ sơ', Icon: User, end: false, fullOnly: false },
@@ -39,7 +41,6 @@ export function PatientLayout() {
   }
 
   const visibleDock = dockLinks.filter((item) => full || !item.fullOnly)
-  const mobileDock = visibleDock.slice(0, 5)
 
   return (
     <div className="page-frame portal-frame">
@@ -49,10 +50,10 @@ export function PatientLayout() {
 
       {/* Desktop Top Header with Center Floating Icon Dock */}
       <header className="portal-header">
-        <div className="shell relative flex items-center justify-between gap-3">
+        <div className="shell flex items-center justify-between gap-3">
           <Brand to="/patient" />
 
-          <nav aria-label="Cổng bệnh nhân" className="patient-dock hidden md:inline-flex">
+          <nav aria-label="Cổng bệnh nhân" className="patient-dock hidden max-w-[60vw] overflow-x-auto md:inline-flex">
             {visibleDock.map(({ to, label, Icon, end }) => (
               <NavLink
                 key={to}
@@ -60,7 +61,7 @@ export function PatientLayout() {
                 end={end}
                 title={label}
                 aria-label={label}
-                className={({ isActive }) => `patient-dock-item ${isActive ? 'active' : ''}`}
+                className={({ isActive }) => `patient-dock-item shrink-0 ${isActive ? 'active' : ''}`}
               >
                 <Icon size={19} aria-hidden="true" />
               </NavLink>
@@ -88,17 +89,20 @@ export function PatientLayout() {
         </div>
       </header>
 
-      {/* Mobile Bottom Tab Bar with clear text labels */}
-      <nav aria-label="Điều hướng di động" className="mobile-bottom-nav">
-        {mobileDock.map(({ to, shortLabel, Icon, end }) => (
+      {/* Mobile Bottom Tab Bar with horizontal scroll so no item is dropped */}
+      <nav
+        aria-label="Điều hướng di động"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around gap-1 overflow-x-auto border-t border-white/10 bg-ink px-2 py-1.5 md:hidden"
+      >
+        {visibleDock.map(({ to, shortLabel, Icon, end }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
-            className={({ isActive }) => `mobile-bottom-item ${isActive ? 'active' : ''}`}
+            className={({ isActive }) => `mobile-bottom-item shrink-0 min-w-[3.75rem] ${isActive ? 'active' : ''}`}
           >
             <Icon size={17} aria-hidden="true" className="shrink-0" />
-            <span className="mt-0.5 max-w-full truncate text-[11px] leading-tight font-bold">{shortLabel}</span>
+            <span className="mt-0.5 text-[10px] leading-tight font-bold whitespace-nowrap">{shortLabel}</span>
           </NavLink>
         ))}
       </nav>

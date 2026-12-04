@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileSpreadsheet, LayoutDashboard, LogOut, Settings, ShieldAlert, Users } from 'lucide-react'
+import { FileSpreadsheet, LayoutDashboard, LogOut, Settings, ShieldAlert, Users, Utensils } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -10,8 +10,9 @@ import { formatVietnamDate } from '@/utils/format'
 const adminNav = [
   { to: '/admin', label: 'Tổng quan', Icon: LayoutDashboard, end: true },
   { to: '/admin/users', label: 'Tài khoản', Icon: Users, end: false },
+  { to: '/admin/foods', label: 'Nhóm thực phẩm', Icon: Utensils, end: false },
   { to: '/admin/settings', label: 'Cấu hình', Icon: Settings, end: false },
-  { to: '/admin/audit', label: 'Nhật ký kiểm toán', Icon: ShieldAlert, end: false },
+  { to: '/admin/audit-logs', label: 'Nhật ký kiểm toán', Icon: ShieldAlert, end: false },
   { to: '/admin/reports', label: 'Báo cáo', Icon: FileSpreadsheet, end: false },
 ]
 
@@ -42,7 +43,7 @@ export function AdminLayout() {
       <div className="bg-ink px-4 pt-5 pb-9 text-paper sm:px-8">
         <div className="mx-auto max-w-7xl space-y-6">
           <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-3">
               <div className="grid size-10 place-items-center rounded-full bg-paper font-extrabold text-ink">N</div>
               <div>
                 <div className="text-base leading-tight font-bold">NutriCare</div>
@@ -52,7 +53,7 @@ export function AdminLayout() {
 
             <nav
               aria-label="Cổng quản trị"
-              className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/15 bg-white/10 p-1.5"
+              className="inline-flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/15 bg-white/10 p-1.5"
             >
               {adminNav.map(({ to, label, Icon, end }) => (
                 <NavLink
@@ -60,7 +61,7 @@ export function AdminLayout() {
                   to={to}
                   end={end}
                   className={({ isActive }) =>
-                    `inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap transition ${
+                    `inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
                       isActive ? 'bg-paper font-bold text-ink' : 'text-[#E6F4EE] hover:bg-white/10'
                     }`
                   }
@@ -71,7 +72,7 @@ export function AdminLayout() {
               ))}
             </nav>
 
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-3">
               <div className="hidden text-right text-xs sm:block">
                 <div className="font-bold text-white">{user?.fullName}</div>
                 <div className="text-[#A7DFCE]">{formatVietnamDate(new Date())}</div>
