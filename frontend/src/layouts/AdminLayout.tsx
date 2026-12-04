@@ -1,5 +1,129 @@
-import { PortalLayout } from './PortalLayout'
+import { useState } from 'react'
+import { FileSpreadsheet, LayoutDashboard, LogOut, Settings, ShieldAlert, Users } from 'lucide-react'
+import { NavLink, Outlet, useNavigate } from 'react-router'
+import { useAuth } from '@/app/authContext'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { useToast } from '@/components/toastContext'
+import { ApiError, logout } from '@/services/apiClient'
+import { formatVietnamDate } from '@/utils/format'
+
+const adminNav = [
+  { to: '/admin', label: 'Tổng quan', Icon: LayoutDashboard, end: true },
+  { to: '/admin/users', label: 'Tài khoản', Icon: Users, end: false },
+  { to: '/admin/settings', label: 'Cấu hình', Icon: Settings, end: false },
+  { to: '/admin/audit', label: 'Nhật ký kiểm toán', Icon: ShieldAlert, end: false },
+  { to: '/admin/reports', label: 'Báo cáo', Icon: FileSpreadsheet, end: false },
+]
 
 export function AdminLayout() {
-  return <PortalLayout title="Cổng quản trị" home="/admin" />
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const [pending, setPending] = useState(false)
+
+  async function signOut() {
+    setPending(true)
+    try {
+      await logout()
+      navigate('/login', { replace: true })
+    } catch (error) {
+      toast(error instanceof ApiError ? error.message : 'Chưa thể đăng xuất. Vui lòng thử lại.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="min-h-dvh bg-cream pb-16">
+      <a className="skip-link" href="#main-content">
+        Đến nội dung
+      </a>
+      {/* High-contrast Deep Pine Header (#123832 / #1B4D45) */}
+      <div className="bg-ink px-4 pt-5 pb-9 text-paper sm:px-8">
+        <div className="mx-auto max-w-7xl space-y-6">
+          <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+            <div className="flex items-center gap-3">
+              <div className="grid size-10 place-items-center rounded-full bg-paper font-extrabold text-ink">N</div>
+              <div>
+                <div className="text-base leading-tight font-bold">NutriCare</div>
+                <div className="text-xs font-semibold text-[#A7DFCE]">Trung tâm Quản trị Hệ thống</div>
+              </div>
+            </div>
+
+            <nav
+              aria-label="Cổng quản trị"
+              className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/15 bg-white/10 p-1.5"
+            >
+              {adminNav.map(({ to, label, Icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  className={({ isActive }) =>
+                    `inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap transition ${
+                      isActive ? 'bg-paper font-bold text-ink' : 'text-[#E6F4EE] hover:bg-white/10'
+                    }`
+                  }
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
+            </nav>
+
+            <div className="flex items-center gap-3">
+              <div className="hidden text-right text-xs sm:block">
+                <div className="font-bold text-white">{user?.fullName}</div>
+                <div className="text-[#A7DFCE]">{formatVietnamDate(new Date())}</div>
+              </div>
+              <ConfirmDialog
+                trigger={
+                  <button
+                    type="button"
+                    disabled={pending}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/12 px-4 py-2 text-xs font-bold text-paper transition hover:bg-white/20"
+                  >
+                    <LogOut size={15} aria-hidden="true" />
+                    <span>Đăng xuất</span>
+                  </button>
+                }
+                title="Đăng xuất khỏi NutriCare?"
+                description="Bạn cần đăng nhập lại để tiếp tục quản trị hệ thống."
+                confirmLabel="Đăng xuất"
+                onConfirm={() => void signOut()}
+              />
+            </div>
+          </header>
+
+          {/* 4 KPI Summary Cards on #1B4D45 */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
+              <div className="text-xs font-semibold text-[#CBEAE0]">Quản lý tài khoản</div>
+              <div className="mt-1 text-2xl font-extrabold text-white">4 Vai trò</div>
+              <div className="mt-1 text-xs text-[#A7DFCE]">Phân quyền & đồng bộ clinician</div>
+            </div>
+            <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
+              <div className="text-xs font-semibold text-[#CBEAE0]">Tham số hệ thống</div>
+              <div className="mt-1 text-2xl font-extrabold text-white">Ngưỡng y khoa</div>
+              <div className="mt-1 text-xs text-[#A7DFCE]">Sinh hiệu & nhắc nhở tự động</div>
+            </div>
+            <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
+              <div className="text-xs font-semibold text-[#CBEAE0]">Kiểm toán bảo mật</div>
+              <div className="mt-1 text-2xl font-extrabold text-white">Audit Log</div>
+              <div className="mt-1 text-xs text-[#A7DFCE]">Ghi vết mọi thao tác nhạy cảm</div>
+            </div>
+            <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
+              <div className="text-xs font-semibold text-[#CBEAE0]">Báo cáo vận hành</div>
+              <div className="mt-1 text-2xl font-extrabold text-white">Xuất CSV</div>
+              <div className="mt-1 text-xs text-[#A7DFCE]">Tổng hợp dữ liệu toàn hệ thống</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-8" id="main-content">
+        <Outlet />
+      </main>
+    </div>
+  )
 }
