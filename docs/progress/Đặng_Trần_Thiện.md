@@ -32,3 +32,5 @@
 | Ngày | Branch | Commit | Nội dung đã làm | Kết quả Test | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-02 | `feat/dt-thien/sprint0-fe-core-auth` | `4b4ffbe` | feat(auth): bootstrap NutriCare frontend and JWT authentication | mvn -B test 20/20; npm ci, npm run lint, npm test 9/9, npm run build PASS | Sprint 0. PostgreSQL 17. Browser login, refresh, logout PASS. OTP gateway mocked in tests. |
+| 2026-12-04 | `feat/dt-thien/ui-design-system-refresh` | `3ba305f` | feat(ui): refresh design system, shared widgets, layouts and auth | npm run lint, npm test (9/9), npm run build PASS | Nâng cấp Design System Kem - Lục bảo, components/shared, layouts và auth |
+| 2026-12-04 | `feat/dt-thien/ui-design-system-refresh` | `f6127c1` | fix(layouts): align route paths, limited portal links and mobile scroll | npm run lint, npm test, npm run build PASS | Đồng bộ route URL các layout và khóa link Cổng hạn chế theo review PR #5 |

@@ -48,6 +48,22 @@ public class Assignment {
     protected Assignment() {
     }
 
+    public Assignment(
+            UUID patientId,
+            UUID doctorId,
+            UUID assignedBy,
+            AssignmentStatus status,
+            Short activeSlot,
+            String reason
+    ) {
+        this.patientId = patientId;
+        this.doctorId = doctorId;
+        this.assignedBy = assignedBy;
+        this.status = status;
+        this.activeSlot = activeSlot;
+        this.reason = reason;
+    }
+
     public UUID getId() {
         return id;
     }
