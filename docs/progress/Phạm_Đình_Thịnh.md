@@ -36,5 +36,4 @@
 
 | Ngày | Branch | Commit | Nội dung đã làm | Kết quả Test | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| 05/12/2026 | `feat/pd-thinh/food-safety-review` | _(commit hiện tại)_ | Sửa DTO camelCase, validation CONDITION và hiển thị lịch thực đơn bệnh nhân | `npm run lint`, `npm test`, `npm run build` PASS; `mvn -B test` PASS tại local | Đã đồng bộ `origin/main` |
 | 2026-12-05 | `feat/pd-thinh/food-safety-review` | `e35d6ec` | fix(pd-thinh): align nutrition response DTOs and declaration validation | npm run lint PASS; npm test PASS (4 files, 11 tests); npm run build PASS; backend mvn -B test PASS on local branch | Fix camelCase response DTOs, patient prescription calendar fields, CONDITION severity null validation, and progress log. |
