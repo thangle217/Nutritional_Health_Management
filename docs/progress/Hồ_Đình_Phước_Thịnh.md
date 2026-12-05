@@ -12,10 +12,17 @@
 ## Checklist giai đoạn
 
 ### Phase A — Tiếp nhận (`UC-PROF-04`) & Phân công 30 ca (`BR-01`)
-- [ ] API + UI Bệnh nhân nộp `patient_intake` (tối đa 1 hồ sơ mở, bắt buộc đã xác minh SĐT), bổ sung/rút, upload/tải `attachment` kiểm tra quyền (`SCR-PAT-07A`)
-- [ ] API + UI Hàng đợi Trưởng khoa duyệt `VERIFIED / NEEDS_INFORMATION / DECLINED` kèm `audit_event` (`SCR-HD-01B`)
-- [ ] API xem tải `doctor_tracking_load` + phân công/điều chuyển khóa hàng `patient -> clinician` chống vượt 30 suất `TRACKING` (`SCR-HD-02`)
-- [ ] Điều chuyển bác sĩ đóng ca cũ (`ENDED`), khóa quyền 403 BS cũ, bàn giao alert mở & tạo `conversation` mới
+- [ ] API + UI Bệnh nhân nộp `patient_intake` (tối đa 1 hồ sơ mở, bắt buộc đã xác minh SĐT), bổ sung/rút, upload/tải `attachment` kiểm tra quyền (`SCR-PAT-07A`) — **Đã xong Backend (`IntakeService`, `PatientIntakeController`, `AttachmentController`, `LocalFileStorageService`); chờ PR #1 merge để làm UI**
+- [ ] API + UI Hàng đợi Trưởng khoa duyệt `VERIFIED / NEEDS_INFORMATION / DECLINED` kèm `audit_event` (`SCR-HD-01B`) — **Đã xong Backend (`HeadDoctorIntakeController`, `JpaAuditEventRecorder`); chờ PR #1 merge để làm UI**
+- [ ] API xem tải `doctor_tracking_load` + phân công/điều chuyển khóa hàng `patient -> clinician` chống vượt 30 suất `TRACKING` (`SCR-HD-02`) — **Đã xong Backend (`AssignmentService`, `JpaRowLockService`, `HeadDoctorAssignmentController`, `DoctorDashboardController`); chờ PR #1 merge để làm UI**
+- [ ] Điều chuyển bác sĩ đóng ca cũ (`ENDED`), khóa quyền 403 BS cũ, bàn giao alert mở & tạo `conversation` mới — **Đã xong đóng ca cũ `ENDED`, khóa 403 qua `AssignmentAccessGuard`, tạo `conversation` mới & ghi `tracking_event` + `audit_event`; phần bàn giao `alert` mở tạm hoãn chờ phối hợp `alert/` (Phan Viết Thiện)**
+
+#### Ghi chú Phase A & Việc cần phối hợp
+- **Chuyển `alert` khi điều chuyển:** Chưa sửa bảng `alert` thuộc phạm vi Phan Viết Thiện; đã đánh dấu `TODO(Phase B / alert sync with pv-thien)` trong `AssignmentService`.
+- **Upload tệp đính kèm:** Giới hạn multipart tạm giữ `1 MB` (mặc định Spring Boot) và lưu tại `./data/uploads` (cấu hình qua `app.storage.root`). Cần Nhóm trưởng nâng giới hạn multipart trong `application.yml` và thêm `data/uploads/` vào `.gitignore`.
+- **Phục hồi từ `PAUSED`/`AUTO_SUSPENDED` (và `WAITING_CAPACITY` khi đủ 30/30):** Sẽ triển khai ở **Phase B** cùng luồng `tracking_pause`.
+- **Auth & `CurrentUser`:** Đã đồng bộ `CurrentActorProvider` với `CurrentUser` (`JwtAuthenticationFilter`) sau khi merge PR #1 từ `origin/main`, vẫn giữ nhánh dự phòng `@WithMockUser` cho test controller.
+- **Test đồng thời ca thứ 31:** `AssignmentConcurrencyIT` kiểm thử 2 thread tranh slot trên PostgreSQL thật khi có biến môi trường `NHOM12_IT_DB_URL` (CI và `mvn -B test` mặc định bỏ qua).
 
 ### Phase B — Tạm dừng theo dõi (`UC-PROF-03`) & Lịch khám (`UC-APPT-01`)
 - [ ] API + UI `tracking_pause` (nộp, rút `PENDING`, duyệt `APPROVED/REJECTED`, tạo khẩn cấp) + phục hồi về `TRACKING` hoặc `WAITING_CAPACITY`
@@ -32,4 +39,5 @@
 
 | Ngày | Branch | Commit | Nội dung đã làm | Kết quả Test | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| _(mẫu)_ | `feat/hdp-thinh/intake-30slots` | `abcd123` | `feat(intake): implement patient intake review and 30-slot lock` | `mvn test PASS` | Xóa dòng mẫu khi bắt đầu |
+| 2026-12-02 | `feat/hdp-thinh/intake-30slots` | `2e7bf3d` | feat(intake,doctor): implement patient intake review and 30-slot assignment lock | mvn -B test PASS (38/38) | Hoan tat BE Phase A UC-PROF-04 va BR-01 |
+| 2026-12-02 | `feat/hdp-thinh/intake-30slots` | `d53daf9` | chore(doctor,intake): sync CurrentActorProvider with Sprint 0 CurrentUser and fix WebMvcTest mocks | mvn -B test PASS (39/39 active, 8 IT skipped) | Dong bo CurrentUser sau khi merge PR #1 |
