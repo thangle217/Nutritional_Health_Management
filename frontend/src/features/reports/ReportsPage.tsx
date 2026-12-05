@@ -1,0 +1,116 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Download } from 'lucide-react'
+import { useAuth } from '@/app/authContext'
+import { useToast } from '@/components/toastContext'
+import { Button } from '@/components/ui/button'
+import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
+import { ApiError } from '@/services/apiClient'
+import { reportsApi } from './api'
+
+const CLINICAL_REPORTS = [
+  { id: 1, label: '1. Tuân thủ nhật ký' },
+  { id: 2, label: '2. Lệch Calo & Cảnh báo Vàng' },
+  { id: 3, label: '3. Cảnh báo Đỏ & SLA' },
+  { id: 4, label: '4. Tải theo dõi Bác sĩ' },
+  { id: 5, label: '5. Hiệu chỉnh sau 48h' },
+  { id: 6, label: '6. Sự kiện BR-06 / BR-07' },
+]
+
+export function ReportsPage() {
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'ADMIN'
+  const available = isAdmin ? [{ id: 7, label: '7. Vận hành & Tác vụ nền (Admin)' }] : CLINICAL_REPORTS
+
+  const [reportId, setReportId] = useState<number>(isAdmin ? 7 : 1)
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [exporting, setExporting] = useState(false)
+  const toast = useToast()
+
+  const query = useQuery({
+    queryKey: ['report', reportId, from, to],
+    queryFn: () => reportsApi.getReport(reportId, from || undefined, to || undefined),
+  })
+
+  async function handleExport() {
+    setExporting(true)
+    try {
+      await reportsApi.downloadCsv(reportId, from || undefined, to || undefined)
+      toast(`Đã xuất file report-${reportId}.csv`)
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Lỗi xuất CSV')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  return (
+    <section className="grid gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-paper p-5">
+        <div>
+          <h1 className="text-2xl font-extrabold">Báo cáo tổng hợp &amp; Xuất CSV</h1>
+          <p className="mt-1 text-sm text-quiet">
+            Dữ liệu lịch sử giữ đúng bác sĩ phụ trách tại thời điểm phát sinh và kiểm tra quyền ngay lúc xuất CSV.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="date" aria-label="Từ ngày" value={from} onChange={(e) => setFrom(e.target.value)}
+            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper" />
+          <input type="date" aria-label="Đến ngày" value={to} onChange={(e) => setTo(e.target.value)}
+            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper" />
+          <Button variant="outline" disabled={exporting} onClick={() => void handleExport()}>
+            <Download size={16} /> Xuất CSV
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {available.map(r => (
+          <Button key={r.id} variant={reportId === r.id ? 'primary' : 'outline'} onClick={() => setReportId(r.id)}>
+            {r.label}
+          </Button>
+        ))}
+      </div>
+
+      {query.isPending && <LoadingState />}
+      {query.error instanceof ApiError && query.error.response.status === 403 && <ForbiddenState />}
+      {query.isError && !(query.error instanceof ApiError && query.error.response.status === 403) && (
+        <ErrorState message="Chưa tải được dữ liệu báo cáo." onRetry={() => void query.refetch()} />
+      )}
+
+      {query.data && (
+        <div className="grid gap-3 rounded-2xl border border-line bg-paper p-5">
+          <div>
+            <h2 className="text-lg font-bold">{query.data.title}</h2>
+            <p className="text-xs text-quiet">{query.data.scopeDescription} • Kỳ: {query.data.fromDate} &rarr; {query.data.toDate}</p>
+          </div>
+          {query.data.rows.length === 0 ? (
+            <EmptyState message="Không có bản ghi nào trong kỳ báo cáo." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-line bg-accent/50">
+                    {query.data.columns.map(col => (
+                      <th key={col.key} className="px-3 py-2 font-bold">{col.label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {query.data.rows.map((row, idx) => (
+                    <tr key={idx} className="border-b border-line/60">
+                      {query.data.columns.map(col => (
+                        <td key={col.key} className="px-3 py-2">{String(row[col.key] ?? '—')}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
