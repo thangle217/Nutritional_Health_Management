@@ -13,6 +13,7 @@ import com.nhom12.nutrition.communication.Attachment;
 import com.nhom12.nutrition.communication.AttachmentRepository;
 import com.nhom12.nutrition.communication.FileStorageService;
 import com.nhom12.nutrition.communication.FileStorageService.StoredFile;
+import com.nhom12.nutrition.doctor.AssignmentRepository;
 import com.nhom12.nutrition.doctor.ClinicianRepository;
 import com.nhom12.nutrition.intake.dto.AttachmentResponse;
 import com.nhom12.nutrition.intake.dto.CreateIntakeRequest;
@@ -56,6 +57,8 @@ class IntakeServiceTest {
     @Mock
     private ClinicianRepository clinicianRepository;
     @Mock
+    private AssignmentRepository assignmentRepository;
+    @Mock
     private AuditEventRecorder auditEventRecorder;
 
     private IntakeService intakeService;
@@ -73,6 +76,7 @@ class IntakeServiceTest {
                 patientRepository,
                 appUserRepository,
                 clinicianRepository,
+                assignmentRepository,
                 auditEventRecorder
         );
     }

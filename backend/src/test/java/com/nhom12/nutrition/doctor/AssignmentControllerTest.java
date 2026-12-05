@@ -13,6 +13,8 @@ import com.nhom12.nutrition.auth.AuthStore;
 import com.nhom12.nutrition.auth.AuthTokens;
 import com.nhom12.nutrition.auth.CurrentUser;
 import com.nhom12.nutrition.auth.Role;
+import com.nhom12.nutrition.doctor.dto.ActiveAssignmentItemResponse;
+import com.nhom12.nutrition.doctor.dto.AssignmentCandidateResponse;
 import com.nhom12.nutrition.doctor.dto.AssignmentResponse;
 import com.nhom12.nutrition.doctor.dto.DoctorDashboardResponse;
 import com.nhom12.nutrition.shared.config.SecurityConfig;
@@ -131,5 +133,36 @@ class AssignmentControllerTest {
         mockMvc.perform(get("/api/v1/head-doctor/doctors-load").with(authentication(auth)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
+    @WithMockUser(username = HEAD_DOCTOR_ID, roles = "HEAD_DOCTOR")
+    void headDoctorCanListCandidatesAndActiveAssignments() throws Exception {
+        UUID patientUuid = UUID.fromString(PATIENT_ID);
+        UUID doctorUuid = UUID.fromString(DOCTOR_ID);
+        UUID intakeId = UUID.randomUUID();
+        UUID assignmentId = UUID.randomUUID();
+
+        when(assignmentService.getAssignmentCandidates()).thenReturn(List.of(
+                new AssignmentCandidateResponse(
+                        patientUuid, 1001L, "Nguyễn Văn A", intakeId, Instant.now(), doctorUuid, "BS. Trần B"
+                )
+        ));
+        when(assignmentService.getActiveAssignments(null)).thenReturn(List.of(
+                new ActiveAssignmentItemResponse(
+                        assignmentId, patientUuid, 1001L, "Nguyễn Văn A",
+                        doctorUuid, "BS. Trần B", AssignmentStatus.TRACKING, (short) 1, Instant.now()
+                )
+        ));
+
+        mockMvc.perform(get("/api/v1/head-doctor/assignment-candidates"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].patientId").value(PATIENT_ID))
+                .andExpect(jsonPath("$[0].fullName").value("Nguyễn Văn A"));
+
+        mockMvc.perform(get("/api/v1/head-doctor/assignments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].assignmentId").value(assignmentId.toString()))
+                .andExpect(jsonPath("$[0].activeSlot").value(1));
     }
 }

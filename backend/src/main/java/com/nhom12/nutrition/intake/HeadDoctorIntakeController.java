@@ -3,12 +3,12 @@ package com.nhom12.nutrition.intake;
 import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.doctor.CurrentActor;
 import com.nhom12.nutrition.doctor.CurrentActorProvider;
+import com.nhom12.nutrition.doctor.dto.PageResponse;
 import com.nhom12.nutrition.intake.dto.IntakeResponse;
 import com.nhom12.nutrition.intake.dto.ReviewIntakeRequest;
 import com.nhom12.nutrition.patient.IntakeStatus;
 import jakarta.validation.Valid;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,7 +35,7 @@ public class HeadDoctorIntakeController {
     }
 
     @GetMapping
-    public Page<IntakeResponse> listIntakes(
+    public PageResponse<IntakeResponse> listIntakes(
             @RequestParam(required = false) IntakeStatus status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size

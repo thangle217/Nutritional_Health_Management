@@ -3,7 +3,7 @@ package com.nhom12.nutrition.doctor;
 import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.doctor.dto.DoctorDashboardResponse;
 import com.nhom12.nutrition.doctor.dto.DoctorPatientSummaryResponse;
-import org.springframework.data.domain.Page;
+import com.nhom12.nutrition.doctor.dto.PageResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,7 +27,7 @@ public class DoctorDashboardController {
     }
 
     @GetMapping("/patients")
-    public Page<DoctorPatientSummaryResponse> getMyPatients(
+    public PageResponse<DoctorPatientSummaryResponse> getMyPatients(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
