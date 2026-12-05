@@ -54,6 +54,12 @@ public class FoodModuleController {
         return jdbc.queryForList("SELECT id, name, active FROM nutrition.food_group ORDER BY name");
     }
 
+    @GetMapping("/food-groups")
+    public List<Map<String, Object>> readableGroups() {
+        require(Role.PATIENT, Role.DOCTOR, Role.HEAD_DOCTOR, Role.ADMIN);
+        return jdbc.queryForList("SELECT id, name, active FROM nutrition.food_group WHERE active=true ORDER BY name");
+    }
+
     @PostMapping("/admin/food-groups")
     public Map<String, Object> createGroup(@Valid @RequestBody GroupRequest request) {
         UUID id = UUID.randomUUID();

@@ -10,7 +10,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -61,7 +60,7 @@ public class MealplanModuleController {
     @Transactional
     public Map<String,Object> createPrescription(@Valid @RequestBody PrescriptionRequest r) {
         CurrentUser u=require(Role.DOCTOR,Role.HEAD_DOCTOR);
-        validatePeriod(r.start(),r.end()); validateMacros(r.proteinPercent(),r.carbPercent(),r.fatPercent());
+        PrescriptionRules.validatePeriod(r.start(), r.end()); PrescriptionRules.validateMacros(r.proteinPercent(), r.carbPercent(), r.fatPercent());
         if(r.targetKcal().signum()<=0) throw bad("TARGET_KCAL_REQUIRED","Mục tiêu kcal phải lớn hơn 0");
         Integer owned=jdbc.queryForObject("SELECT count(*) FROM nutrition.assignment WHERE id=? AND doctor_id=? AND status='TRACKING'",Integer.class,r.assignmentId(),u.clinicianId());
         if(u.role()==Role.DOCTOR && (owned==null || owned==0)) throw forbidden();
@@ -87,7 +86,7 @@ public class MealplanModuleController {
     @PostMapping("/prescriptions/{id}/versions")
     @Transactional
     public Map<String,Object> createVersion(@PathVariable UUID id,@Valid @RequestBody VersionRequest r) {
-        CurrentUser u=require(Role.DOCTOR,Role.HEAD_DOCTOR); validatePeriod(r.effectiveOn(),r.throughDate()); validateMacros(r.proteinPercent(),r.carbPercent(),r.fatPercent());
+        CurrentUser u=require(Role.DOCTOR,Role.HEAD_DOCTOR); PrescriptionRules.validatePeriod(r.effectiveOn(), r.throughDate()); PrescriptionRules.validateMacros(r.proteinPercent(), r.carbPercent(), r.fatPercent());
         if(r.targetKcal().signum()<=0) throw bad("TARGET_KCAL_REQUIRED","Mục tiêu kcal phải lớn hơn 0");
         Map<String,Object> p=jdbc.queryForMap("SELECT * FROM nutrition.prescription WHERE id=?",id);
         if(u.role()==Role.DOCTOR && !u.clinicianId().equals(jdbc.queryForObject("SELECT doctor_id FROM nutrition.assignment WHERE id=?",UUID.class,p.get("assignment_id")))) throw forbidden();
@@ -110,11 +109,16 @@ public class MealplanModuleController {
     }
 
     @PostMapping("/prescriptions/versions/{versionId}/publish")
-    public void publish(@PathVariable UUID versionId) { CurrentUser u=require(Role.DOCTOR,Role.HEAD_DOCTOR); procedures.publishPrescription(versionId,u.clinicianId()); }
+    public void publish(@PathVariable UUID versionId) {
+        CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        requirePrescriptionAccess(prescriptionIdForVersion(versionId), u);
+        procedures.publishPrescription(versionId, u.clinicianId());
+    }
 
     @PostMapping("/prescriptions/{id}/close")
     public void close(@PathVariable UUID id,@Valid @RequestBody CloseRequest r) {
-        CurrentUser u=require(Role.DOCTOR,Role.HEAD_DOCTOR);
+        CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        requirePrescriptionAccess(id, u);
         if(r.reason().isBlank()) throw bad("REASON_REQUIRED","Đóng phiếu phải có lý do");
         if (!List.of("CLOSED", "CANCELLED", "STOPPED_EARLY").contains(r.status())) throw bad("INVALID_CLOSE_STATUS","Trạng thái đóng phiếu không hợp lệ");
         procedures.closeOrStopPrescription(id,u.clinicianId(),PrescriptionStatus.valueOf(r.status()),r.reason(),r.actualEndDate());
@@ -123,7 +127,8 @@ public class MealplanModuleController {
     @PostMapping("/prescriptions/versions/{versionId}/days/copy")
     @Transactional
     public Map<String,Object> copyDay(@PathVariable UUID versionId,@Valid @RequestBody CopyDayRequest r) {
-        CurrentUser u=require(Role.DOCTOR,Role.HEAD_DOCTOR);
+        CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        requirePrescriptionAccess(prescriptionIdForVersion(versionId), u);
         Map<String,Object> source=jdbc.queryForMap("SELECT * FROM nutrition.prescription_day WHERE version_id=? AND plan_date=?",versionId,r.sourceDate());
         UUID target=UUID.randomUUID(); jdbc.update("INSERT INTO nutrition.prescription_day(id,version_id,patient_id,plan_date,copied_from,note) VALUES (?,?,?,?,?,?)",target,versionId,source.get("patient_id"),r.targetDate(),source.get("id"),source.get("note"));
         jdbc.update("""
@@ -149,7 +154,8 @@ public class MealplanModuleController {
 
     @PostMapping("/prescriptions/versions/{versionId}/days")
     public Map<String,Object> addDay(@PathVariable UUID versionId,@Valid @RequestBody DayRequest r) {
-        require(Role.DOCTOR,Role.HEAD_DOCTOR);
+        CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        requirePrescriptionAccess(prescriptionIdForVersion(versionId), u);
         Map<String,Object> version=jdbc.queryForMap("SELECT * FROM nutrition.prescription_version WHERE id=?",versionId);
         UUID id=UUID.randomUUID();
         jdbc.update("INSERT INTO nutrition.prescription_day(id,version_id,patient_id,plan_date,note) VALUES (?,?,?,?,?)",id,versionId,version.get("patient_id"),r.planDate(),r.note());
@@ -158,20 +164,45 @@ public class MealplanModuleController {
 
     @PostMapping("/prescriptions/days/{dayId}/items")
     public Map<String,Object> addItem(@PathVariable UUID dayId,@Valid @RequestBody ItemRequest r) {
-        require(Role.DOCTOR,Role.HEAD_DOCTOR);
+        CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        requirePrescriptionAccess(prescriptionIdForDay(dayId), u);
+        if (!List.of("BREAKFAST", "AM_SNACK", "LUNCH", "PM_SNACK", "DINNER", "EVENING_SNACK").contains(r.slot())) {
+            throw bad("INVALID_MEAL_SLOT", "Khung bữa không hợp lệ");
+        }
         Map<String,Object> food=jdbc.queryForMap("SELECT f.status FROM nutrition.food_version fv JOIN nutrition.food f ON f.id=fv.food_id WHERE fv.id=?",r.foodVersionId());
         if("SUSPENDED".equals(food.get("status"))) throw bad("FOOD_SUSPENDED","Không thể dùng món đang bị đình chỉ");
         if("RESTRICTED".equals(r.warningCode()) && (r.warningReason()==null || r.warningReason().isBlank() || r.patientInstruction()==null || r.patientInstruction().isBlank())) throw bad("RESTRICTED_CONFIRMATION_REQUIRED","Món hạn chế cần lý do và hướng dẫn bệnh nhân");
         UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO nutrition.prescription_item(id,day_id,slot,food_version_id,quantity,unit,warning_code,warning_reason,patient_instruction,override_by,override_at) VALUES (?,?,?,?,?,?,?,?,?,?,CASE WHEN ? IS NULL THEN NULL ELSE now() END)",id,dayId,r.slot(),r.foodVersionId(),r.quantity(),r.unit(),r.warningCode(),r.warningReason(),r.patientInstruction(),r.warningCode()==null?null:SecurityContextHelper.requireCurrentUser().clinicianId(),r.warningCode());
+        jdbc.update("INSERT INTO nutrition.prescription_item(id,day_id,slot,food_version_id,quantity,unit,warning_code,warning_reason,patient_instruction,override_by,override_at) VALUES (?, ?, ?::nutrition.meal_slot, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE now() END)",id,dayId,r.slot(),r.foodVersionId(),r.quantity(),r.unit(),r.warningCode(),r.warningReason(),r.patientInstruction(),r.warningCode()==null?null:u.clinicianId(),r.warningCode());
         return jdbc.queryForMap("SELECT * FROM nutrition.prescription_item WHERE id=?",id);
     }
 
     @GetMapping("/prescriptions/my-calendar")
     public List<Map<String,Object>> calendar() { CurrentUser u=require(Role.PATIENT); return jdbc.queryForList("SELECT * FROM nutrition.patient_prescription_calendar WHERE patient_id=? ORDER BY plan_date",u.patientId()); }
 
-    private void validatePeriod(LocalDate s,LocalDate e){ long d=ChronoUnit.DAYS.between(s,e)+1; if(d<7||d>30) throw bad("INVALID_PERIOD","Phiếu phải dài từ 7 đến 30 ngày"); }
-    private void validateMacros(BigDecimal p,BigDecimal c,BigDecimal f){ if(p.add(c).add(f).compareTo(BigDecimal.valueOf(100))!=0) throw bad("MACRO_TOTAL_INVALID","P+C+L phải bằng 100%"); }
+    private UUID prescriptionIdForVersion(UUID versionId) {
+        try {
+            return jdbc.queryForObject("SELECT prescription_id FROM nutrition.prescription_version WHERE id=?", UUID.class, versionId);
+        } catch (RuntimeException ex) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "PRESCRIPTION_VERSION_NOT_FOUND", "Không tìm thấy phiên bản phiếu chỉ định");
+        }
+    }
+    private UUID prescriptionIdForDay(UUID dayId) {
+        try {
+            return jdbc.queryForObject("SELECT pv.prescription_id FROM nutrition.prescription_day pd JOIN nutrition.prescription_version pv ON pv.id=pd.version_id WHERE pd.id=?", UUID.class, dayId);
+        } catch (RuntimeException ex) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "PRESCRIPTION_DAY_NOT_FOUND", "Không tìm thấy ngày trong phiếu chỉ định");
+        }
+    }
+    private void requirePrescriptionAccess(UUID prescriptionId, CurrentUser user) {
+        if (user.role() == Role.HEAD_DOCTOR) return;
+        Integer allowed = jdbc.queryForObject("""
+                SELECT count(*) FROM nutrition.prescription p
+                JOIN nutrition.assignment a ON a.id=p.assignment_id
+                WHERE p.id=? AND a.doctor_id=? AND a.status='TRACKING'
+                """, Integer.class, prescriptionId, user.clinicianId());
+        if (allowed == null || allowed == 0) throw forbidden();
+    }
     private CurrentUser require(Role... roles){CurrentUser u=SecurityContextHelper.requireCurrentUser();for(Role r:roles)if(u.role()==r)return u;throw forbidden();}
     private static BusinessException bad(String c,String m){return new BusinessException(HttpStatus.BAD_REQUEST,c,m);} private static BusinessException forbidden(){return new BusinessException(HttpStatus.FORBIDDEN,"FORBIDDEN","Bạn không có quyền thực hiện thao tác này");}
     public record TemplateRequest(@NotBlank String name){} public record ReviewRequest(@NotBlank String result,String note){}

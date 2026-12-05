@@ -43,6 +43,20 @@ public class ClinicalModuleController {
         return jdbc.queryForMap("SELECT * FROM nutrition.health_declaration WHERE id=?", id);
     }
 
+    @GetMapping("/declarations")
+    public List<Map<String, Object>> assignedDeclarations() {
+        CurrentUser user = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        if (user.role() == Role.HEAD_DOCTOR) {
+            return jdbc.queryForList("SELECT * FROM nutrition.health_declaration WHERE status IN ('PENDING','NEEDS_INFORMATION') ORDER BY submitted_at");
+        }
+        return jdbc.queryForList("""
+                SELECT hd.* FROM nutrition.health_declaration hd
+                JOIN nutrition.assignment a ON a.patient_id=hd.patient_id
+                WHERE a.doctor_id=? AND a.status='TRACKING'
+                ORDER BY hd.submitted_at
+                """, user.clinicianId());
+    }
+
     @PostMapping("/declarations/{id}/reviews")
     @Transactional
     public Map<String, Object> review(@PathVariable UUID id, @Valid @RequestBody ReviewRequest r) {
