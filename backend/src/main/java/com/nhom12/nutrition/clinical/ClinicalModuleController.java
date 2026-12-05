@@ -27,39 +27,39 @@ public class ClinicalModuleController {
     public ClinicalModuleController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     @GetMapping("/patients/me/declarations")
-    public List<Map<String, Object>> myDeclarations() {
+    public List<DeclarationResponse> myDeclarations() {
         CurrentUser user = require(Role.PATIENT);
-        return jdbc.queryForList("SELECT * FROM nutrition.health_declaration WHERE patient_id=? ORDER BY submitted_at DESC", user.patientId());
+        return jdbc.queryForList("SELECT id, patient_id, kind, condition_id, allergen_id, patient_description, status, severity, submitted_at FROM nutrition.health_declaration WHERE patient_id=? ORDER BY submitted_at DESC", user.patientId()).stream().map(this::declarationResponse).toList();
     }
 
     @PostMapping("/patients/me/declarations")
     @Transactional
-    public Map<String, Object> create(@Valid @RequestBody DeclarationRequest r) {
+    public DeclarationResponse create(@Valid @RequestBody DeclarationRequest r) {
         CurrentUser user = require(Role.PATIENT);
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO nutrition.health_declaration(id,patient_id,kind,condition_id,allergen_id,patient_description,severity)
                 VALUES (?,?,?,?,?,?,?)""", id, user.patientId(), r.kind(), r.conditionId(), r.allergenId(), r.description(), r.severity());
-        return jdbc.queryForMap("SELECT * FROM nutrition.health_declaration WHERE id=?", id);
+        return declarationResponse(jdbc.queryForMap("SELECT id, patient_id, kind, condition_id, allergen_id, patient_description, status, severity, submitted_at FROM nutrition.health_declaration WHERE id=?", id));
     }
 
     @GetMapping("/declarations")
-    public List<Map<String, Object>> assignedDeclarations() {
+    public List<DeclarationResponse> assignedDeclarations() {
         CurrentUser user = require(Role.DOCTOR, Role.HEAD_DOCTOR);
         if (user.role() == Role.HEAD_DOCTOR) {
-            return jdbc.queryForList("SELECT * FROM nutrition.health_declaration WHERE status IN ('PENDING','NEEDS_INFORMATION') ORDER BY submitted_at");
+            return jdbc.queryForList("SELECT id, patient_id, kind, condition_id, allergen_id, patient_description, status, severity, submitted_at FROM nutrition.health_declaration WHERE status IN ('PENDING','NEEDS_INFORMATION') ORDER BY submitted_at").stream().map(this::declarationResponse).toList();
         }
         return jdbc.queryForList("""
                 SELECT hd.* FROM nutrition.health_declaration hd
                 JOIN nutrition.assignment a ON a.patient_id=hd.patient_id
                 WHERE a.doctor_id=? AND a.status='TRACKING'
                 ORDER BY hd.submitted_at
-                """, user.clinicianId());
+                """, user.clinicianId()).stream().map(this::declarationResponse).toList();
     }
 
     @PostMapping("/declarations/{id}/reviews")
     @Transactional
-    public Map<String, Object> review(@PathVariable UUID id, @Valid @RequestBody ReviewRequest r) {
+    public DeclarationResponse review(@PathVariable UUID id, @Valid @RequestBody ReviewRequest r) {
         CurrentUser user = require(Role.DOCTOR, Role.HEAD_DOCTOR);
         Map<String, Object> declaration = declaration(id);
         UUID patientId = (UUID) declaration.get("patient_id");
@@ -82,20 +82,20 @@ public class ClinicalModuleController {
                     WHERE hd.id=?
                     ON CONFLICT (declaration_id,day_id) DO NOTHING""", user.clinicianId(), id);
         }
-        return jdbc.queryForMap("SELECT * FROM nutrition.health_declaration WHERE id=?", id);
+        return declarationResponse(jdbc.queryForMap("SELECT id, patient_id, kind, condition_id, allergen_id, patient_description, status, severity, submitted_at FROM nutrition.health_declaration WHERE id=?", id));
     }
 
     @GetMapping("/food-safety-reviews")
-    public List<Map<String, Object>> safetyReviews() {
+    public List<SafetyReviewResponse> safetyReviews() {
         CurrentUser user = require(Role.DOCTOR, Role.HEAD_DOCTOR);
-        if (user.role() == Role.HEAD_DOCTOR) return jdbc.queryForList("SELECT * FROM nutrition.food_safety_review WHERE state <> 'CLOSED' ORDER BY created_at");
+        if (user.role() == Role.HEAD_DOCTOR) return jdbc.queryForList("SELECT id, patient_id, declaration_id, day_id, plan_date, state, created_at, resolution FROM nutrition.food_safety_review WHERE state <> 'CLOSED' ORDER BY created_at").stream().map(this::safetyResponse).toList();
         return jdbc.queryForList("""
                 SELECT fsr.* FROM nutrition.food_safety_review fsr JOIN nutrition.assignment a ON a.patient_id=fsr.patient_id
-                WHERE a.doctor_id=? AND a.status='TRACKING' AND fsr.state <> 'CLOSED'""", user.clinicianId());
+                WHERE a.doctor_id=? AND a.status='TRACKING' AND fsr.state <> 'CLOSED'""", user.clinicianId()).stream().map(this::safetyResponse).toList();
     }
 
     @PostMapping("/food-safety-reviews/{id}/resolve")
-    public Map<String, Object> resolve(@PathVariable UUID id, @Valid @RequestBody ResolveRequest r) {
+    public SafetyReviewResponse resolve(@PathVariable UUID id, @Valid @RequestBody ResolveRequest r) {
         CurrentUser user = require(Role.DOCTOR, Role.HEAD_DOCTOR);
         int count = user.role() == Role.HEAD_DOCTOR
                 ? jdbc.update("UPDATE nutrition.food_safety_review SET state='CLOSED',resolved_at=now(),resolution=?,assignee_id=? WHERE id=?", r.resolution(), user.clinicianId(), id)
@@ -103,13 +103,17 @@ public class ClinicalModuleController {
                     UPDATE nutrition.food_safety_review fsr SET state='CLOSED',resolved_at=now(),resolution=?,assignee_id=?
                     WHERE fsr.id=? AND EXISTS (SELECT 1 FROM nutrition.assignment a WHERE a.patient_id=fsr.patient_id AND a.doctor_id=? AND a.status='TRACKING')""", r.resolution(), user.clinicianId(), id, user.clinicianId());
         if (count == 0) throw forbidden();
-        return jdbc.queryForMap("SELECT * FROM nutrition.food_safety_review WHERE id=?", id);
+        return safetyResponse(jdbc.queryForMap("SELECT id, patient_id, declaration_id, day_id, plan_date, state, created_at, resolution FROM nutrition.food_safety_review WHERE id=?", id));
     }
 
     private Map<String,Object> declaration(UUID id) { try { return jdbc.queryForMap("SELECT * FROM nutrition.health_declaration WHERE id=?", id); } catch (Exception e) { throw new BusinessException(HttpStatus.NOT_FOUND,"DECLARATION_NOT_FOUND","Không tìm thấy khai báo"); } }
+    private DeclarationResponse declarationResponse(Map<String, Object> row) { return new DeclarationResponse((UUID) row.get("id"), (UUID) row.get("patient_id"), (String) row.get("kind"), (UUID) row.get("condition_id"), (UUID) row.get("allergen_id"), (String) row.get("patient_description"), (String) row.get("status"), (String) row.get("severity"), row.get("submitted_at") == null ? null : row.get("submitted_at").toString()); }
+    private SafetyReviewResponse safetyResponse(Map<String, Object> row) { return new SafetyReviewResponse((UUID) row.get("id"), (UUID) row.get("patient_id"), (UUID) row.get("declaration_id"), (UUID) row.get("day_id"), row.get("plan_date") == null ? null : row.get("plan_date").toString(), (String) row.get("state"), row.get("created_at") == null ? null : row.get("created_at").toString(), (String) row.get("resolution")); }
     private CurrentUser require(Role... roles) { CurrentUser u=SecurityContextHelper.requireCurrentUser(); for(Role r:roles) if(u.role()==r) return u; throw forbidden(); }
     private static BusinessException forbidden() { return new BusinessException(HttpStatus.FORBIDDEN,"FORBIDDEN","Bạn không có quyền trên hồ sơ này"); }
     public record DeclarationRequest(@NotBlank String kind, UUID conditionId, UUID allergenId, String description, String severity) {}
     public record ReviewRequest(@NotBlank String result, String severity, String reply) {}
     public record ResolveRequest(@NotBlank String resolution) {}
+    public record DeclarationResponse(UUID id, UUID patientId, String kind, UUID conditionId, UUID allergenId, String patientDescription, String status, String severity, String submittedAt) {}
+    public record SafetyReviewResponse(UUID id, UUID patientId, UUID declarationId, UUID dayId, String planDate, String state, String createdAt, String resolution) {}
 }

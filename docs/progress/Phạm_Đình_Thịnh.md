@@ -28,7 +28,7 @@
 - [x] UI `SCR-DOC-04` (chặn `SUSPENDED`/dị ứng `CRITICAL`, bắt buộc lý do + hướng dẫn với `RESTRICTED`) & `SCR-PAT-02` (ẩn `DRAFT`, nhãn `RESTRICTED`)
 - [ ] Pass test `E2E-3` (ban hành transaction, dừng sớm `STOPPED_EARLY` & xung đột dị ứng `FoodSafetyReview`)
 
-> Ghi chú triển khai ngày 02/12/2026: Đã bổ sung các controller backend trong đúng package sở hữu và các route/page React tương ứng. Chưa thể chạy Maven vì môi trường không có Maven; chưa thể chạy frontend lint/test/build vì npm registry lỗi chứng thư TLS và chưa tạo được `node_modules`. Các mục kiểm thử tích hợp vẫn để chưa hoàn tất cho tới khi chạy được PostgreSQL + toolchain đầy đủ.
+> Ghi chú triển khai ngày 05/12/2026: Đã đồng bộ `origin/main`, xử lý ownership phiếu, kiểu `meal_slot`, DTO camelCase cho các response chính và validation khai báo dị ứng/bệnh lý.
 
 ## Lịch sử Commit & Push
 
@@ -36,4 +36,5 @@
 
 | Ngày | Branch | Commit | Nội dung đã làm | Kết quả Test | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| _(mẫu)_ | `feat/pd-thinh/prescriptions-publish` | `abcd123` | `feat(mealplan): add prescription copy-day and publish API` | `mvn test PASS` | Xóa dòng mẫu khi bắt đầu |
+| 05/12/2026 | `feat/pd-thinh/food-safety-review` | _(commit hiện tại)_ | Sửa DTO camelCase, validation CONDITION và hiển thị lịch thực đơn bệnh nhân | `npm run lint`, `npm test`, `npm run build` PASS; `mvn -B test` PASS tại local | Đã đồng bộ `origin/main` |
+| 2026-12-05 | `feat/pd-thinh/food-safety-review` | `e35d6ec` | fix(pd-thinh): align nutrition response DTOs and declaration validation | npm run lint PASS; npm test PASS (4 files, 11 tests); npm run build PASS; backend mvn -B test PASS on local branch | Fix camelCase response DTOs, patient prescription calendar fields, CONDITION severity null validation, and progress log. |

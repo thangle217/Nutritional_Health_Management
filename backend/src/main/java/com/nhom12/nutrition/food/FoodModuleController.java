@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.sql.ResultSet;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,11 +35,11 @@ public class FoodModuleController {
     public FoodModuleController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     @GetMapping("/foods")
-    public List<Map<String, Object>> foods(@RequestParam(required = false) String q,
+    public List<FoodResponse> foods(@RequestParam(required = false) String q,
                                            @RequestParam(required = false) UUID groupId,
                                            @RequestParam(required = false) String status) {
         String effective = status == null ? "PUBLISHED" : status;
-        return jdbc.queryForList("""
+        return jdbc.query("""
                 SELECT fv.id, fv.food_id, fv.version_no, fv.food_group_id, fv.name, fv.preparation,
                        fv.base_unit, fv.base_quantity, fv.kcal, fv.protein_g, fv.carb_g, fv.fat_g,
                        fv.fiber_g, fv.sugar_g, fv.sodium_mg, fv.cholesterol_mg, fv.status,
@@ -46,7 +47,13 @@ public class FoodModuleController {
                 FROM nutrition.food_version fv JOIN nutrition.food f ON f.id = fv.food_id
                 WHERE fv.status = ? AND (?::uuid IS NULL OR fv.food_group_id = ?)
                   AND (?::text IS NULL OR lower(fv.name) LIKE lower('%' || ? || '%'))
-                ORDER BY fv.name, fv.version_no DESC""", effective, groupId, groupId, q, q);
+                ORDER BY fv.name, fv.version_no DESC""", (ResultSet rs, int rowNum) -> new FoodResponse(
+                rs.getObject("id", UUID.class), rs.getObject("food_id", UUID.class), rs.getInt("version_no"),
+                rs.getObject("food_group_id", UUID.class), rs.getString("name"), rs.getString("preparation"),
+                rs.getString("base_unit"), rs.getBigDecimal("base_quantity"), rs.getBigDecimal("kcal"),
+                rs.getBigDecimal("protein_g"), rs.getBigDecimal("carb_g"), rs.getBigDecimal("fat_g"),
+                rs.getBigDecimal("fiber_g"), rs.getBigDecimal("sugar_g"), rs.getBigDecimal("sodium_mg"),
+                rs.getBigDecimal("cholesterol_mg"), rs.getString("status"), rs.getString("food_status")), effective, groupId, groupId, q, q);
     }
 
     @GetMapping("/admin/food-groups")
@@ -55,9 +62,10 @@ public class FoodModuleController {
     }
 
     @GetMapping("/food-groups")
-    public List<Map<String, Object>> readableGroups() {
+    public List<FoodGroupResponse> readableGroups() {
         require(Role.PATIENT, Role.DOCTOR, Role.HEAD_DOCTOR, Role.ADMIN);
-        return jdbc.queryForList("SELECT id, name, active FROM nutrition.food_group WHERE active=true ORDER BY name");
+        return jdbc.query("SELECT id, name, active FROM nutrition.food_group WHERE active=true ORDER BY name",
+                (ResultSet rs, int rowNum) -> new FoodGroupResponse(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("active")));
     }
 
     @PostMapping("/admin/food-groups")
@@ -178,6 +186,11 @@ public class FoodModuleController {
     public record StatusRequest(@NotBlank String status, String reason) {}
     public record ConversionRequest(@NotBlank String unit, @DecimalMin("0.0001") BigDecimal toBaseUnit) {}
     public record RestrictionRequest(UUID conditionId, boolean overrideAllowed, @NotBlank String reason) {}
+    public record FoodGroupResponse(UUID id, String name, boolean active) {}
+    public record FoodResponse(UUID id, UUID foodId, int versionNo, UUID foodGroupId, String name, String preparation,
+                               String baseUnit, BigDecimal baseQuantity, BigDecimal kcal, BigDecimal proteinG,
+                               BigDecimal carbG, BigDecimal fatG, BigDecimal fiberG, BigDecimal sugarG,
+                               BigDecimal sodiumMg, BigDecimal cholesterolMg, String status, String foodStatus) {}
     public record FoodRequest(@NotNull UUID foodGroupId, @NotBlank String name, String preparation,
                               @NotBlank String baseUnit, @DecimalMin("0.001") BigDecimal baseQuantity,
                               @DecimalMin("0") BigDecimal kcal, @DecimalMin("0") BigDecimal proteinG,

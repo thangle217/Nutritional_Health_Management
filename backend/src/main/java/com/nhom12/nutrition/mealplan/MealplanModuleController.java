@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.sql.ResultSet;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,9 +32,10 @@ public class MealplanModuleController {
     public MealplanModuleController(JdbcTemplate jdbc, PrescriptionProcedureService procedures) { this.jdbc=jdbc; this.procedures=procedures; }
 
     @GetMapping("/meal-plan-templates")
-    public List<Map<String,Object>> templates() {
+    public List<TemplateResponse> templates() {
         require(Role.DOCTOR, Role.HEAD_DOCTOR);
-        return jdbc.queryForList("SELECT * FROM nutrition.meal_template_version WHERE status IN ('IN_REVIEW','PUBLISHED') ORDER BY name, version_no DESC");
+        return jdbc.query("SELECT id, template_id, version_no, name, status FROM nutrition.meal_template_version WHERE status IN ('IN_REVIEW','PUBLISHED') ORDER BY name, version_no DESC",
+                (rs, rowNum) -> new TemplateResponse(rs.getObject("id", UUID.class), rs.getObject("template_id", UUID.class), rs.getInt("version_no"), rs.getString("name"), rs.getString("status")));
     }
 
     @PostMapping("/meal-plan-templates")
@@ -178,7 +180,21 @@ public class MealplanModuleController {
     }
 
     @GetMapping("/prescriptions/my-calendar")
-    public List<Map<String,Object>> calendar() { CurrentUser u=require(Role.PATIENT); return jdbc.queryForList("SELECT * FROM nutrition.patient_prescription_calendar WHERE patient_id=? ORDER BY plan_date",u.patientId()); }
+    public List<CalendarResponse> calendar() {
+        CurrentUser u = require(Role.PATIENT);
+        return jdbc.query("SELECT plan_date, day_id, version_id, prescription_id, target_kcal, protein_percent, carb_percent, fat_percent, water_ml, display_state FROM nutrition.patient_prescription_calendar WHERE patient_id=? ORDER BY plan_date",
+                (ResultSet rs, int rowNum) -> new CalendarResponse(
+                        rs.getObject("plan_date", LocalDate.class),
+                        rs.getObject("day_id", UUID.class),
+                        rs.getObject("version_id", UUID.class),
+                        rs.getObject("prescription_id", UUID.class),
+                        rs.getBigDecimal("target_kcal"),
+                        rs.getBigDecimal("protein_percent"),
+                        rs.getBigDecimal("carb_percent"),
+                        rs.getBigDecimal("fat_percent"),
+                        rs.getInt("water_ml"),
+                        rs.getString("display_state")), u.patientId());
+    }
 
     private UUID prescriptionIdForVersion(UUID versionId) {
         try {
@@ -206,9 +222,13 @@ public class MealplanModuleController {
     private CurrentUser require(Role... roles){CurrentUser u=SecurityContextHelper.requireCurrentUser();for(Role r:roles)if(u.role()==r)return u;throw forbidden();}
     private static BusinessException bad(String c,String m){return new BusinessException(HttpStatus.BAD_REQUEST,c,m);} private static BusinessException forbidden(){return new BusinessException(HttpStatus.FORBIDDEN,"FORBIDDEN","Bạn không có quyền thực hiện thao tác này");}
     public record TemplateRequest(@NotBlank String name){} public record ReviewRequest(@NotBlank String result,String note){}
+    public record TemplateResponse(UUID id, UUID templateId, int versionNo, String name, String status) {}
     public record PrescriptionRequest(@NotNull UUID assignmentId,@NotNull LocalDate start,@NotNull LocalDate end,@NotNull @DecimalMin("0.01") BigDecimal targetKcal,@NotNull BigDecimal proteinPercent,@NotNull BigDecimal carbPercent,@NotNull BigDecimal fatPercent,@NotNull @DecimalMin("1") Integer waterMl,String avoidFoodNotes,String patientInstruction){}
     public record VersionRequest(@NotNull LocalDate effectiveOn,@NotNull LocalDate throughDate,@NotNull @DecimalMin("0.01") BigDecimal targetKcal,@NotNull BigDecimal proteinPercent,@NotNull BigDecimal carbPercent,@NotNull BigDecimal fatPercent,@NotNull @DecimalMin("1") Integer waterMl,@NotBlank String changeReason){}
     public record CloseRequest(@NotBlank String status,@NotBlank String reason,LocalDate actualEndDate){} public record CopyDayRequest(@NotNull LocalDate sourceDate,@NotNull LocalDate targetDate){}
     public record DayRequest(@NotNull LocalDate planDate,String note){}
     public record ItemRequest(@NotBlank String slot,@NotNull UUID foodVersionId,@NotNull @DecimalMin("0.001") BigDecimal quantity,@NotBlank String unit,String warningCode,String warningReason,String patientInstruction){}
+    public record CalendarResponse(LocalDate planDate, UUID dayId, UUID versionId, UUID prescriptionId,
+                                   BigDecimal targetKcal, BigDecimal proteinPercent, BigDecimal carbPercent,
+                                   BigDecimal fatPercent, int waterMl, String displayState) {}
 }
