@@ -8,8 +8,11 @@ import java.util.UUID;
 public record IntakeResponse(
         UUID id,
         UUID patientId,
+        String patientFullName,
+        Long patientCode,
         boolean previouslyExaminedHere,
         UUID requestedDoctorId,
+        String requestedDoctorName,
         String facilityVisitRef,
         String declarationNotes,
         IntakeStatus status,

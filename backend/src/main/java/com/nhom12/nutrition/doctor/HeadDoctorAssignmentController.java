@@ -1,11 +1,14 @@
 package com.nhom12.nutrition.doctor;
 
 import com.nhom12.nutrition.auth.Role;
+import com.nhom12.nutrition.doctor.dto.ActiveAssignmentItemResponse;
 import com.nhom12.nutrition.doctor.dto.AssignDoctorRequest;
+import com.nhom12.nutrition.doctor.dto.AssignmentCandidateResponse;
 import com.nhom12.nutrition.doctor.dto.AssignmentResponse;
 import com.nhom12.nutrition.doctor.dto.DoctorLoadResponse;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -13,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -35,6 +39,20 @@ public class HeadDoctorAssignmentController {
     public List<DoctorLoadResponse> getDoctorsLoad() {
         currentActorProvider.requireRole(Role.HEAD_DOCTOR);
         return assignmentService.getDoctorsLoad();
+    }
+
+    @GetMapping("/assignment-candidates")
+    public List<AssignmentCandidateResponse> getAssignmentCandidates() {
+        currentActorProvider.requireRole(Role.HEAD_DOCTOR);
+        return assignmentService.getAssignmentCandidates();
+    }
+
+    @GetMapping("/assignments")
+    public List<ActiveAssignmentItemResponse> getActiveAssignments(
+            @RequestParam(required = false) UUID doctorId
+    ) {
+        currentActorProvider.requireRole(Role.HEAD_DOCTOR);
+        return assignmentService.getActiveAssignments(doctorId);
     }
 
     @PostMapping("/assignments")
