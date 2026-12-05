@@ -35,3 +35,4 @@
 | Ngày | Branch | Commit | Nội dung đã làm | Kết quả Test | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-02 | `feat/pv-thien/tracking-alerts-reports` | `5b5b0c9` | feat(tracking): implement journals 48h, vitals, alerts SLA, BR-06/07 jobs, 7 reports CSV, and admin ops | mvn test PASS; FE lint/test/build PASS | Hoàn tất Phase A-C (UC-JOUR-01..03, UC-METR-01, UC-ALRT-01..02, UC-REPO-01..02, UC-AUDT-01, BR-06/07) |
+| 2026-12-06 | `feat/pv-thien/tracking-alerts-reports` | `d1ae363` | fix(tracking-ui): sync NutriCare theme, real BMI sparklines, and BR-05 disclaimers | FE lint/test (12/12)/build PASS; Backend untouched (CI verified) | Đồng bộ origin/main (PR #2 & #5), bỏ hardcode bmi={22}, thêm sparkline & deltaKg thật, đồng bộ bg-cream/bg-paper và chú thích BR-05 |
