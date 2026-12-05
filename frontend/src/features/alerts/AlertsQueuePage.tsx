@@ -63,7 +63,7 @@ export function AlertsQueuePage() {
             aria-label="Lọc theo loại cảnh báo"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-white px-3 text-sm font-semibold"
+            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm font-semibold text-ink transition-colors focus:border-pine focus:bg-paper"
           >
             <option value="">Tất cả loại</option>
             <option value="RED_VITAL">Cảnh báo Đỏ (Sinh hiệu)</option>
@@ -73,7 +73,7 @@ export function AlertsQueuePage() {
             aria-label="Lọc theo trạng thái"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-white px-3 text-sm font-semibold"
+            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm font-semibold text-ink transition-colors focus:border-pine focus:bg-paper"
           >
             <option value="">Tất cả trạng thái</option>
             <option value="OPEN">Chưa tiếp nhận (OPEN)</option>
@@ -109,7 +109,7 @@ export function AlertsQueuePage() {
               </div>
 
               <div>
-                <p className="font-bold">{alert.patientName}</p>
+                <p className="font-bold text-ink">{alert.patientName}</p>
                 {alert.type === 'RED_VITAL' && alert.acknowledgeDueAt && alert.resolveDueAt && (
                   <p className="text-xs text-quiet">
                     Hạn tiếp nhận (60p): {new Date(alert.acknowledgeDueAt).toLocaleString('vi-VN')} •
@@ -118,6 +118,9 @@ export function AlertsQueuePage() {
                 )}
                 {alert.journalDate && <p className="text-xs text-quiet">Ngày nhật ký: {alert.journalDate}</p>}
                 {alert.resolution && <p className="mt-1 text-sm text-ink">Kết luận xử lý: {alert.resolution}</p>}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa
+                </p>
               </div>
 
               {alert.status !== 'RESOLVED' && (
@@ -131,7 +134,7 @@ export function AlertsQueuePage() {
                     placeholder="Nhập kết luận xử lý (bắt buộc khi giải quyết)..."
                     value={resolutions[alert.id] ?? ''}
                     onChange={(e) => setResolutions(prev => ({ ...prev, [alert.id]: e.target.value }))}
-                    className="min-h-10 flex-1 rounded-xl border border-input bg-white px-3 text-sm"
+                    className="min-h-10 flex-1 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
                   />
                   <Button
                     disabled={resolveMutation.isPending}

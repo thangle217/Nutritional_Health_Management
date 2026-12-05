@@ -90,7 +90,7 @@ export function ThresholdsPage() {
               if (next === 'BP') { setUnit('MMHG'); setContextCode('RESTING'); setOperand('SYSTOLIC') }
               else { setUnit('MMOL_L'); setContextCode('FASTING'); setOperand('GLUCOSE') }
             }}
-            className="min-h-12 w-full rounded-xl border border-input bg-white px-3"
+            className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper"
           >
             <option value="BP">Huyết áp (BP)</option>
             <option value="GLUCOSE">Đường huyết (GLUCOSE)</option>
@@ -103,7 +103,7 @@ export function ThresholdsPage() {
         <div className="form-field">
           <label htmlFor="th-op">Đại lượng</label>
           <select id="th-op" value={operand} onChange={(e) => setOperand(e.target.value as 'SYSTOLIC' | 'DIASTOLIC' | 'GLUCOSE')}
-            className="min-h-12 w-full rounded-xl border border-input bg-white px-3">
+            className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper">
             {kind === 'BP' ? (
               <>
                 <option value="SYSTOLIC">Tâm thu (SYSTOLIC)</option>
@@ -115,7 +115,7 @@ export function ThresholdsPage() {
         <div className="form-field">
           <label htmlFor="th-cmp">Phép so sánh</label>
           <select id="th-cmp" value={comparison} onChange={(e) => setComparison(e.target.value as 'GT' | 'GE' | 'LT' | 'LE')}
-            className="min-h-12 w-full rounded-xl border border-input bg-white px-3">
+            className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper">
             <option value="GE">&ge; (GE)</option>
             <option value="GT">&gt; (GT)</option>
             <option value="LE">&le; (LE)</option>

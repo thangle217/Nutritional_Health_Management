@@ -87,20 +87,20 @@ export function CorrectionRequestsPage() {
               aria-label="Ngày nhật ký cần hiệu chỉnh"
               value={journalDate}
               onChange={(e) => setJournalDate(e.target.value)}
-              className="min-h-11 rounded-xl border border-input bg-white px-3 text-sm"
+              className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
             />
             <input
               placeholder="Lý do cần hiệu chỉnh sau 48h..."
               value={patientReason}
               onChange={(e) => setPatientReason(e.target.value)}
-              className="min-h-11 rounded-xl border border-input bg-white px-3 text-sm"
+              className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
             />
           </div>
           <input
             placeholder="Nội dung đề xuất chỉnh sửa (món ăn / lượng nước / kcal)..."
             value={proposedNote}
             onChange={(e) => setProposedNote(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-white px-3 text-sm"
+            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
           />
           <div>
             <Button type="submit" disabled={createMutation.isPending}>Gửi bác sĩ duyệt</Button>
@@ -131,7 +131,7 @@ export function CorrectionRequestsPage() {
                     placeholder="Nhập phản hồi duyệt/từ chối..."
                     value={reviewResponses[item.id] ?? ''}
                     onChange={(e) => setReviewResponses(prev => ({ ...prev, [item.id]: e.target.value }))}
-                    className="min-h-10 flex-1 rounded-xl border border-input bg-white px-3 text-sm"
+                    className="min-h-10 flex-1 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
                   />
                   <Button
                     disabled={reviewMutation.isPending}

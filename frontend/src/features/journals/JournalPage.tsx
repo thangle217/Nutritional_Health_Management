@@ -108,9 +108,9 @@ export function JournalPage() {
     <section className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-paper p-5">
         <div>
-          <h1 className="text-2xl font-extrabold">Nhật ký ăn uống &amp; nước (Hạn 48 giờ)</h1>
+          <h1 className="text-2xl font-extrabold text-ink">Nhật ký ăn uống &amp; nước (Hạn 48 giờ)</h1>
           <p className="mt-1 text-sm text-quiet">
-            Ghi nhận 6 bữa theo giờ Việt Nam (Asia/Ho_Chi_Minh). Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa.
+            Ghi nhận 6 bữa theo giờ Việt Nam (Asia/Ho_Chi_Minh).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -119,7 +119,7 @@ export function JournalPage() {
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-white px-3 text-sm font-semibold"
+            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm font-semibold text-ink transition-colors focus:border-pine focus:bg-paper"
           />
           <StatusBadge
             label={data.state === 'SUBMITTED' ? 'Đã gửi' : 'Bản nháp'}
@@ -133,13 +133,16 @@ export function JournalPage() {
       </div>
 
       {isYellow && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e6b85c] bg-[#fff8e6] p-4" role="alert">
-          <div className="flex items-center gap-3">
+        <div className="grid gap-1.5 rounded-2xl border border-[#fcd34d] bg-[#fef3c7] p-4" role="alert">
+          <div className="flex flex-wrap items-center gap-3">
             <StatusBadge label="Cảnh báo Vàng > 15% Calo" tone="warning" />
             <p className="text-sm font-medium text-ink">
               Lệch {data.calorieAssessment?.deviationPercent ?? 0}% so với mục tiêu ({data.totalKcal ?? 0} / {data.targetKcal ?? 0} kcal).
             </p>
           </div>
+          <p className="text-xs text-muted-foreground">
+            Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa
+          </p>
         </div>
       )}
 
@@ -180,7 +183,7 @@ export function JournalPage() {
                       value={d.outcome}
                       disabled={!data.editable}
                       onChange={(e) => setDrafts(prev => ({ ...prev, [slot]: { ...prev[slot], outcome: e.target.value as MealOutcome } }))}
-                      className="rounded-lg border border-input bg-white px-2.5 py-1.5 text-sm font-semibold"
+                      className="rounded-lg border border-input bg-cream px-2.5 py-1.5 text-sm font-semibold text-ink transition-colors focus:border-pine focus:bg-paper"
                     >
                       <option value="AS_PLANNED">Đúng thực đơn (AS_PLANNED)</option>
                       <option value="DIFFERENT">Ăn khác thực đơn (DIFFERENT)</option>
@@ -195,7 +198,7 @@ export function JournalPage() {
                       value={d.foodName}
                       disabled={!data.editable}
                       onChange={(e) => setDrafts(prev => ({ ...prev, [slot]: { ...prev[slot], foodName: e.target.value } }))}
-                      className="rounded-lg border border-input bg-white px-3 py-2 text-sm sm:col-span-2"
+                      className="rounded-lg border border-input bg-cream px-3 py-2 text-sm text-ink transition-colors focus:border-pine focus:bg-paper sm:col-span-2"
                     />
                     <input
                       placeholder="Số lượng"
@@ -205,7 +208,7 @@ export function JournalPage() {
                       value={d.quantity}
                       disabled={!data.editable}
                       onChange={(e) => setDrafts(prev => ({ ...prev, [slot]: { ...prev[slot], quantity: e.target.value } }))}
-                      className="rounded-lg border border-input bg-white px-3 py-2 text-sm"
+                      className="rounded-lg border border-input bg-cream px-3 py-2 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
                     />
                     <input
                       placeholder="Kcal"
@@ -214,7 +217,7 @@ export function JournalPage() {
                       value={d.kcal}
                       disabled={!data.editable}
                       onChange={(e) => setDrafts(prev => ({ ...prev, [slot]: { ...prev[slot], kcal: e.target.value } }))}
-                      className="rounded-lg border border-input bg-white px-3 py-2 text-sm"
+                      className="rounded-lg border border-input bg-cream px-3 py-2 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
                     />
                   </div>
                 )}
@@ -248,7 +251,7 @@ export function JournalPage() {
                 placeholder="Lý do chỉnh sửa trong hạn 48h..."
                 value={revisionReason}
                 onChange={(e) => setRevisionReason(e.target.value)}
-                className="rounded-xl border border-input bg-white px-3 py-2 text-sm"
+                className="rounded-xl border border-input bg-cream px-3 py-2 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
               />
             )}
             <div className="flex flex-wrap gap-2">

@@ -27,6 +27,16 @@ const vitalSchema = z.object({
   }
 })
 
+const GLUCOSE_CONTEXT_LABELS: Record<string, string> = {
+  FASTING: 'Lúc đói',
+  POST_MEAL_2H: 'Sau ăn 2 giờ',
+  RANDOM: 'Bất kỳ',
+}
+
+function toMmolL(value: number, unit: string) {
+  return unit === 'MG_DL' ? Number((value / 18).toFixed(1)) : value
+}
+
 export function MetricsPage() {
   const [kind, setKind] = useState<VitalKind>('BP')
   const [value1, setValue1] = useState('120')
@@ -43,6 +53,11 @@ export function MetricsPage() {
   const query = useQuery({
     queryKey: ['health-metrics'],
     queryFn: () => metricsApi.list(),
+  })
+
+  const progressQuery = useQuery({
+    queryKey: ['patient-progress', 30],
+    queryFn: () => metricsApi.myProgress(30),
   })
 
   const createMutation = useMutation({
@@ -71,6 +86,7 @@ export function MetricsPage() {
         ? 'Đã lưu chỉ số. Hệ thống ghi nhận Cảnh báo Đỏ theo ngưỡng cấu hình và đã thông báo bác sĩ.'
         : 'Đã ghi nhận chỉ số sức khỏe.')
       void qc.invalidateQueries({ queryKey: ['health-metrics'] })
+      void qc.invalidateQueries({ queryKey: ['patient-progress'] })
     },
     onError: (err) => setFormError(err instanceof ApiError ? err.message : (err instanceof Error ? err.message : 'Không thể lưu chỉ số.')),
   })
@@ -103,10 +119,36 @@ export function MetricsPage() {
   const num1 = Number(value1) || 0
   const num2 = Number(value2) || 0
 
+  const weightMeasurements = query.data.filter(m => m.kind === 'WEIGHT')
+  const progressWeights = progressQuery.data?.weightSeries ?? []
+  const weightHistory = progressWeights.length > 0
+    ? [...progressWeights].reverse().map(p => Number(p.weightKg))
+    : weightMeasurements.map(m => Number(m.value1))
+  const [latestWeight, previousWeight] = weightHistory
+  const weightDeltaKg = latestWeight != null && previousWeight != null
+    ? Number((latestWeight - previousWeight).toFixed(1))
+    : 0
+
+  const enteredHeightCm = heightCm.trim() ? Number(heightCm) : null
+  const latestRecordedHeightCm = weightMeasurements.find(m => m.recordedHeightCm != null && m.recordedHeightCm > 0)?.recordedHeightCm ?? null
+  const latestProgressBmi = [...progressWeights].reverse().find(p => p.bmi != null)?.bmi ?? null
+  const latestRecordedBmi = weightMeasurements.find(m => m.bmi != null)?.bmi ?? null
+  const heightForCalc = enteredHeightCm && enteredHeightCm > 0 ? enteredHeightCm : latestRecordedHeightCm
+  const resolvedBmi = heightForCalc && num1 > 0
+    ? Number((num1 / Math.pow(heightForCalc / 100, 2)).toFixed(1))
+    : (latestProgressBmi ?? latestRecordedBmi)
+
+  const progressGlucose = progressQuery.data?.glucoseSeries ?? []
+  const glucoseHistory = progressGlucose.length > 0
+    ? [...progressGlucose].reverse().map(p => toMmolL(Number(p.value), p.unit))
+    : query.data.filter(m => m.kind === 'GLUCOSE').map(m => toMmolL(Number(m.value1), m.unit))
+  const glucoseDisplayValue = toMmolL(num1, unit)
+  const glucoseContextLabel = GLUCOSE_CONTEXT_LABELS[contextCode] ?? contextCode
+
   return (
     <section className="grid gap-6">
       <div className="rounded-2xl border border-line bg-paper p-5">
-        <h1 className="text-2xl font-extrabold">Ghi nhận chỉ số sức khỏe</h1>
+        <h1 className="text-2xl font-extrabold text-ink">Ghi nhận chỉ số sức khỏe</h1>
         <p className="mt-1 text-sm text-quiet">
           Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa. Mọi bản ghi thay thế đều giữ nguyên dữ liệu gốc.
         </p>
@@ -129,7 +171,7 @@ export function MetricsPage() {
           </div>
 
           {replacesId && (
-            <div className="flex items-center justify-between rounded-xl bg-accent px-3 py-2 text-sm">
+            <div className="flex items-center justify-between rounded-xl bg-accent px-3 py-2 text-sm text-ink">
               <span>Đang nhập bản ghi thay thế (giữ nguyên bản ghi cũ).</span>
               <Button type="button" variant="ghost" onClick={() => setReplacesId(null)}>Hủy thay thế</Button>
             </div>
@@ -159,7 +201,7 @@ export function MetricsPage() {
                   id="vital-unit"
                   value={unit}
                   onChange={(e) => setUnit(e.target.value)}
-                  className="min-h-12 w-full rounded-xl border border-input bg-white px-3 text-base"
+                  className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper"
                 >
                   <option value="MMOL_L">mmol/L</option>
                   <option value="MG_DL">mg/dL</option>
@@ -180,7 +222,7 @@ export function MetricsPage() {
                 id="vital-context"
                 value={contextCode}
                 onChange={(e) => setContextCode(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-input bg-white px-3 text-base"
+                className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper"
               >
                 {kind === 'BP' && (
                   <>
@@ -211,7 +253,7 @@ export function MetricsPage() {
           </div>
         </form>
 
-        <aside className="flex flex-col items-center justify-center rounded-2xl border border-line bg-paper p-5">
+        <aside className="flex flex-col items-stretch justify-center gap-2 rounded-2xl border border-line bg-paper p-5">
           {kind === 'BP' && (
             <BloodPressureMonitorSVG
               sys={num1}
@@ -220,25 +262,62 @@ export function MetricsPage() {
               tone={num1 >= 140 || num2 >= 90 ? 'danger' : 'success'}
             />
           )}
-          {kind === 'GLUCOSE' && <GlucometerSVG value={num1} context={contextCode} />}
-          {kind === 'WEIGHT' && <BathroomScaleSVG weightKg={num1} bmi={22} />}
+          {kind === 'GLUCOSE' && (
+            <GlucometerSVG
+              value={glucoseDisplayValue}
+              context={glucoseContextLabel}
+              history={glucoseHistory}
+            />
+          )}
+          {kind === 'WEIGHT' && (
+            resolvedBmi != null ? (
+              <BathroomScaleSVG
+                weightKg={num1}
+                bmi={resolvedBmi}
+                deltaKg={weightDeltaKg}
+                history={weightHistory}
+              />
+            ) : (
+              <div className="vital-dark-card" role="group" aria-label={`Cân nặng ${num1} kg, chưa có BMI`}>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-paper">Cân nặng &amp; BMI</span>
+                  <StatusBadge label="BMI --" tone="muted" />
+                </div>
+                <div className="vital-float-pill">
+                  <div className="text-xs font-semibold text-quiet">Cân nặng (WT)</div>
+                  <div className="mt-1 text-2xl font-extrabold tracking-tight text-ink tabular-nums">
+                    {num1.toFixed(1)} <span className="text-sm font-bold text-quiet">kg</span>
+                  </div>
+                  <p className="mt-2 text-xs text-quiet">Nhập chiều cao (cm) để tự động tính chỉ số BMI.</p>
+                </div>
+              </div>
+            )
+          )}
+          <p className="text-center text-xs text-muted-foreground">
+            Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa
+          </p>
         </aside>
       </div>
 
       <div className="grid gap-3">
-        <h2 className="text-lg font-bold">Lịch sử chỉ số gần đây</h2>
+        <h2 className="text-lg font-bold text-ink">Lịch sử chỉ số gần đây</h2>
         {query.data.length === 0 ? (
           <EmptyState message="Chưa có bản ghi chỉ số nào." />
         ) : (
           query.data.map(m => (
             <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-paper p-4">
               <div>
-                <p className="font-bold">
+                <p className="font-bold text-ink">
                   {m.kind === 'BP' ? `Huyết áp ${m.value1}/${m.value2} mmHg`
                     : m.kind === 'GLUCOSE' ? `Đường huyết ${m.value1} ${m.unit}`
                     : `Cân nặng ${m.value1} kg${m.bmi ? ` (BMI ${m.bmi})` : ''}`}
                 </p>
                 <p className="text-xs text-quiet">Bối cảnh: {m.contextCode} • Đo lúc: {new Date(m.measuredAt).toLocaleString('vi-VN')}</p>
+                {m.assessment?.state === 'RED' && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 {m.assessment && (

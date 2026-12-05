@@ -107,7 +107,7 @@ export function AdminSettingsOpsPage() {
               rows={4}
               value={valueText}
               onChange={(e) => setValueText(e.target.value)}
-              className="w-full rounded-xl border border-input bg-white p-3 font-mono text-sm"
+              className="w-full rounded-xl border border-input bg-cream p-3 font-mono text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
             />
           </div>
           <div className="form-field">

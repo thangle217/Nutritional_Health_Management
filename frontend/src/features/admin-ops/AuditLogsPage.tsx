@@ -40,7 +40,7 @@ export function AuditLogsPage() {
           placeholder="Nhập lý do hỗ trợ kỹ thuật để mở khóa xem thông tin lâm sàng..."
           value={reasonDraft}
           onChange={(e) => setReasonDraft(e.target.value)}
-          className="min-h-11 flex-1 rounded-xl border border-input bg-white px-3 text-sm"
+          className="min-h-11 flex-1 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
         />
         {!includeClinical ? (
           <Button

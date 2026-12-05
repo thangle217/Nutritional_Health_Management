@@ -56,9 +56,9 @@ export function ReportsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input type="date" aria-label="Từ ngày" value={from} onChange={(e) => setFrom(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-white px-3 text-sm" />
+            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper" />
           <input type="date" aria-label="Đến ngày" value={to} onChange={(e) => setTo(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-white px-3 text-sm" />
+            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper" />
           <Button variant="outline" disabled={exporting} onClick={() => void handleExport()}>
             <Download size={16} /> Xuất CSV
           </Button>
