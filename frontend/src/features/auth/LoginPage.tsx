@@ -25,7 +25,10 @@ export function LoginPage() {
   const from = typeof location.state?.from === 'string' ? location.state.from : ''
   if (user) {
     const home = roleHome[user.role]
-    const match = from === home || from.startsWith(home + '/') || from.startsWith(home + '?')
+    const patientExtra = user.role === 'PATIENT'
+      && (from === '/onboarding' || from.startsWith('/onboarding?')
+        || from === '/verify-phone' || from.startsWith('/verify-phone?'))
+    const match = from === home || from.startsWith(home + '/') || from.startsWith(home + '?') || patientExtra
     return <Navigate replace to={match ? from : home} />
   }
 

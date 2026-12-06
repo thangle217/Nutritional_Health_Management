@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BookOpen, Calendar, ClipboardList, Heart, LayoutDashboard, LogOut, MessageCircle, TrendingUp, User, Utensils } from 'lucide-react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { Brand } from '@/components/Brand'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -117,6 +117,18 @@ export function PatientLayout() {
                 : 'Bạn sẽ có quyền truy cập đầy đủ sau khi hoàn tất xác minh và được phân công bác sĩ.'}
             </p>
           </div>
+          {!full && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild variant="outline" className="min-h-9 px-3.5 py-1.5 text-xs">
+                <Link to="/onboarding">Hồ sơ ban đầu</Link>
+              </Button>
+              {!user?.phoneVerified && (
+                <Button asChild className="min-h-9 px-3.5 py-1.5 text-xs">
+                  <Link to="/verify-phone">Xác minh SĐT</Link>
+                </Button>
+              )}
+            </div>
+          )}
         </div>
         <Outlet />
       </main>
