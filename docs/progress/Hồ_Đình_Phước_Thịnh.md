@@ -12,9 +12,9 @@
 ## Checklist giai đoạn
 
 ### Phase A — Tiếp nhận (`UC-PROF-04`) & Phân công 30 ca (`BR-01`)
-- [ ] API + UI Bệnh nhân nộp `patient_intake` (tối đa 1 hồ sơ mở, bắt buộc đã xác minh SĐT), bổ sung/rút, upload/tải `attachment` kiểm tra quyền (`SCR-PAT-07A`) — **Đã xong Backend (`IntakeService`, `PatientIntakeController`, `AttachmentController`, `LocalFileStorageService`); chờ PR #1 merge để làm UI**
-- [ ] API + UI Hàng đợi Trưởng khoa duyệt `VERIFIED / NEEDS_INFORMATION / DECLINED` kèm `audit_event` (`SCR-HD-01B`) — **Đã xong Backend (`HeadDoctorIntakeController`, `JpaAuditEventRecorder`); chờ PR #1 merge để làm UI**
-- [ ] API xem tải `doctor_tracking_load` + phân công/điều chuyển khóa hàng `patient -> clinician` chống vượt 30 suất `TRACKING` (`SCR-HD-02`) — **Đã xong Backend (`AssignmentService`, `JpaRowLockService`, `HeadDoctorAssignmentController`, `DoctorDashboardController`); chờ PR #1 merge để làm UI**
+- [x] API + UI Bệnh nhân nộp `patient_intake` (tối đa 1 hồ sơ mở, bắt buộc đã xác minh SĐT), bổ sung/rút, upload/tải `attachment` kiểm tra quyền (`SCR-PAT-07A`) — **Đã hoàn tất BE + UI (`PatientIntakePage`, `AttachmentPreviewModal`, `PatientIntakeWidget`, `fileApi`, Vitest PASS)**
+- [x] API + UI Hàng đợi Trưởng khoa duyệt `VERIFIED / NEEDS_INFORMATION / DECLINED` kèm `audit_event` (`SCR-HD-01B`) — **Đã hoàn tất BE + UI (`HeadDoctorIntakeQueuePage`, `PageResponse`, Vitest PASS)**
+- [x] API xem tải `doctor_tracking_load` + phân công/điều chuyển khóa hàng `patient -> clinician` chống vượt 30 suất `TRACKING` (`SCR-HD-02`) — **Đã hoàn tất BE + UI (`HeadDoctorAssignmentsPage`, `DoctorLoadWidget`, `/assignment-candidates`, `/assignments`, Vitest PASS)**
 - [ ] Điều chuyển bác sĩ đóng ca cũ (`ENDED`), khóa quyền 403 BS cũ, bàn giao alert mở & tạo `conversation` mới — **Đã xong đóng ca cũ `ENDED`, khóa 403 qua `AssignmentAccessGuard`, tạo `conversation` mới & ghi `tracking_event` + `audit_event`; phần bàn giao `alert` mở tạm hoãn chờ phối hợp `alert/` (Phan Viết Thiện)**
 
 #### Ghi chú Phase A & Việc cần phối hợp
@@ -41,3 +41,4 @@
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-02 | `feat/hdp-thinh/intake-30slots` | `2e7bf3d` | feat(intake,doctor): implement patient intake review and 30-slot assignment lock | mvn -B test PASS (38/38) | Hoan tat BE Phase A UC-PROF-04 va BR-01 |
 | 2026-12-02 | `feat/hdp-thinh/intake-30slots` | `d53daf9` | chore(doctor,intake): sync CurrentActorProvider with Sprint 0 CurrentUser and fix WebMvcTest mocks | mvn -B test PASS (39/39 active, 8 IT skipped) | Dong bo CurrentUser sau khi merge PR #1 |
+| 2026-12-05 | `feat/hdp-thinh/intake-assignments-ui` | `8154e0f` | feat(intake,assignments): add Phase A React UI and supporting backend listing APIs | mvn -B test PASS (41/41 active); npm run lint/test/build PASS (16/16) | Hoan tat UI Phase A SCR-PAT-07A, SCR-HD-01B, SCR-HD-02 va widget dashboard |

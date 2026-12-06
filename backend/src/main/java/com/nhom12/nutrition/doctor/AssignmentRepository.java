@@ -1,6 +1,8 @@
 package com.nhom12.nutrition.doctor;
 
+import com.nhom12.nutrition.doctor.dto.ActiveAssignmentItemResponse;
 import com.nhom12.nutrition.doctor.dto.DoctorPatientSummaryResponse;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -78,6 +80,79 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
             nativeQuery = true
     )
     Optional<DoctorLoadProjection> findDoctorTrackingLoadByDoctorId(@Param("doctorId") UUID doctorId);
+
+    @Query(
+            value = """
+                    SELECT new com.nhom12.nutrition.doctor.dto.ActiveAssignmentItemResponse(
+                        a.id, a.patientId, p.patientCode, pu.fullName,
+                        a.doctorId, du.fullName, a.status, a.activeSlot, a.startedAt
+                    )
+                    FROM Assignment a
+                    JOIN Patient p ON p.id = a.patientId
+                    JOIN AppUser pu ON pu.id = p.id
+                    JOIN AppUser du ON du.id = a.doctorId
+                    WHERE a.endedAt IS NULL
+                    ORDER BY du.fullName ASC, a.activeSlot ASC NULLS LAST, a.startedAt DESC
+                    """
+    )
+    List<ActiveAssignmentItemResponse> findAllActiveAssignmentsForHeadDoctor();
+
+    @Query(
+            value = """
+                    SELECT new com.nhom12.nutrition.doctor.dto.ActiveAssignmentItemResponse(
+                        a.id, a.patientId, p.patientCode, pu.fullName,
+                        a.doctorId, du.fullName, a.status, a.activeSlot, a.startedAt
+                    )
+                    FROM Assignment a
+                    JOIN Patient p ON p.id = a.patientId
+                    JOIN AppUser pu ON pu.id = p.id
+                    JOIN AppUser du ON du.id = a.doctorId
+                    WHERE a.endedAt IS NULL AND a.doctorId = :doctorId
+                    ORDER BY a.activeSlot ASC NULLS LAST, a.startedAt DESC
+                    """
+    )
+    List<ActiveAssignmentItemResponse> findActiveAssignmentsByDoctorForHeadDoctor(@Param("doctorId") UUID doctorId);
+
+    @Query(
+            value = """
+                    SELECT DISTINCT ON (p.id)
+                           p.id AS "patientId",
+                           p.patient_code AS "patientCode",
+                           pu.full_name AS "fullName",
+                           i.id AS "intakeId",
+                           i.reviewed_at AS "verifiedAt",
+                           i.requested_doctor_id AS "requestedDoctorId",
+                           du.full_name AS "requestedDoctorName"
+                    FROM nutrition.patient_intake i
+                    JOIN nutrition.patient p ON p.id = i.patient_id
+                    JOIN nutrition.app_user pu ON pu.id = p.id
+                    LEFT JOIN nutrition.app_user du ON du.id = i.requested_doctor_id
+                    WHERE i.status = 'VERIFIED'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM nutrition.assignment a
+                          WHERE a.patient_id = p.id AND a.ended_at IS NULL
+                      )
+                    ORDER BY p.id, i.reviewed_at DESC NULLS LAST
+                    """,
+            nativeQuery = true
+    )
+    List<AssignmentCandidateProjection> findVerifiedUnassignedCandidates();
+
+    interface AssignmentCandidateProjection {
+        UUID getPatientId();
+
+        Long getPatientCode();
+
+        String getFullName();
+
+        UUID getIntakeId();
+
+        Instant getVerifiedAt();
+
+        UUID getRequestedDoctorId();
+
+        String getRequestedDoctorName();
+    }
 
     interface DoctorLoadProjection {
         UUID getDoctorId();
