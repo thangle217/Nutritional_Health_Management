@@ -25,6 +25,18 @@ export const router = createBrowserRouter([
     ],
   },
   {
+    path: 'onboarding', element: <RoleGuard role="PATIENT" />,
+    children: [{ element: <PatientLayout />, children: [
+      { index: true, lazy: { Component: () => import('@/features/onboarding/OnboardingPage').then(module => module.OnboardingPage) } },
+    ] }],
+  },
+  {
+    path: 'verify-phone', element: <RoleGuard role="PATIENT" />,
+    children: [{ element: <PatientLayout />, children: [
+      { index: true, lazy: { Component: () => import('@/features/onboarding/VerifyPhonePage').then(module => module.VerifyPhonePage) } },
+    ] }],
+  },
+  {
     path: 'patient', element: <RoleGuard role="PATIENT" />,
     children: [{ element: <PatientLayout />, children: [
       { index: true, element: <Dashboard title="Tổng quan dinh dưỡng" slot="SCR-PAT-01" /> },

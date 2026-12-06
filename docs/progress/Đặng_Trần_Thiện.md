@@ -18,8 +18,8 @@
 - [x] Rate-limit & khóa tạm đăng nhập sai (`UC-AUTH-01`), Đổi mật khẩu (`UC-AUTH-02`), Đăng xuất (`UC-AUTH-03`), giao diện `SCR-PUB-01..04`
 
 ### Phase B — Bảng hỏi Onboarding BMI & Xác minh SĐT
-- [ ] Backend + UI Bảng hỏi ban đầu (`Lưu nháp`, tự tính BMI, lựa chọn `Chưa rõ`) & Verify SĐT OTP (`SCR-PUB-05`, `SCR-PUB-05B`)
-- [ ] Màn hình Hồ sơ cá nhân cơ bản `SCR-PAT-06` (tab Thông tin cá nhân)
+- [x] Backend + UI Bảng hỏi ban đầu (`Lưu nháp`, tự tính BMI, lựa chọn `Chưa rõ`) & Verify SĐT OTP (`SCR-PUB-05`, `SCR-PUB-05B`)
+- [x] Màn hình Hồ sơ cá nhân cơ bản `SCR-PAT-06` (tab Thông tin cá nhân)
 
 ### Phase C — Quản trị tài khoản Admin & Kiểm thử tích hợp
 - [ ] API + UI `SCR-ADM-01` (`/admin/users`) tạo nhân sự (+ `clinician`), khóa/mở, đổi role cascade `DOCTOR <-> HEAD_DOCTOR` kèm lý do bắt buộc & ghi `audit_event`
@@ -34,3 +34,4 @@
 | 2026-12-02 | `feat/dt-thien/sprint0-fe-core-auth` | `4b4ffbe` | feat(auth): bootstrap NutriCare frontend and JWT authentication | mvn -B test 20/20; npm ci, npm run lint, npm test 9/9, npm run build PASS | Sprint 0. PostgreSQL 17. Browser login, refresh, logout PASS. OTP gateway mocked in tests. |
 | 2026-12-04 | `feat/dt-thien/ui-design-system-refresh` | `3ba305f` | feat(ui): refresh design system, shared widgets, layouts and auth | npm run lint, npm test (9/9), npm run build PASS | Nâng cấp Design System Kem - Lục bảo, components/shared, layouts và auth |
 | 2026-12-04 | `feat/dt-thien/ui-design-system-refresh` | `f6127c1` | fix(layouts): align route paths, limited portal links and mobile scroll | npm run lint, npm test, npm run build PASS | Đồng bộ route URL các layout và khóa link Cổng hạn chế theo review PR #5 |
+| 2026-12-06 | `feat/dt-thien/onboarding-profile` | `2d7e3ea` | feat(onboarding,profile): implement onboarding BMI, phone OTP UI, and patient profile | mvn -B test 70/70; npm run lint, npm test 22/22, npm run build PASS | Hoàn tất Phase B: UC-PROF-01, SCR-PUB-05/05B (/onboarding, /verify-phone) và SCR-PAT-06 (/patient/profile) |
