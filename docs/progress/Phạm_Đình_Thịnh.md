@@ -37,3 +37,4 @@
 | Ngày | Branch | Commit | Nội dung đã làm | Kết quả Test | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-05 | `feat/pd-thinh/food-safety-review` | `e35d6ec` | fix(pd-thinh): align nutrition response DTOs and declaration validation | npm run lint PASS; npm test PASS (4 files, 11 tests); npm run build PASS; backend mvn -B test PASS on local branch | Fix camelCase response DTOs, patient prescription calendar fields, CONDITION severity null validation, and progress log. |
+| 2026-12-07 | `feat/pd-thinh/food-safety-review` | `c3646f2` | feat(pd-thinh): complete food and meal planning workflows | frontend lint PASS; npm test PASS (12 files, 24 tests); frontend build PASS | Hoàn thiện UI danh mục món, thực đơn mẫu, khai báo danh mục bệnh lý/dị ứng và luồng soạn phiếu. |

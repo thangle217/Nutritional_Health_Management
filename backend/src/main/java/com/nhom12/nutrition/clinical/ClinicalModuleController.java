@@ -26,6 +26,20 @@ public class ClinicalModuleController {
     private final JdbcTemplate jdbc;
     public ClinicalModuleController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
+    @GetMapping("/condition-catalog")
+    public List<CatalogResponse> conditions() {
+        require(Role.PATIENT, Role.DOCTOR, Role.HEAD_DOCTOR);
+        return jdbc.query("SELECT id, name FROM nutrition.condition_catalog ORDER BY name",
+                (rs, n) -> new CatalogResponse(rs.getObject("id", UUID.class), rs.getString("name")));
+    }
+
+    @GetMapping("/allergens")
+    public List<CatalogResponse> allergens() {
+        require(Role.PATIENT, Role.DOCTOR, Role.HEAD_DOCTOR);
+        return jdbc.query("SELECT id, name FROM nutrition.allergen ORDER BY name",
+                (rs, n) -> new CatalogResponse(rs.getObject("id", UUID.class), rs.getString("name")));
+    }
+
     @GetMapping("/patients/me/declarations")
     public List<DeclarationResponse> myDeclarations() {
         CurrentUser user = require(Role.PATIENT);
@@ -114,6 +128,7 @@ public class ClinicalModuleController {
     public record DeclarationRequest(@NotBlank String kind, UUID conditionId, UUID allergenId, String description, String severity) {}
     public record ReviewRequest(@NotBlank String result, String severity, String reply) {}
     public record ResolveRequest(@NotBlank String resolution) {}
+    public record CatalogResponse(UUID id, String name) {}
     public record DeclarationResponse(UUID id, UUID patientId, String kind, UUID conditionId, UUID allergenId, String patientDescription, String status, String severity, String submittedAt) {}
     public record SafetyReviewResponse(UUID id, UUID patientId, UUID declarationId, UUID dayId, String planDate, String state, String createdAt, String resolution) {}
 }
