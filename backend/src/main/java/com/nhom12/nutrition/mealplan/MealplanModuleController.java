@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -94,7 +95,7 @@ public class MealplanModuleController {
                             rs.getObject("effective_on", LocalDate.class), rs.getObject("through_date", LocalDate.class),
                             rs.getBigDecimal("target_kcal"), rs.getBigDecimal("protein_percent"),
                             rs.getBigDecimal("carb_percent"), rs.getBigDecimal("fat_percent"),
-                            rs.getInt("water_ml"), rs.getString("status")); });
+                            rs.getInt("water_ml"), rs.getString("status")); }, version);
     }
 
     @PostMapping("/prescriptions/{id}/versions")
@@ -104,9 +105,11 @@ public class MealplanModuleController {
         if(r.targetKcal().signum()<=0) throw bad("TARGET_KCAL_REQUIRED","Mục tiêu kcal phải lớn hơn 0");
         Map<String,Object> p=jdbc.queryForMap("SELECT * FROM nutrition.prescription WHERE id=?",id);
         if(u.role()==Role.DOCTOR && !u.clinicianId().equals(jdbc.queryForObject("SELECT doctor_id FROM nutrition.assignment WHERE id=?",UUID.class,p.get("assignment_id")))) throw forbidden();
-        LocalDate latestThrough = jdbc.queryForObject("SELECT MAX(through_date) FROM nutrition.prescription_version WHERE prescription_id=?", LocalDate.class, id);
-        if (latestThrough != null && !r.effectiveOn().isAfter(latestThrough)) {
-            throw bad("VERSION_MUST_BE_FUTURE", "Phiên bản mới phải bắt đầu sau phiên bản hiện tại để bảo toàn lịch sử");
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        LocalDate periodStart = jdbc.queryForObject("SELECT period_start FROM nutrition.prescription WHERE id=?", LocalDate.class, id);
+        LocalDate periodEnd = jdbc.queryForObject("SELECT period_end FROM nutrition.prescription WHERE id=?", LocalDate.class, id);
+        if (!r.effectiveOn().isAfter(today) || r.effectiveOn().isBefore(periodStart) || r.effectiveOn().isAfter(periodEnd)) {
+            throw bad("VERSION_DATE_INVALID", "Phiên bản mới phải bắt đầu trong kỳ phiếu và sau ngày hiện tại");
         }
         Integer n=jdbc.queryForObject("SELECT COALESCE(MAX(version_no),0)+1 FROM nutrition.prescription_version WHERE prescription_id=?",Integer.class,id);
         UUID version=UUID.randomUUID();
