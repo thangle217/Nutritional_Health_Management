@@ -60,7 +60,7 @@ public class MealplanModuleController {
 
     @PostMapping("/prescriptions")
     @Transactional
-    public Map<String,Object> createPrescription(@Valid @RequestBody PrescriptionRequest r) {
+    public PrescriptionResponse createPrescription(@Valid @RequestBody PrescriptionRequest r) {
         CurrentUser u=require(Role.DOCTOR,Role.HEAD_DOCTOR);
         PrescriptionRules.validatePeriod(r.start(), r.end()); PrescriptionRules.validateMacros(r.proteinPercent(), r.carbPercent(), r.fatPercent());
         if(r.targetKcal().signum()<=0) throw bad("TARGET_KCAL_REQUIRED","Mục tiêu kcal phải lớn hơn 0");
@@ -82,7 +82,19 @@ public class MealplanModuleController {
                 version, prescription, patientId, r.start(), r.end(),
                 r.targetKcal(), r.proteinPercent(), r.carbPercent(), r.fatPercent(),
                 r.waterMl(), r.avoidFoodNotes(), r.patientInstruction(), null, u.clinicianId());
-        return jdbc.queryForMap("SELECT * FROM nutrition.prescription_version WHERE id=?",version);
+        return jdbc.query("""
+                SELECT pv.id, pv.prescription_id, pv.patient_id, pv.version_no,
+                       pv.effective_on, pv.through_date, pv.target_kcal,
+                       pv.protein_percent, pv.carb_percent, pv.fat_percent,
+                       pv.water_ml, pv.status
+                FROM nutrition.prescription_version pv WHERE pv.id=?""",
+                rs -> { if (!rs.next()) throw bad("PRESCRIPTION_VERSION_NOT_FOUND", "Không tìm thấy phiếu vừa tạo");
+                    return new PrescriptionResponse(rs.getObject("id", UUID.class), rs.getObject("prescription_id", UUID.class),
+                            rs.getObject("patient_id", UUID.class), rs.getInt("version_no"),
+                            rs.getObject("effective_on", LocalDate.class), rs.getObject("through_date", LocalDate.class),
+                            rs.getBigDecimal("target_kcal"), rs.getBigDecimal("protein_percent"),
+                            rs.getBigDecimal("carb_percent"), rs.getBigDecimal("fat_percent"),
+                            rs.getInt("water_ml"), rs.getString("status")); });
     }
 
     @PostMapping("/prescriptions/{id}/versions")
@@ -92,6 +104,10 @@ public class MealplanModuleController {
         if(r.targetKcal().signum()<=0) throw bad("TARGET_KCAL_REQUIRED","Mục tiêu kcal phải lớn hơn 0");
         Map<String,Object> p=jdbc.queryForMap("SELECT * FROM nutrition.prescription WHERE id=?",id);
         if(u.role()==Role.DOCTOR && !u.clinicianId().equals(jdbc.queryForObject("SELECT doctor_id FROM nutrition.assignment WHERE id=?",UUID.class,p.get("assignment_id")))) throw forbidden();
+        LocalDate latestThrough = jdbc.queryForObject("SELECT MAX(through_date) FROM nutrition.prescription_version WHERE prescription_id=?", LocalDate.class, id);
+        if (latestThrough != null && !r.effectiveOn().isAfter(latestThrough)) {
+            throw bad("VERSION_MUST_BE_FUTURE", "Phiên bản mới phải bắt đầu sau phiên bản hiện tại để bảo toàn lịch sử");
+        }
         Integer n=jdbc.queryForObject("SELECT COALESCE(MAX(version_no),0)+1 FROM nutrition.prescription_version WHERE prescription_id=?",Integer.class,id);
         UUID version=UUID.randomUUID();
         jdbc.update("""
@@ -173,6 +189,16 @@ public class MealplanModuleController {
         }
         Map<String,Object> food=jdbc.queryForMap("SELECT f.status FROM nutrition.food_version fv JOIN nutrition.food f ON f.id=fv.food_id WHERE fv.id=?",r.foodVersionId());
         if("SUSPENDED".equals(food.get("status"))) throw bad("FOOD_SUSPENDED","Không thể dùng món đang bị đình chỉ");
+        if ("CRITICAL".equals(r.warningCode())) throw bad("CRITICAL_ALLERGY_BLOCKED", "Không thể thêm món có cảnh báo dị ứng nghiêm trọng");
+        Integer conflict = jdbc.queryForObject("""
+                SELECT count(*) FROM nutrition.prescription_day pd
+                JOIN nutrition.health_declaration hd ON hd.patient_id=pd.patient_id
+                    AND hd.kind='ALLERGY' AND hd.status='CONFIRMED'
+                    AND hd.severity IN ('CRITICAL','UNKNOWN')
+                JOIN nutrition.food_allergen fa ON fa.allergen_id=hd.allergen_id
+                JOIN nutrition.food_version fv ON fv.id=fa.food_version_id
+                WHERE pd.id=? AND fv.id=?""", Integer.class, dayId, r.foodVersionId());
+        if (conflict != null && conflict > 0) throw bad("CRITICAL_ALLERGY_BLOCKED", "Món trùng dị ứng đã xác nhận của bệnh nhân");
         if("RESTRICTED".equals(r.warningCode()) && (r.warningReason()==null || r.warningReason().isBlank() || r.patientInstruction()==null || r.patientInstruction().isBlank())) throw bad("RESTRICTED_CONFIRMATION_REQUIRED","Món hạn chế cần lý do và hướng dẫn bệnh nhân");
         UUID id=UUID.randomUUID();
         jdbc.update("INSERT INTO nutrition.prescription_item(id,day_id,slot,food_version_id,quantity,unit,warning_code,warning_reason,patient_instruction,override_by,override_at) VALUES (?, ?, ?::nutrition.meal_slot, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE now() END)",id,dayId,r.slot(),r.foodVersionId(),r.quantity(),r.unit(),r.warningCode(),r.warningReason(),r.patientInstruction(),r.warningCode()==null?null:u.clinicianId(),r.warningCode());
@@ -223,6 +249,10 @@ public class MealplanModuleController {
     private static BusinessException bad(String c,String m){return new BusinessException(HttpStatus.BAD_REQUEST,c,m);} private static BusinessException forbidden(){return new BusinessException(HttpStatus.FORBIDDEN,"FORBIDDEN","Bạn không có quyền thực hiện thao tác này");}
     public record TemplateRequest(@NotBlank String name){} public record ReviewRequest(@NotBlank String result,String note){}
     public record TemplateResponse(UUID id, UUID templateId, int versionNo, String name, String status) {}
+    public record PrescriptionResponse(UUID id, UUID prescriptionId, UUID patientId, int versionNo,
+                                       LocalDate effectiveOn, LocalDate throughDate, BigDecimal targetKcal,
+                                       BigDecimal proteinPercent, BigDecimal carbPercent, BigDecimal fatPercent,
+                                       int waterMl, String status) {}
     public record PrescriptionRequest(@NotNull UUID assignmentId,@NotNull LocalDate start,@NotNull LocalDate end,@NotNull @DecimalMin("0.01") BigDecimal targetKcal,@NotNull BigDecimal proteinPercent,@NotNull BigDecimal carbPercent,@NotNull BigDecimal fatPercent,@NotNull @DecimalMin("1") Integer waterMl,String avoidFoodNotes,String patientInstruction){}
     public record VersionRequest(@NotNull LocalDate effectiveOn,@NotNull LocalDate throughDate,@NotNull @DecimalMin("0.01") BigDecimal targetKcal,@NotNull BigDecimal proteinPercent,@NotNull BigDecimal carbPercent,@NotNull BigDecimal fatPercent,@NotNull @DecimalMin("1") Integer waterMl,@NotBlank String changeReason){}
     public record CloseRequest(@NotBlank String status,@NotBlank String reason,LocalDate actualEndDate){} public record CopyDayRequest(@NotNull LocalDate sourceDate,@NotNull LocalDate targetDate){}
