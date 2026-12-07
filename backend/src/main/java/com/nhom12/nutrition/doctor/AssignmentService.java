@@ -6,16 +6,20 @@ import com.nhom12.nutrition.audit.SystemSettingRepository;
 import com.nhom12.nutrition.communication.Conversation;
 import com.nhom12.nutrition.communication.ConversationRepository;
 import com.nhom12.nutrition.doctor.AssignmentRepository.DoctorLoadProjection;
+import com.nhom12.nutrition.doctor.dto.ActiveAssignmentItemResponse;
 import com.nhom12.nutrition.doctor.dto.AssignDoctorRequest;
+import com.nhom12.nutrition.doctor.dto.AssignmentCandidateResponse;
 import com.nhom12.nutrition.doctor.dto.AssignmentResponse;
 import com.nhom12.nutrition.doctor.dto.DoctorDashboardResponse;
 import com.nhom12.nutrition.doctor.dto.DoctorLoadResponse;
 import com.nhom12.nutrition.doctor.dto.DoctorPatientSummaryResponse;
+import com.nhom12.nutrition.doctor.dto.PageResponse;
 import com.nhom12.nutrition.intake.AuditEventRecorder;
 import com.nhom12.nutrition.intake.PatientIntakeRepository;
 import com.nhom12.nutrition.patient.IntakeStatus;
 import com.nhom12.nutrition.shared.error.BusinessException;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +27,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -84,10 +87,39 @@ public class AssignmentService {
     }
 
     @Transactional(readOnly = true)
-    public Page<DoctorPatientSummaryResponse> getMyPatients(UUID doctorId, int page, int size) {
+    public List<AssignmentCandidateResponse> getAssignmentCandidates() {
+        return assignmentRepository.findVerifiedUnassignedCandidates().stream()
+                .map(row -> new AssignmentCandidateResponse(
+                        row.getPatientId(),
+                        row.getPatientCode(),
+                        row.getFullName(),
+                        row.getIntakeId(),
+                        row.getVerifiedAt(),
+                        row.getRequestedDoctorId(),
+                        row.getRequestedDoctorName()
+                ))
+                .sorted(Comparator.comparing(
+                        AssignmentCandidateResponse::verifiedAt,
+                        Comparator.nullsLast(Comparator.reverseOrder())
+                ))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ActiveAssignmentItemResponse> getActiveAssignments(UUID doctorId) {
+        if (doctorId == null) {
+            return assignmentRepository.findAllActiveAssignmentsForHeadDoctor();
+        }
+        return assignmentRepository.findActiveAssignmentsByDoctorForHeadDoctor(doctorId);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<DoctorPatientSummaryResponse> getMyPatients(UUID doctorId, int page, int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
-        return assignmentRepository.findActivePatientSummaries(doctorId, PageRequest.of(safePage, safeSize));
+        return PageResponse.from(
+                assignmentRepository.findActivePatientSummaries(doctorId, PageRequest.of(safePage, safeSize))
+        );
     }
 
     @Transactional(readOnly = true)

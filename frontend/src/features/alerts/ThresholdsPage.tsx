@@ -1,0 +1,167 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { StatusBadge } from '@/components/StatusBadge'
+import { useToast } from '@/components/toastContext'
+import { Button } from '@/components/ui/button'
+import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
+import { ApiError } from '@/services/apiClient'
+import { alertsApi } from './api'
+
+export function ThresholdsPage() {
+  const [code, setCode] = useState('BP_HIGH_GENERAL')
+  const [kind, setKind] = useState<'BP' | 'GLUCOSE'>('BP')
+  const [unit, setUnit] = useState('MMHG')
+  const [contextCode, setContextCode] = useState('RESTING')
+  const [operand, setOperand] = useState<'SYSTOLIC' | 'DIASTOLIC' | 'GLUCOSE'>('SYSTOLIC')
+  const [comparison, setComparison] = useState<'GT' | 'GE' | 'LT' | 'LE'>('GE')
+  const [limitValue, setLimitValue] = useState('140')
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const toast = useToast()
+  const qc = useQueryClient()
+
+  const query = useQuery({
+    queryKey: ['head-doctor-thresholds'],
+    queryFn: alertsApi.listThresholds,
+  })
+
+  const createMutation = useMutation({
+    mutationFn: () => alertsApi.createThreshold({
+      code: code.trim(),
+      kind,
+      unit,
+      contextCode: contextCode.trim(),
+      effectiveFrom: new Date().toISOString(),
+      approveImmediately: true,
+      clauses: [{ operand, comparison, limitValue: Number(limitValue) }],
+    }),
+    onSuccess: () => {
+      setErrorMsg(null)
+      toast('Đã tạo và ban hành quy tắc ngưỡng cảnh báo Đỏ.')
+      void qc.invalidateQueries({ queryKey: ['head-doctor-thresholds'] })
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Không thể tạo ngưỡng.'),
+  })
+
+  const retireMutation = useMutation({
+    mutationFn: (id: string) => alertsApi.retireThreshold(id),
+    onSuccess: () => {
+      toast('Đã ngừng áp dụng quy tắc ngưỡng.')
+      void qc.invalidateQueries({ queryKey: ['head-doctor-thresholds'] })
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Không thể ngừng áp dụng ngưỡng.'),
+  })
+
+  if (query.isPending) return <LoadingState />
+  if (query.error instanceof ApiError && query.error.response.status === 403) return <ForbiddenState home="/head-doctor" />
+  if (query.isError) return <ErrorState message="Chưa tải được danh sách ngưỡng cảnh báo." onRetry={() => void query.refetch()} />
+
+  return (
+    <section className="grid gap-6">
+      <div className="rounded-2xl border border-line bg-paper p-5">
+        <h1 className="text-2xl font-extrabold">Cấu hình ngưỡng cảnh báo Đỏ (Trưởng khoa)</h1>
+        <p className="mt-1 text-sm text-quiet">
+          Thứ tự ưu tiên áp dụng: Ngưỡng cá nhân &rarr; Ngưỡng bệnh lý đã xác nhận (theo condition_priority) &rarr; Ngưỡng chung.
+          Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa.
+        </p>
+      </div>
+
+      {errorMsg && <p className="form-error" role="alert">{errorMsg}</p>}
+
+      <form
+        className="grid gap-3 rounded-2xl border border-line bg-paper p-5 sm:grid-cols-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          createMutation.mutate()
+        }}
+      >
+        <div className="form-field">
+          <label htmlFor="th-code">Mã quy tắc</label>
+          <input id="th-code" value={code} onChange={(e) => setCode(e.target.value)} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="th-kind">Loại chỉ số</label>
+          <select
+            id="th-kind"
+            value={kind}
+            onChange={(e) => {
+              const next = e.target.value as 'BP' | 'GLUCOSE'
+              setKind(next)
+              if (next === 'BP') { setUnit('MMHG'); setContextCode('RESTING'); setOperand('SYSTOLIC') }
+              else { setUnit('MMOL_L'); setContextCode('FASTING'); setOperand('GLUCOSE') }
+            }}
+            className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper"
+          >
+            <option value="BP">Huyết áp (BP)</option>
+            <option value="GLUCOSE">Đường huyết (GLUCOSE)</option>
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="th-ctx">Bối cảnh đo</label>
+          <input id="th-ctx" value={contextCode} onChange={(e) => setContextCode(e.target.value)} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="th-op">Đại lượng</label>
+          <select id="th-op" value={operand} onChange={(e) => setOperand(e.target.value as 'SYSTOLIC' | 'DIASTOLIC' | 'GLUCOSE')}
+            className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper">
+            {kind === 'BP' ? (
+              <>
+                <option value="SYSTOLIC">Tâm thu (SYSTOLIC)</option>
+                <option value="DIASTOLIC">Tâm trương (DIASTOLIC)</option>
+              </>
+            ) : <option value="GLUCOSE">Đường huyết (GLUCOSE)</option>}
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="th-cmp">Phép so sánh</label>
+          <select id="th-cmp" value={comparison} onChange={(e) => setComparison(e.target.value as 'GT' | 'GE' | 'LT' | 'LE')}
+            className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper">
+            <option value="GE">&ge; (GE)</option>
+            <option value="GT">&gt; (GT)</option>
+            <option value="LE">&le; (LE)</option>
+            <option value="LT">&lt; (LT)</option>
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="th-limit">Giá trị ngưỡng ({unit})</label>
+          <input id="th-limit" type="number" step="0.1" value={limitValue} onChange={(e) => setLimitValue(e.target.value)} />
+        </div>
+        <div className="sm:col-span-3">
+          <Button type="submit" disabled={createMutation.isPending}>Tạo &amp; ban hành ngưỡng</Button>
+        </div>
+      </form>
+
+      {query.data.length === 0 ? (
+        <EmptyState message="Chưa có quy tắc ngưỡng nào được cấu hình." />
+      ) : (
+        <div className="grid gap-3">
+          {query.data.map(rule => (
+            <div key={rule.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-paper p-4">
+              <div>
+                <p className="font-bold">{rule.code} (v{rule.versionNo}) — {rule.kind} ({rule.unit}, {rule.contextCode})</p>
+                <p className="text-xs text-quiet">
+                  Điều kiện: {rule.clauses.map(c => `${c.operand} ${c.comparison} ${c.limitValue}`).join(', ')}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge
+                  label={rule.status}
+                  tone={rule.status === 'APPROVED' ? 'success' : rule.status === 'RETIRED' ? 'muted' : 'info'}
+                />
+                {rule.status !== 'RETIRED' && (
+                  <ConfirmDialog
+                    trigger={<Button variant="outline">Ngừng áp dụng</Button>}
+                    title="Ngừng áp dụng quy tắc ngưỡng?"
+                    description={`Quy tắc ${rule.code} v${rule.versionNo} sẽ chuyển sang RETIRED.`}
+                    confirmLabel="Ngừng áp dụng"
+                    onConfirm={() => retireMutation.mutate(rule.id)}
+                  />
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}

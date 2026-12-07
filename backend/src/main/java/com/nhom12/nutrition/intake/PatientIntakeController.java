@@ -5,6 +5,7 @@ import com.nhom12.nutrition.doctor.CurrentActor;
 import com.nhom12.nutrition.doctor.CurrentActorProvider;
 import com.nhom12.nutrition.intake.dto.AttachmentResponse;
 import com.nhom12.nutrition.intake.dto.CreateIntakeRequest;
+import com.nhom12.nutrition.intake.dto.DoctorOptionResponse;
 import com.nhom12.nutrition.intake.dto.IntakeResponse;
 import com.nhom12.nutrition.intake.dto.UpdateIntakeRequest;
 import jakarta.validation.Valid;
@@ -40,6 +41,12 @@ public class PatientIntakeController {
     ) {
         this.intakeService = intakeService;
         this.currentActorProvider = currentActorProvider;
+    }
+
+    @GetMapping("/doctors")
+    public List<DoctorOptionResponse> listAvailableDoctors() {
+        currentActorProvider.requireRole(Role.PATIENT);
+        return intakeService.listDoctorOptions();
     }
 
     @GetMapping

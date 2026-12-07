@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nhom12.nutrition.auth.AuthStore;
 import com.nhom12.nutrition.auth.AuthTokens;
 import com.nhom12.nutrition.doctor.CurrentActorProvider;
+import com.nhom12.nutrition.doctor.dto.PageResponse;
+import com.nhom12.nutrition.intake.dto.DoctorOptionResponse;
 import com.nhom12.nutrition.intake.dto.IntakeResponse;
 import com.nhom12.nutrition.patient.IntakeStatus;
 import com.nhom12.nutrition.shared.config.SecurityConfig;
@@ -22,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -108,7 +109,10 @@ class IntakeControllerTest {
         IntakeResponse response = new IntakeResponse(
                 intakeId,
                 UUID.fromString(PATIENT_ID),
+                "Nguyễn Văn A",
+                1001L,
                 true,
+                null,
                 null,
                 "HS-123",
                 "Đầy đủ",
@@ -120,18 +124,33 @@ class IntakeControllerTest {
                 List.of()
         );
         when(intakeService.listIntakesForHeadDoctor(IntakeStatus.SUBMITTED, 0, 20))
-                .thenReturn(new PageImpl<>(List.of(response)));
+                .thenReturn(new PageResponse<>(List.of(response), 0, 20, 1L, 1));
         when(intakeService.reviewIntake(eq(intakeId), eq(UUID.fromString(HEAD_DOCTOR_ID)), any()))
                 .thenReturn(response);
 
         mockMvc.perform(get("/api/v1/head-doctor/intakes").param("status", "SUBMITTED"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].id").value(intakeId.toString()));
+                .andExpect(jsonPath("$.content[0].id").value(intakeId.toString()))
+                .andExpect(jsonPath("$.content[0].patientFullName").value("Nguyễn Văn A"))
+                .andExpect(jsonPath("$.totalElements").value(1));
 
         mockMvc.perform(post("/api/v1/head-doctor/intakes/{id}/review", intakeId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"decision\":\"VERIFIED\",\"response\":\"Đã duyệt\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("VERIFIED"));
+    }
+
+    @Test
+    @WithMockUser(username = PATIENT_ID, roles = "PATIENT")
+    void patientCanListDoctorOptions() throws Exception {
+        UUID docId = UUID.fromString(DOCTOR_ID);
+        when(intakeService.listDoctorOptions())
+                .thenReturn(List.of(new DoctorOptionResponse(docId, "BS. Trần B", "Dinh dưỡng lâm sàng")));
+
+        mockMvc.perform(get("/api/v1/intake-requests/doctors"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].doctorId").value(DOCTOR_ID))
+                .andExpect(jsonPath("$[0].fullName").value("BS. Trần B"));
     }
 }

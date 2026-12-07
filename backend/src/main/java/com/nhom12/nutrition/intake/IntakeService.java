@@ -6,14 +6,18 @@ import com.nhom12.nutrition.communication.Attachment;
 import com.nhom12.nutrition.communication.AttachmentRepository;
 import com.nhom12.nutrition.communication.FileStorageService;
 import com.nhom12.nutrition.communication.FileStorageService.StoredFile;
+import com.nhom12.nutrition.doctor.AssignmentRepository;
 import com.nhom12.nutrition.doctor.ClinicianRepository;
+import com.nhom12.nutrition.doctor.dto.PageResponse;
 import com.nhom12.nutrition.intake.dto.AttachmentResponse;
 import com.nhom12.nutrition.intake.dto.CreateIntakeRequest;
+import com.nhom12.nutrition.intake.dto.DoctorOptionResponse;
 import com.nhom12.nutrition.intake.dto.IntakeResponse;
 import com.nhom12.nutrition.intake.dto.ReviewIntakeRequest;
 import com.nhom12.nutrition.intake.dto.ReviewIntakeRequest.IntakeDecision;
 import com.nhom12.nutrition.intake.dto.UpdateIntakeRequest;
 import com.nhom12.nutrition.patient.IntakeStatus;
+import com.nhom12.nutrition.patient.Patient;
 import com.nhom12.nutrition.patient.PatientIntake;
 import com.nhom12.nutrition.patient.PatientRepository;
 import com.nhom12.nutrition.shared.error.BusinessException;
@@ -51,6 +55,7 @@ public class IntakeService {
     private final PatientRepository patientRepository;
     private final AppUserRepository appUserRepository;
     private final ClinicianRepository clinicianRepository;
+    private final AssignmentRepository assignmentRepository;
     private final AuditEventRecorder auditEventRecorder;
 
     public IntakeService(
@@ -60,6 +65,7 @@ public class IntakeService {
             PatientRepository patientRepository,
             AppUserRepository appUserRepository,
             ClinicianRepository clinicianRepository,
+            AssignmentRepository assignmentRepository,
             AuditEventRecorder auditEventRecorder
     ) {
         this.patientIntakeRepository = patientIntakeRepository;
@@ -68,7 +74,15 @@ public class IntakeService {
         this.patientRepository = patientRepository;
         this.appUserRepository = appUserRepository;
         this.clinicianRepository = clinicianRepository;
+        this.assignmentRepository = assignmentRepository;
         this.auditEventRecorder = auditEventRecorder;
+    }
+
+    @Transactional(readOnly = true)
+    public List<DoctorOptionResponse> listDoctorOptions() {
+        return assignmentRepository.findAllDoctorTrackingLoads().stream()
+                .map(row -> new DoctorOptionResponse(row.getDoctorId(), row.getFullName(), row.getSpecialty()))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -226,7 +240,7 @@ public class IntakeService {
     }
 
     @Transactional(readOnly = true)
-    public Page<IntakeResponse> listIntakesForHeadDoctor(IntakeStatus status, int page, int size) {
+    public PageResponse<IntakeResponse> listIntakesForHeadDoctor(IntakeStatus status, int page, int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
         Pageable pageable = PageRequest.of(
@@ -237,7 +251,7 @@ public class IntakeService {
         Page<PatientIntake> pageResult = status != null
                 ? patientIntakeRepository.findByStatus(status, pageable)
                 : patientIntakeRepository.findAll(pageable);
-        return pageResult.map(this::toResponse);
+        return PageResponse.from(pageResult.map(this::toResponse));
     }
 
     @Transactional(readOnly = true)
@@ -339,11 +353,25 @@ public class IntakeService {
                 .stream()
                 .map(this::toAttachmentResponse)
                 .toList();
+        String patientFullName = appUserRepository.findById(intake.getPatientId())
+                .map(AppUser::getFullName)
+                .orElse(null);
+        Long patientCode = patientRepository.findById(intake.getPatientId())
+                .map(Patient::getPatientCode)
+                .orElse(null);
+        String requestedDoctorName = intake.getRequestedDoctorId() == null
+                ? null
+                : appUserRepository.findById(intake.getRequestedDoctorId())
+                        .map(AppUser::getFullName)
+                        .orElse(null);
         return new IntakeResponse(
                 intake.getId(),
                 intake.getPatientId(),
+                patientFullName,
+                patientCode,
                 intake.isPreviouslyExaminedHere(),
                 intake.getRequestedDoctorId(),
+                requestedDoctorName,
                 intake.getFacilityVisitRef(),
                 intake.getDeclarationNotes(),
                 intake.getStatus(),
