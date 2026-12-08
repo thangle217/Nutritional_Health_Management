@@ -6,6 +6,7 @@ import com.nhom12.nutrition.doctor.dto.AssignDoctorRequest;
 import com.nhom12.nutrition.doctor.dto.AssignmentCandidateResponse;
 import com.nhom12.nutrition.doctor.dto.AssignmentResponse;
 import com.nhom12.nutrition.doctor.dto.DoctorLoadResponse;
+import com.nhom12.nutrition.doctor.dto.ResumeAssignmentRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -60,5 +62,15 @@ public class HeadDoctorAssignmentController {
         CurrentActor actor = currentActorProvider.requireRole(Role.HEAD_DOCTOR);
         AssignmentResponse response = assignmentService.assignOrTransfer(request, actor.userId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/assignments/{id}/resume")
+    public AssignmentResponse resumeAssignment(
+            @PathVariable UUID id,
+            @RequestBody(required = false) ResumeAssignmentRequest request
+    ) {
+        CurrentActor actor = currentActorProvider.requireRole(Role.HEAD_DOCTOR);
+        String reason = request != null ? request.reason() : null;
+        return assignmentService.resumeAssignment(id, actor.userId(), actor.role(), reason);
     }
 }

@@ -3,6 +3,7 @@ package com.nhom12.nutrition.doctor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.nhom12.nutrition.audit.SystemSetting;
 import com.nhom12.nutrition.audit.SystemSettingRepository;
+import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.communication.Conversation;
 import com.nhom12.nutrition.communication.ConversationRepository;
 import com.nhom12.nutrition.doctor.AssignmentRepository.DoctorLoadProjection;
@@ -29,6 +30,7 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -267,6 +269,127 @@ public class AssignmentService {
                 created.getEndedAt(),
                 conversation.getId(),
                 transferred
+        );
+    }
+
+    /**
+     * Phục hồi phân công từ trạng thái {@code PAUSED}, {@code AUTO_SUSPENDED} hoặc
+     * {@code WAITING_CAPACITY}. Nếu bác sĩ phụ trách đã đủ 30/30 ca {@code TRACKING}, phân công
+     * chuyển sang {@code WAITING_CAPACITY} với {@code active_slot = NULL}.
+     */
+    @Transactional
+    public AssignmentResponse resumeAssignment(
+            UUID assignmentId,
+            UUID actorId,
+            Role actorRole,
+            String reason
+    ) {
+        Assignment assignment = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new BusinessException(
+                        HttpStatus.NOT_FOUND,
+                        "ASSIGNMENT_NOT_FOUND",
+                        "Không tìm thấy phân công theo dõi"
+                ));
+        if (assignment.getEndedAt() != null || assignment.getStatus() == AssignmentStatus.ENDED) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "ASSIGNMENT_ENDED",
+                    "Phân công này đã kết thúc, không thể phục hồi"
+            );
+        }
+        if (actorRole != Role.HEAD_DOCTOR && !assignment.getDoctorId().equals(actorId)) {
+            throw new AccessDeniedException("Bạn không có quyền phục hồi ca của bác sĩ khác");
+        }
+        if (assignment.getStatus() != AssignmentStatus.PAUSED
+                && assignment.getStatus() != AssignmentStatus.AUTO_SUSPENDED
+                && assignment.getStatus() != AssignmentStatus.WAITING_CAPACITY) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "ASSIGNMENT_NOT_RESUMABLE",
+                    "Chỉ có thể phục hồi phân công đang tạm dừng hoặc chờ suất"
+            );
+        }
+
+        rowLockService.lockPatient(assignment.getPatientId());
+        rowLockService.lockClinician(assignment.getDoctorId());
+
+        int maxSlots = resolveMaxSlots();
+        List<Assignment> activeAssignments = assignmentRepository
+                .findByDoctorIdAndStatusAndEndedAtIsNullOrderByActiveSlotAsc(
+                        assignment.getDoctorId(),
+                        AssignmentStatus.TRACKING
+                );
+
+        if (activeAssignments.size() < maxSlots) {
+            short freeSlot = findSmallestFreeSlot(activeAssignments, maxSlots);
+            assignment.setStatus(AssignmentStatus.TRACKING);
+            assignment.setActiveSlot(freeSlot);
+            try {
+                assignment = assignmentRepository.saveAndFlush(assignment);
+            } catch (DataIntegrityViolationException ex) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "ASSIGNMENT_CONFLICT",
+                        "Không thể phục hồi do xung đột suất theo dõi đồng thời"
+                );
+            }
+
+            trackingEventRepository.save(TrackingEvent.of(
+                    assignment.getId(),
+                    TrackingEventType.RESUMED,
+                    actorId,
+                    reason
+            ));
+            auditEventRecorder.record(
+                    actorId,
+                    "ASSIGNMENT_RESUMED",
+                    "assignment",
+                    assignment.getId(),
+                    assignment.getPatientId(),
+                    reason,
+                    Map.of(
+                            "doctorId", assignment.getDoctorId().toString(),
+                            "activeSlot", freeSlot
+                    )
+            );
+        } else {
+            assignment.setStatus(AssignmentStatus.WAITING_CAPACITY);
+            assignment.setActiveSlot(null);
+            assignment = assignmentRepository.saveAndFlush(assignment);
+
+            trackingEventRepository.save(TrackingEvent.of(
+                    assignment.getId(),
+                    TrackingEventType.WAITING_CAPACITY,
+                    actorId,
+                    reason
+            ));
+            auditEventRecorder.record(
+                    actorId,
+                    "ASSIGNMENT_WAITING_CAPACITY",
+                    "assignment",
+                    assignment.getId(),
+                    assignment.getPatientId(),
+                    reason,
+                    Map.of("doctorId", assignment.getDoctorId().toString())
+            );
+        }
+
+        UUID conversationId = conversationRepository.findByAssignmentId(assignment.getId())
+                .map(Conversation::getId)
+                .orElse(null);
+
+        return new AssignmentResponse(
+                assignment.getId(),
+                assignment.getPatientId(),
+                assignment.getDoctorId(),
+                assignment.getAssignedBy(),
+                assignment.getStatus(),
+                assignment.getActiveSlot(),
+                assignment.getReason(),
+                assignment.getStartedAt(),
+                assignment.getEndedAt(),
+                conversationId,
+                false
         );
     }
 
