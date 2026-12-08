@@ -605,9 +605,14 @@ export function PatientProfilePage() {
                 Trạng thái xác nhận lâm sàng do bác sĩ phụ trách duyệt (UC-PROF-05). Bệnh nhân không tự chuyển trạng thái xác nhận.
               </p>
             </div>
-            <Button asChild variant="outline">
-              <Link to="/onboarding">Bổ sung qua bảng hỏi ban đầu</Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline">
+                <Link to="/patient/declarations">Quản lý khai báo chi tiết</Link>
+              </Button>
+              <Button asChild variant="ghost">
+                <Link to="/onboarding">Bổ sung qua bảng hỏi ban đầu</Link>
+              </Button>
+            </div>
           </div>
 
           <div className="mt-5">

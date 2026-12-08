@@ -1,9 +1,12 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { FileSpreadsheet, LayoutDashboard, LogOut, Settings, ShieldAlert, Users, Utensils } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useToast } from '@/components/toastContext'
+import { adminOpsApi } from '@/features/admin-ops/api'
+import { adminUsersApi } from '@/features/admin-users/api'
 import { ApiError, logout } from '@/services/apiClient'
 import { formatVietnamDate } from '@/utils/format'
 
@@ -21,6 +24,18 @@ export function AdminLayout() {
   const navigate = useNavigate()
   const toast = useToast()
   const [pending, setPending] = useState(false)
+
+  const usersSummary = useQuery({
+    queryKey: ['admin-users-summary'],
+    queryFn: adminUsersApi.summary,
+    enabled: user?.role === 'ADMIN',
+  })
+
+  const opsSummary = useQuery({
+    queryKey: ['admin-ops-summary'],
+    queryFn: adminOpsApi.summary,
+    enabled: user?.role === 'ADMIN',
+  })
 
   async function signOut() {
     setPending(true)
@@ -100,23 +115,49 @@ export function AdminLayout() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
               <div className="text-xs font-semibold text-[#CBEAE0]">Quản lý tài khoản</div>
-              <div className="mt-1 text-2xl font-extrabold text-white">4 Vai trò</div>
-              <div className="mt-1 text-xs text-[#A7DFCE]">Phân quyền & đồng bộ clinician</div>
+              <div className="mt-1 text-2xl font-extrabold text-white">
+                {usersSummary.data ? `${usersSummary.data.totalUsers} tài khoản` : '4 Vai trò'}
+              </div>
+              <div className="mt-1 text-xs text-[#A7DFCE]">
+                {usersSummary.data
+                  ? `${usersSummary.data.activeUsers} hoạt động · ${usersSummary.data.pendingApprovalUsers} chờ duyệt`
+                  : 'Phân quyền & đồng bộ clinician'}
+              </div>
             </div>
             <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
-              <div className="text-xs font-semibold text-[#CBEAE0]">Tham số hệ thống</div>
-              <div className="mt-1 text-2xl font-extrabold text-white">Ngưỡng y khoa</div>
-              <div className="mt-1 text-xs text-[#A7DFCE]">Sinh hiệu & nhắc nhở tự động</div>
+              <div className="text-xs font-semibold text-[#CBEAE0]">Nhân sự y tế &amp; Ca theo dõi</div>
+              <div className="mt-1 text-2xl font-extrabold text-white">
+                {usersSummary.data
+                  ? `${usersSummary.data.headDoctorCount + usersSummary.data.doctorCount} bác sĩ`
+                  : 'Nhân sự khoa'}
+              </div>
+              <div className="mt-1 text-xs text-[#A7DFCE]">
+                {usersSummary.data
+                  ? `${usersSummary.data.activeTrackingAssignments} ca TRACKING · ${usersSummary.data.patientCount} bệnh nhân`
+                  : 'Đồng bộ clinician & giới hạn 30 ca'}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
+              <div className="text-xs font-semibold text-[#CBEAE0]">Tham số &amp; Tác vụ 24h</div>
+              <div className="mt-1 text-2xl font-extrabold text-white">
+                {opsSummary.data ? `${opsSummary.data.settingsCount} tham số` : 'Ngưỡng y khoa'}
+              </div>
+              <div className="mt-1 text-xs text-[#A7DFCE]">
+                {opsSummary.data
+                  ? `${opsSummary.data.operationsLast24h} tác vụ nền (${opsSummary.data.failedOperationsLast24h} lỗi)`
+                  : 'Sinh hiệu & nhắc nhở tự động'}
+              </div>
             </div>
             <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
               <div className="text-xs font-semibold text-[#CBEAE0]">Kiểm toán bảo mật</div>
-              <div className="mt-1 text-2xl font-extrabold text-white">Audit Log</div>
-              <div className="mt-1 text-xs text-[#A7DFCE]">Ghi vết mọi thao tác nhạy cảm</div>
-            </div>
-            <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
-              <div className="text-xs font-semibold text-[#CBEAE0]">Báo cáo vận hành</div>
-              <div className="mt-1 text-2xl font-extrabold text-white">Xuất CSV</div>
-              <div className="mt-1 text-xs text-[#A7DFCE]">Tổng hợp dữ liệu toàn hệ thống</div>
+              <div className="mt-1 text-2xl font-extrabold text-white">
+                {opsSummary.data ? `${opsSummary.data.auditEventsLast24h} sự kiện` : 'Audit Log'}
+              </div>
+              <div className="mt-1 text-xs text-[#A7DFCE]">
+                {usersSummary.data
+                  ? `${usersSummary.data.lockedOrSuspendedUsers} tài khoản đang khóa / tạm ngưng`
+                  : 'Ghi vết mọi thao tác nhạy cảm'}
+              </div>
             </div>
           </div>
         </div>
