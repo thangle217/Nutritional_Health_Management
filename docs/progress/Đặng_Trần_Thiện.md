@@ -22,8 +22,8 @@
 - [x] Màn hình Hồ sơ cá nhân cơ bản `SCR-PAT-06` (tab Thông tin cá nhân)
 
 ### Phase C — Quản trị tài khoản Admin & Kiểm thử tích hợp
-- [ ] API + UI `SCR-ADM-01` (`/admin/users`) tạo nhân sự (+ `clinician`), khóa/mở, đổi role cascade `DOCTOR <-> HEAD_DOCTOR` kèm lý do bắt buộc & ghi `audit_event`
-- [ ] Khung `SCR-ADM-00` kết nối số liệu/widget tổng quan + hoàn tất test IDOR & cổng hạn chế `E2E-1`
+- [x] API + UI `SCR-ADM-01` (`/admin/users`) tạo nhân sự (+ `clinician`), khóa/mở, đổi role cascade `DOCTOR <-> HEAD_DOCTOR` kèm lý do bắt buộc & ghi `audit_event`
+- [x] Khung `SCR-ADM-00` kết nối số liệu/widget tổng quan + hoàn tất test IDOR & cổng hạn chế `E2E-1`
 
 ## Lịch sử Commit & Push
 
@@ -35,3 +35,4 @@
 | 2026-12-04 | `feat/dt-thien/ui-design-system-refresh` | `3ba305f` | feat(ui): refresh design system, shared widgets, layouts and auth | npm run lint, npm test (9/9), npm run build PASS | Nâng cấp Design System Kem - Lục bảo, components/shared, layouts và auth |
 | 2026-12-04 | `feat/dt-thien/ui-design-system-refresh` | `f6127c1` | fix(layouts): align route paths, limited portal links and mobile scroll | npm run lint, npm test, npm run build PASS | Đồng bộ route URL các layout và khóa link Cổng hạn chế theo review PR #5 |
 | 2026-12-06 | `feat/dt-thien/onboarding-profile` | `2d7e3ea` | feat(onboarding,profile): implement onboarding BMI, phone OTP UI, and patient profile | mvn -B test 70/70; npm run lint, npm test 22/22, npm run build PASS | Hoàn tất Phase B: UC-PROF-01, SCR-PUB-05/05B (/onboarding, /verify-phone) và SCR-PAT-06 (/patient/profile) |
+| 2026-12-08 | `feat/dt-thien/admin-users` | `9ed5839` | feat(admin-users): implement UC-USER-01 admin user management, SCR-ADM-00/01, and E2E-1 tests | mvn -B test 85/85 (75 local + 10 PG CI); npm run lint, npm test 29/29, npm run build PASS | Hoàn tất Phase C: UC-USER-01, SCR-ADM-01 (/admin/users), SCR-ADM-00 live KPI & widget, và test IDOR/E2E-1 |
