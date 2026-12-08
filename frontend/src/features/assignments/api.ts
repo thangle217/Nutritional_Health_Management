@@ -30,6 +30,26 @@ export function assignOrTransfer(body: AssignDoctorRequest): Promise<AssignmentR
   })
 }
 
+export function resumeHeadDoctorAssignment(
+  assignmentId: string,
+  reason?: string,
+): Promise<AssignmentResponse> {
+  return apiClient<AssignmentResponse>(`/head-doctor/assignments/${assignmentId}/resume`, {
+    method: 'POST',
+    body: { reason: reason ?? null },
+  })
+}
+
+export function resumeMyAssignment(
+  assignmentId: string,
+  reason?: string,
+): Promise<AssignmentResponse> {
+  return apiClient<AssignmentResponse>(`/doctors/me/assignments/${assignmentId}/resume`, {
+    method: 'POST',
+    body: { reason: reason ?? null },
+  })
+}
+
 export function getMyDoctorDashboard(): Promise<DoctorDashboardResponse> {
   return apiClient<DoctorDashboardResponse>('/doctors/me/dashboard')
 }

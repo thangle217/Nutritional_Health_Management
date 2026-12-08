@@ -14,6 +14,7 @@ import {
   getActiveAssignments,
   getAssignmentCandidates,
   getDoctorsLoad,
+  resumeHeadDoctorAssignment,
 } from './api'
 
 type AssignmentMode = 'NEW' | 'TRANSFER'
@@ -93,6 +94,25 @@ export function HeadDoctorAssignmentsPage() {
       setFormError(
         error instanceof ApiError ? error.message : 'Không thể thực hiện phân công bác sĩ.',
       )
+    },
+  })
+
+  const resumeMutation = useMutation({
+    mutationFn: (assignmentId: string) =>
+      resumeHeadDoctorAssignment(assignmentId, 'Trưởng khoa phục hồi ca theo dõi'),
+    onSuccess: async res => {
+      toast(
+        res.status === 'TRACKING'
+          ? `Đã phục hồi ca về TRACKING (Slot #${res.activeSlot ?? '—'}).`
+          : 'Bác sĩ đã đủ 30/30 suất nên ca chuyển sang WAITING_CAPACITY.',
+      )
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['doctors-load'] }),
+        queryClient.invalidateQueries({ queryKey: ['active-assignments'] }),
+      ])
+    },
+    onError: error => {
+      toast(error instanceof ApiError ? error.message : 'Không thể phục hồi phân công.')
     },
   })
 
@@ -479,18 +499,39 @@ export function HeadDoctorAssignmentsPage() {
                       {formatVietnamDateTime(item.startedAt)}
                     </td>
                     <td className="py-3 text-right">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-9 px-3 py-1.5 text-xs"
-                        onClick={() => {
-                          setMode('TRANSFER')
-                          setSelectedPatientId(item.patientId)
-                          setFormError(null)
-                        }}
-                      >
-                        Điều chuyển
-                      </Button>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {(item.status === 'PAUSED' ||
+                          item.status === 'AUTO_SUSPENDED' ||
+                          item.status === 'WAITING_CAPACITY') && (
+                          <ConfirmDialog
+                            trigger={
+                              <Button
+                                type="button"
+                                className="min-h-9 px-3 py-1.5 text-xs"
+                                disabled={resumeMutation.isPending}
+                              >
+                                Phục hồi ca
+                              </Button>
+                            }
+                            title="Phục hồi ca theo dõi?"
+                            description="Nếu bác sĩ đang dưới 30 ca TRACKING, hệ thống sẽ cấp lại slot trống; nếu đã đủ 30/30, ca giữ trạng thái WAITING_CAPACITY."
+                            confirmLabel="Phục hồi"
+                            onConfirm={() => resumeMutation.mutate(item.assignmentId)}
+                          />
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-9 px-3 py-1.5 text-xs"
+                          onClick={() => {
+                            setMode('TRANSFER')
+                            setSelectedPatientId(item.patientId)
+                            setFormError(null)
+                          }}
+                        >
+                          Điều chuyển
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}

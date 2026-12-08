@@ -20,13 +20,13 @@
 #### Ghi chú Phase A & Việc cần phối hợp
 - **Chuyển `alert` khi điều chuyển:** Chưa sửa bảng `alert` thuộc phạm vi Phan Viết Thiện; đã đánh dấu `TODO(Phase B / alert sync with pv-thien)` trong `AssignmentService`.
 - **Upload tệp đính kèm:** Giới hạn multipart tạm giữ `1 MB` (mặc định Spring Boot) và lưu tại `./data/uploads` (cấu hình qua `app.storage.root`). Cần Nhóm trưởng nâng giới hạn multipart trong `application.yml` và thêm `data/uploads/` vào `.gitignore`.
-- **Phục hồi từ `PAUSED`/`AUTO_SUSPENDED` (và `WAITING_CAPACITY` khi đủ 30/30):** Sẽ triển khai ở **Phase B** cùng luồng `tracking_pause`.
+- **Phục hồi từ `PAUSED`/`AUTO_SUSPENDED` (và `WAITING_CAPACITY` khi đủ 30/30):** Đã triển khai ở Phase B (`AssignmentService.resumeAssignment`, `/api/v1/head-doctor/assignments/{id}/resume`, `/api/v1/doctors/me/assignments/{id}/resume` và UI phục hồi ca).
 - **Auth & `CurrentUser`:** Đã đồng bộ `CurrentActorProvider` với `CurrentUser` (`JwtAuthenticationFilter`) sau khi merge PR #1 từ `origin/main`, vẫn giữ nhánh dự phòng `@WithMockUser` cho test controller.
 - **Test đồng thời ca thứ 31:** `AssignmentConcurrencyIT` kiểm thử 2 thread tranh slot trên PostgreSQL thật khi có biến môi trường `NHOM12_IT_DB_URL` (CI và `mvn -B test` mặc định bỏ qua).
 
 ### Phase B — Tạm dừng theo dõi (`UC-PROF-03`) & Lịch khám (`UC-APPT-01`)
-- [ ] API + UI `tracking_pause` (nộp, rút `PENDING`, duyệt `APPROVED/REJECTED`, tạo khẩn cấp) + phục hồi về `TRACKING` hoặc `WAITING_CAPACITY`
-- [ ] API + UI Đặt lịch `UC-APPT-01` (`REQUESTED`, `CONFIRMED`, `NEEDS_INFORMATION`, `DECLINED`, `COMPLETED`) tại `SCR-PAT-07` & `SCR-HD-03`
+- [x] API + UI `tracking_pause` (nộp, rút `PENDING`, duyệt `APPROVED/REJECTED`, tạo khẩn cấp) + phục hồi về `TRACKING` hoặc `WAITING_CAPACITY` — **Đã hoàn tất BE + UI (`TrackingPauseService`, `TrackingPauseController`, `AssignmentService.resumeAssignment`, `PatientTrackingPauseSection`, `DoctorTrackingPausesPage`, nút phục hồi trên `SCR-HD-02`)**
+- [x] API + UI Đặt lịch `UC-APPT-01` (`REQUESTED`, `CONFIRMED`, `NEEDS_INFORMATION`, `DECLINED`, `COMPLETED`) tại `SCR-PAT-07` & `SCR-HD-03` — **Đã hoàn tất BE + UI (`AppointmentService`, `AppointmentController`, `HeadDoctorAppointmentController`, `DoctorAppointmentController`, `PatientAppointmentsPage`, `HeadDoctorAppointmentsPage`, `DoctorAppointmentsPage`)**
 
 ### Phase C — Hội thoại tư vấn, Thông báo Outbox & Kiểm thử tích hợp
 - [ ] `Conversation` + `Message` (văn bản, tệp `attachment.message_id`, thẻ `appointment_id`) + nút gọi `work_contact` / verified phone (`SCR-DOC-07`, `SCR-PAT-08`)
@@ -42,3 +42,4 @@
 | 2026-12-02 | `feat/hdp-thinh/intake-30slots` | `2e7bf3d` | feat(intake,doctor): implement patient intake review and 30-slot assignment lock | mvn -B test PASS (38/38) | Hoan tat BE Phase A UC-PROF-04 va BR-01 |
 | 2026-12-02 | `feat/hdp-thinh/intake-30slots` | `d53daf9` | chore(doctor,intake): sync CurrentActorProvider with Sprint 0 CurrentUser and fix WebMvcTest mocks | mvn -B test PASS (39/39 active, 8 IT skipped) | Dong bo CurrentUser sau khi merge PR #1 |
 | 2026-12-05 | `feat/hdp-thinh/intake-assignments-ui` | `8154e0f` | feat(intake,assignments): add Phase A React UI and supporting backend listing APIs | mvn -B test PASS (41/41 active); npm run lint/test/build PASS (16/16) | Hoan tat UI Phase A SCR-PAT-07A, SCR-HD-01B, SCR-HD-02 va widget dashboard |
+| 2026-12-08 | `feat/hdp-thinh/pause-appointments` | `9d51b45` | feat(doctor,appointments): implement tracking pauses, resume WAITING_CAPACITY, and appointments | mvn -B test PASS (77/77 active); npm run lint/test/build PASS (30/30) | Hoan tat Phase B UC-PROF-03 va UC-APPT-01 |

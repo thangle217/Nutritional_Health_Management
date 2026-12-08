@@ -60,6 +60,20 @@ public class TrackingEvent {
         return event;
     }
 
+    public static TrackingEvent forPause(
+            UUID assignmentId,
+            TrackingEventType eventType,
+            UUID actorId,
+            LocalDate firstPausedDate,
+            LocalDate lastPausedDate,
+            String reason
+    ) {
+        TrackingEvent event = of(assignmentId, eventType, actorId, reason);
+        event.firstPausedDate = firstPausedDate;
+        event.lastPausedDate = lastPausedDate;
+        return event;
+    }
+
     public UUID getId() {
         return id;
     }
