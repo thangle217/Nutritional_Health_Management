@@ -19,4 +19,18 @@ class PrescriptionRulesTest {
         assertThrows(RuntimeException.class, () -> PrescriptionRules.validatePeriod(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1)));
         assertThrows(RuntimeException.class, () -> PrescriptionRules.validateMacros(new BigDecimal("30"), new BigDecimal("40"), new BigDecimal("20")));
     }
+
+    @Test
+    void acceptsOnlyFutureAdjustmentDatesInsidePrescriptionPeriod() {
+        LocalDate today = LocalDate.of(2026, 12, 8);
+        assertDoesNotThrow(() -> PrescriptionRules.validateAdjustmentWindow(
+                LocalDate.of(2026, 12, 10), today,
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 14)));
+        assertThrows(RuntimeException.class, () -> PrescriptionRules.validateAdjustmentWindow(
+                LocalDate.of(2026, 12, 8), today,
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 14)));
+        assertThrows(RuntimeException.class, () -> PrescriptionRules.validateAdjustmentWindow(
+                LocalDate.of(2026, 12, 15), today,
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 14)));
+    }
 }

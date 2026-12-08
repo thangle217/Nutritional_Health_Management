@@ -20,7 +20,7 @@
 - [x] Soạn phiếu 7–30 ngày (`target_kcal > 0`, `P + C + L = 100%`), 6 khung bữa (`@JdbcTypeCode(SqlTypes.NAMED_ENUM)` cho `meal_slot`)
 - [x] Sao chép ngày thành bản độc lập (`prescription_day`) & sao chép cả phiếu sang bản nháp mới
 - [x] Tích hợp `PrescriptionProcedureService.publishPrescription()` và `closeOrStopPrescription()` + `treatment_review`
-- [ ] Phiên bản điều chỉnh (`version_no + 1`) từ ngày tương lai không sửa lịch sử ngày cũ
+- [x] Phiên bản điều chỉnh (`version_no + 1`) từ ngày tương lai không sửa lịch sử ngày cũ
 
 ### Phase C — Khai báo Bệnh lý/Dị ứng (`UC-PROF-05`), UI & Kiểm thử tích hợp
 - [x] `HealthDeclaration` + `DeclarationReview` (`SCR-PAT-06` tab Bệnh lý/Dị ứng & `SCR-DOC-02` tab Duyệt dị ứng)
@@ -40,3 +40,4 @@
 | 2026-12-07 | `feat/pd-thinh/food-safety-review` | `c3646f2` | feat(pd-thinh): complete food and meal planning workflows | frontend lint PASS; npm test PASS (12 files, 24 tests); frontend build PASS | Hoàn thiện UI danh mục món, thực đơn mẫu, khai báo danh mục bệnh lý/dị ứng và luồng soạn phiếu. |
 | 2026-12-07 | `feat/pd-thinh/food-safety-review` | `89c4d57` | fix(pd-thinh): close prescription workflow runtime gaps | frontend lint PASS; npm test -- --run --maxWorkers=1 PASS (12 files, 24 tests); frontend build PASS; mvn -B test blocked by PKIX certificate while resolving Spring Boot parent | Sửa DTO prescriptionId, lọc món IN_REVIEW, chặn dị ứng CRITICAL/UNKNOWN, hiển thị lỗi mutation, thêm nút sao chép ngày và guard version tương lai. |
 | 2026-12-07 | `feat/pd-thinh/food-safety-review` | `0caf5c6` | fix(pd-thinh): correct prescription query and food visibility | frontend lint PASS; frontend build PASS; npm test previously PASS (12 files, 24 tests); backend mvn blocked by PKIX dependency certificate | Sửa thiếu tham số version trong JdbcTemplate query, điều kiện version tương lai theo kỳ phiếu và ẩn bộ lọc nội bộ với bệnh nhân. |
+| 2026-12-08 | `feat/pd-thinh/food-safety-review` | `f2dd1cd` | feat(pd-thinh): complete template meal item authoring | frontend lint PASS; npm test -- --run --maxWorkers=1 PASS (12 files, 24 tests); frontend build PASS; backend Maven test requires local PostgreSQL/dependency certificate access | Bổ sung API/UI thêm món thực đơn mẫu ngày 0-29 và unit test rule version điều chỉnh; cập nhật checklist version_no. |

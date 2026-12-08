@@ -39,6 +39,31 @@ public class MealplanModuleController {
                 (rs, rowNum) -> new TemplateResponse(rs.getObject("id", UUID.class), rs.getObject("template_id", UUID.class), rs.getInt("version_no"), rs.getString("name"), rs.getString("status")));
     }
 
+    @PostMapping("/meal-plan-templates/{versionId}/items")
+    @Transactional
+    public TemplateItemResponse addTemplateItem(@PathVariable UUID versionId, @Valid @RequestBody TemplateItemRequest r) {
+        require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        if (r.dayOffset() < 0 || r.dayOffset() > 29) throw bad("INVALID_DAY_OFFSET", "Ngày mẫu phải nằm trong khoảng 0 đến 29");
+        if (!List.of("BREAKFAST", "AM_SNACK", "LUNCH", "PM_SNACK", "DINNER", "EVENING_SNACK").contains(r.slot())) {
+            throw bad("INVALID_MEAL_SLOT", "Khung bữa không hợp lệ");
+        }
+        String status = jdbc.queryForObject("SELECT status FROM nutrition.meal_template_version WHERE id=?", String.class, versionId);
+        if (!"IN_REVIEW".equals(status)) throw bad("TEMPLATE_NOT_EDITABLE", "Chỉ được sửa thực đơn đang chờ duyệt");
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO nutrition.meal_template_item(id, template_version_id, day_offset, slot,
+                                                         food_version_id, quantity, unit)
+                VALUES (?, ?, ?, ?::nutrition.meal_slot, ?, ?, ?)
+                """, id, versionId, r.dayOffset(), r.slot(), r.foodVersionId(), r.quantity(), r.unit());
+        return jdbc.query("""
+                SELECT id, template_version_id, day_offset, slot, food_version_id, quantity, unit
+                FROM nutrition.meal_template_item WHERE id=?
+                """, rs -> { if (!rs.next()) throw bad("TEMPLATE_ITEM_NOT_FOUND", "Không tìm thấy món trong thực đơn");
+                    return new TemplateItemResponse(rs.getObject("id", UUID.class), rs.getObject("template_version_id", UUID.class),
+                            rs.getInt("day_offset"), rs.getString("slot"), rs.getObject("food_version_id", UUID.class),
+                            rs.getBigDecimal("quantity"), rs.getString("unit")); }, id);
+    }
+
     @PostMapping("/meal-plan-templates")
     @Transactional
     public Map<String,Object> createTemplate(@Valid @RequestBody TemplateRequest r) {
@@ -108,9 +133,7 @@ public class MealplanModuleController {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         LocalDate periodStart = jdbc.queryForObject("SELECT period_start FROM nutrition.prescription WHERE id=?", LocalDate.class, id);
         LocalDate periodEnd = jdbc.queryForObject("SELECT period_end FROM nutrition.prescription WHERE id=?", LocalDate.class, id);
-        if (!r.effectiveOn().isAfter(today) || r.effectiveOn().isBefore(periodStart) || r.effectiveOn().isAfter(periodEnd)) {
-            throw bad("VERSION_DATE_INVALID", "Phiên bản mới phải bắt đầu trong kỳ phiếu và sau ngày hiện tại");
-        }
+        PrescriptionRules.validateAdjustmentWindow(r.effectiveOn(), today, periodStart, periodEnd);
         Integer n=jdbc.queryForObject("SELECT COALESCE(MAX(version_no),0)+1 FROM nutrition.prescription_version WHERE prescription_id=?",Integer.class,id);
         UUID version=UUID.randomUUID();
         jdbc.update("""
@@ -252,6 +275,10 @@ public class MealplanModuleController {
     private static BusinessException bad(String c,String m){return new BusinessException(HttpStatus.BAD_REQUEST,c,m);} private static BusinessException forbidden(){return new BusinessException(HttpStatus.FORBIDDEN,"FORBIDDEN","Bạn không có quyền thực hiện thao tác này");}
     public record TemplateRequest(@NotBlank String name){} public record ReviewRequest(@NotBlank String result,String note){}
     public record TemplateResponse(UUID id, UUID templateId, int versionNo, String name, String status) {}
+    public record TemplateItemRequest(@NotNull Integer dayOffset, @NotBlank String slot, @NotNull UUID foodVersionId,
+                                      @NotNull @DecimalMin("0.001") BigDecimal quantity, @NotBlank String unit) {}
+    public record TemplateItemResponse(UUID id, UUID templateVersionId, int dayOffset, String slot,
+                                       UUID foodVersionId, BigDecimal quantity, String unit) {}
     public record PrescriptionResponse(UUID id, UUID prescriptionId, UUID patientId, int versionNo,
                                        LocalDate effectiveOn, LocalDate throughDate, BigDecimal targetKcal,
                                        BigDecimal proteinPercent, BigDecimal carbPercent, BigDecimal fatPercent,
