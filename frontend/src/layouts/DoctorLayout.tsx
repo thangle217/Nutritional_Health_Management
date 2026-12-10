@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Activity, AlertTriangle, BarChart3, Calendar, ClipboardList, FileText, LayoutDashboard, LogOut, MessageCircle, PauseCircle, SlidersHorizontal, Users } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
+import { ChangePasswordDialog } from '@/components/shared/ChangePasswordDialog'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
@@ -56,23 +57,29 @@ export function DoctorLayout() {
                 </span>
                 <span className="text-lg font-extrabold tracking-tight">NutriCare BS</span>
               </div>
-              <ConfirmDialog
-                trigger={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={pending}
-                    className="min-h-9 rounded-full border-white/25 bg-white/15 px-3 py-1.5 text-xs text-paper hover:bg-white/25 lg:hidden"
-                  >
-                    <LogOut size={14} aria-hidden="true" />
-                    <span>Thoát</span>
-                  </Button>
-                }
-                title="Đăng xuất khỏi NutriCare?"
-                description="Bạn cần đăng nhập lại để tiếp tục."
-                confirmLabel="Đăng xuất"
-                onConfirm={() => void signOut()}
-              />
+              <div className="flex items-center gap-1.5 lg:hidden">
+                <ChangePasswordDialog
+                  label="Đổi MK"
+                  triggerClassName="inline-flex min-h-9 items-center gap-1 rounded-full border border-white/25 bg-white/12 px-3 py-1.5 text-xs font-bold text-paper transition hover:bg-white/25"
+                />
+                <ConfirmDialog
+                  trigger={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={pending}
+                      className="min-h-9 rounded-full border-white/25 bg-white/15 px-3 py-1.5 text-xs text-paper hover:bg-white/25"
+                    >
+                      <LogOut size={14} aria-hidden="true" />
+                      <span>Thoát</span>
+                    </Button>
+                  }
+                  title="Đăng xuất khỏi NutriCare?"
+                  description="Bạn cần đăng nhập lại để tiếp tục."
+                  confirmLabel="Đăng xuất"
+                  onConfirm={() => void signOut()}
+                />
+              </div>
             </div>
             <div className="rounded-2xl border border-white/15 bg-white/10 p-3">
               <div className="text-xs font-semibold text-[#D5EFE6]">Bác sĩ phụ trách</div>
@@ -103,24 +110,29 @@ export function DoctorLayout() {
               ))}
             </nav>
 
-            <div className="hidden items-center justify-between gap-2 border-t border-white/10 pt-4 lg:flex">
+            <div className="hidden flex-col gap-2.5 border-t border-white/10 pt-4 lg:flex">
               <span className="text-xs font-semibold text-[#A7DFCE]">Cổng bác sĩ • BR-01 ({DOCTOR_CASE_LIMIT} ca)</span>
-              <ConfirmDialog
-                trigger={
-                  <button
-                    type="button"
-                    disabled={pending}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-bold text-paper transition hover:bg-white/20"
-                  >
-                    <LogOut size={14} aria-hidden="true" />
-                    <span>Đăng xuất</span>
-                  </button>
-                }
-                title="Đăng xuất khỏi NutriCare?"
-                description="Bạn cần đăng nhập lại để tiếp tục."
-                confirmLabel="Đăng xuất"
-                onConfirm={() => void signOut()}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <ChangePasswordDialog
+                  triggerClassName="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-paper transition hover:bg-white/20"
+                />
+                <ConfirmDialog
+                  trigger={
+                    <button
+                      type="button"
+                      disabled={pending}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-bold text-paper transition hover:bg-white/20"
+                    >
+                      <LogOut size={14} aria-hidden="true" />
+                      <span>Đăng xuất</span>
+                    </button>
+                  }
+                  title="Đăng xuất khỏi NutriCare?"
+                  description="Bạn cần đăng nhập lại để tiếp tục."
+                  confirmLabel="Đăng xuất"
+                  onConfirm={() => void signOut()}
+                />
+              </div>
             </div>
           </div>
         </aside>

@@ -135,25 +135,25 @@ export const adminUsersApi = {
   createStaff(payload: CreateStaffPayload) {
     return apiClient<CreateStaffResult>('/admin/users', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: payload,
     })
   },
   updateStatus(userId: string, payload: UpdateStatusPayload) {
     return apiClient<AdminUserItem>(`/admin/users/${userId}/status`, {
       method: 'PATCH',
-      body: JSON.stringify(payload),
+      body: payload,
     })
   },
   updateRole(userId: string, payload: UpdateRolePayload) {
     return apiClient<AdminUserItem>(`/admin/users/${userId}/role`, {
       method: 'PATCH',
-      body: JSON.stringify(payload),
+      body: payload,
     })
   },
   resetPassword(userId: string, payload: ResetPasswordPayload) {
     return apiClient<ResetPasswordResult>(`/admin/users/${userId}/reset-password`, {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: payload,
     })
   },
 }
