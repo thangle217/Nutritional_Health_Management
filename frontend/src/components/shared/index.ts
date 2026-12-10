@@ -1,6 +1,7 @@
 export * from './StatusBadge'
 export * from './SmartImage'
 export * from './ConfirmDialog'
+export * from './ChangePasswordDialog'
 export * from './MiniTrendSparkline'
 export * from './WaterGlass'
 export * from './VitalCards'

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AlertTriangle, BarChart3, Calendar, ClipboardCheck, LayoutDashboard, LogOut, ShieldCheck, SlidersHorizontal, UserCheck, Utensils } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
+import { ChangePasswordDialog } from '@/components/shared/ChangePasswordDialog'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useToast } from '@/components/toastContext'
 import { ApiError, logout } from '@/services/apiClient'
@@ -75,11 +76,12 @@ export function HeadDoctorLayout() {
               ))}
             </nav>
 
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="flex shrink-0 items-center gap-2.5">
               <div className="hidden text-right text-xs sm:block">
                 <div className="font-bold text-white">{user?.fullName}</div>
                 <div className="text-[#A7DFCE]">{formatVietnamDate(new Date())}</div>
               </div>
+              <ChangePasswordDialog />
               <ConfirmDialog
                 trigger={
                   <button

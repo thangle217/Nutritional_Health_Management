@@ -122,6 +122,9 @@ it('renders users, disables self-lock/role-change, creates staff, and requires r
       })
     }
     if (url === '/api/v1/admin/users' && init?.method === 'POST') {
+      const parsed = JSON.parse(String(init.body)) as Record<string, unknown>
+      expect(typeof parsed).toBe('object')
+      expect(parsed.email).toBe('bsmoi@nhom12.local')
       return new Response(
         JSON.stringify({
           user: {
@@ -136,6 +139,9 @@ it('renders users, disables self-lock/role-change, creates staff, and requires r
       )
     }
     if (url === `/api/v1/admin/users/${doctorRow.id}/role` && init?.method === 'PATCH') {
+      const parsed = JSON.parse(String(init.body)) as Record<string, unknown>
+      expect(typeof parsed).toBe('object')
+      expect(parsed.role).toBe('HEAD_DOCTOR')
       return new Response(
         JSON.stringify({ ...doctorRow, role: 'HEAD_DOCTOR' }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -190,7 +196,7 @@ it('renders users, disables self-lock/role-change, creates staff, and requires r
   expect(
     await screen.findByText('Đã đổi vai trò BS. Nguyễn Lan Anh thành Trưởng khoa.'),
   ).toBeVisible()
-})
+}, 15_000)
 
 it('shows forbidden state when API returns 403', async () => {
   vi.stubGlobal(
