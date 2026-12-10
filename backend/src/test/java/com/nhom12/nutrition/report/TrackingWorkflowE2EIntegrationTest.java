@@ -55,6 +55,7 @@ class TrackingWorkflowE2EIntegrationTest {
     private static final UUID DOCTOR_1_ID = UUID.fromString("10000000-0000-4000-8000-000000000003");
     private static final UUID SEED_FOOD_VERSION_1 = UUID.fromString("52000000-0000-4000-8000-000000000001");
     private static final String SEED_BCRYPT_HASH = "$2a$10$A9gvPpq2npaG7x7tko835e0gNL1qx7I4Yi//NvXfW6sMf2KSFrKLK";
+    private static final java.util.concurrent.atomic.AtomicInteger NEXT_ORIGIN = new java.util.concurrent.atomic.AtomicInteger(1);
 
     @Autowired
     private MockMvc mvc;
@@ -247,19 +248,19 @@ class TrackingWorkflowE2EIntegrationTest {
                 "SELECT id FROM nutrition.assignment WHERE patient_id = ? AND ended_at IS NULL",
                 UUID.class, patientId);
 
-        LocalDate asOfVn = LocalDate.of(2026, 12, 20);
-        // Backdate assignment started_at so 12 days elapsed before asOfVn
+        LocalDate asOfVn = LocalDate.of(2025, 1, 20);
+        // Backdate ONLY this isolated patient's assignment before 2025-01-20 so seeded assignments (2026+) are untouched
         jdbc.update("UPDATE nutrition.assignment SET started_at = ? WHERE id = ?",
                 Timestamp.from(asOfVn.minusDays(15).atStartOfDay(CalorieEvaluator.VIETNAM_ZONE).toInstant()),
                 assignmentId);
 
-        // Insert APPROVED tracking_pause covering 2 days (Dec 16-17); patient has NO journals at all -> 6 non-paused missed days
+        // Insert APPROVED tracking_pause covering 2 days (Jan 16-17); patient has NO journals at all -> 6 non-paused missed days
         jdbc.update("""
                 INSERT INTO nutrition.tracking_pause
                     (id, patient_id, assignment_id, start_date, end_date, reason, requested_by, status, reviewed_by, reviewed_at)
                 VALUES (?, ?, ?, ?, ?, 'Nghỉ phép', ?, 'APPROVED', ?, now())
                 """, UUID.randomUUID(), patientId, assignmentId,
-                Date.valueOf(LocalDate.of(2026, 12, 16)), Date.valueOf(LocalDate.of(2026, 12, 17)),
+                Date.valueOf(LocalDate.of(2025, 1, 16)), Date.valueOf(LocalDate.of(2025, 1, 17)),
                 patientId, DOCTOR_1_ID);
 
         // Run BR-06 twice -> first run auto-suspends, second run is idempotent (0 new events for this patient)
@@ -399,7 +400,12 @@ class TrackingWorkflowE2EIntegrationTest {
     }
 
     private String loginToken(String email) throws Exception {
+        String ip = "203.0.113." + (NEXT_ORIGIN.getAndIncrement() % 250 + 1);
         ResultActions res = mvc.perform(post("/api/v1/auth/login")
+                        .with(req -> {
+                            req.setRemoteAddr(ip);
+                            return req;
+                        })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(Map.of("email", email, "password", DEMO_PASSWORD))))
                 .andExpect(status().isOk());
