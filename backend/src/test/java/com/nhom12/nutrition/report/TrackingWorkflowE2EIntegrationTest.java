@@ -379,14 +379,19 @@ class TrackingWorkflowE2EIntegrationTest {
                 INSERT INTO nutrition.prescription_version
                     (id, prescription_id, patient_id, version_no, effective_on, through_date,
                      target_kcal, protein_percent, carb_percent, fat_percent, water_ml,
-                     status, created_by, published_by, published_at)
-                VALUES (?, ?, ?, 1, ?, ?, ?, 25, 50, 25, 2000, 'PUBLISHED', ?, ?, now())
+                     status, created_by)
+                VALUES (?, ?, ?, 1, ?, ?, ?, 25, 50, 25, 2000, 'DRAFT', ?)
                 """, verId, prescId, patientId, Date.valueOf(planDate.minusDays(1)),
-                Date.valueOf(planDate.plusDays(10)), targetKcal, doctorId, doctorId);
+                Date.valueOf(planDate.plusDays(10)), targetKcal, doctorId);
         jdbc.update("""
                 INSERT INTO nutrition.prescription_day (id, version_id, patient_id, plan_date)
                 VALUES (?, ?, ?, ?)
                 """, dayId, verId, patientId, Date.valueOf(planDate));
+        jdbc.update("""
+                UPDATE nutrition.prescription_version
+                SET status = 'PUBLISHED', published_by = ?, published_at = now()
+                WHERE id = ?
+                """, doctorId, verId);
         jdbc.update("""
                 INSERT INTO nutrition.applied_prescription_day (patient_id, plan_date, day_id)
                 VALUES (?, ?, ?)
