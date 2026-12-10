@@ -133,7 +133,8 @@ class PrescriptionFoodSafetyE2EIntegrationTest {
                 INSERT INTO nutrition.app_user
                     (id, role, full_name, email, phone, email_verified_at, phone_verified_at, password_hash, status)
                 VALUES (?, 'PATIENT', 'Bệnh nhân E2E-3', ?, ?, now(), now(), ?, 'ACTIVE')
-                """, patientId, email, "+849" + patientId.toString().replace("-", "").substring(0, 9), BCRYPT_HASH);
+                """, patientId, email,
+                "+8491" + String.format("%07d", Math.floorMod(patientId.hashCode(), 10_000_000)), BCRYPT_HASH);
         jdbc.update("""
                 INSERT INTO nutrition.patient (id, baseline_height_cm, baseline_weight_kg)
                 VALUES (?, 170.00, 68.00)
