@@ -26,7 +26,7 @@
 - [x] 4 nhóm biểu đồ tiến độ Recharts (`SCR-PAT-05`) & widget `SCR-PAT-01`, `SCR-DOC-01`
 - [x] 6 báo cáo chuyên môn + xuất CSV giữ đúng bác sĩ tại thời điểm phát sinh (`SCR-DOC-08`, `SCR-HD-06`)
 - [x] Quản lý `system_setting` (+ `system_setting_history` bắt buộc lý do), `operation_run`, Audit Log che lâm sàng mặc định & báo cáo thứ 7 (`SCR-ADM-03`, `SCR-ADM-04`)
-- [ ] Pass test `E2E-4`, `E2E-5`, `E2E-6`, `E2E-8` (chạy E2E đầy đủ khi ghép đủ các module thành viên khác + PostgreSQL)
+- [x] Pass test `E2E-4`, `E2E-5`, `E2E-6`, `E2E-8` (`TrackingWorkflowE2EIntegrationTest` chạy trên PostgreSQL 17 CI qua `AUTH_TEST_DATABASE_URL`)
 
 ## Lịch sử Commit & Push
 
@@ -36,3 +36,6 @@
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-02 | `feat/pv-thien/tracking-alerts-reports` | `5b5b0c9` | feat(tracking): implement journals 48h, vitals, alerts SLA, BR-06/07 jobs, 7 reports CSV, and admin ops | mvn test PASS; FE lint/test/build PASS | Hoàn tất Phase A-C (UC-JOUR-01..03, UC-METR-01, UC-ALRT-01..02, UC-REPO-01..02, UC-AUDT-01, BR-06/07) |
 | 2026-12-06 | `feat/pv-thien/tracking-alerts-reports` | `d1ae363` | fix(tracking-ui): sync NutriCare theme, real BMI sparklines, and BR-05 disclaimers | FE lint/test (12/12)/build PASS; Backend untouched (CI verified) | Đồng bộ origin/main (PR #2 & #5), bỏ hardcode bmi={22}, thêm sparkline & deltaKg thật, đồng bộ bg-cream/bg-paper và chú thích BR-05 |
+| 2026-12-08 | `feat/pv-thien/e2e-integration-tests` | `10f4898` | test(tracking): add PostgreSQL E2E-4,5,6,8 integration tests and align SQL column names | mvn -B test PASS (76 tests); E2E-4/5/6/8 ready for Postgres CI | Sửa 4 tên cột SQL khớp schema V1 và thêm TrackingWorkflowE2EIntegrationTest cho E2E-4, 5, 6, 8 |
+| 2026-12-10 | `feat/pv-thien/e2e-integration-tests` | `0917e4b` | Merge remote-tracking branch 'origin/main' into feat/pv-thien/e2e-integration-tests | mvn -B test -Dtest=TrackingWorkflowE2EIntegrationTest PASS (4/4 on PostgreSQL 17.12) | Sửa thứ tự seed DRAFT->PUBLISHED trong E2E-4 để qua trigger protect_published_prescription_content và đồng bộ origin/main |
+| 2026-12-10 | `feat/pv-thien/e2e-integration-tests` | `b730bd7` | fix(test): isolate E2E-6 compliance sweep date and login IP from seeded CI tests | TrackingE2E (4/4) -> AuthIntegrationTest (11/11) PASS on Postgres 17 | Cô lập ngày chạy BR-06 về 2025-01-20 và IP login riêng để không ảnh hưởng benhnhan1 của AuthIntegrationTest trên Linux CI |

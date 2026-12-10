@@ -55,8 +55,8 @@ public class FollowUpJobStore {
                     SELECT 1 FROM nutrition.tracking_pause
                     WHERE patient_id = ?
                       AND status = 'APPROVED'
-                      AND first_paused_date <= ?
-                      AND last_paused_date >= ?
+                      AND start_date <= ?
+                      AND end_date >= ?
                 )
                 """, Boolean.class, patientId, Date.valueOf(date), Date.valueOf(date)));
     }
@@ -128,34 +128,34 @@ public class FollowUpJobStore {
                 WHERE id = ? AND status = 'TRACKING' AND ended_at IS NULL
                 """, assignmentId);
         jdbc.update("""
-                INSERT INTO nutrition.tracking_event (id, assignment_id, patient_id, event_type, reason)
-                VALUES (?, ?, ?, 'AUTO_SUSPENDED', ?)
-                """, UUID.randomUUID(), assignmentId, patientId, reason);
+                INSERT INTO nutrition.tracking_event (id, assignment_id, event_type, reason)
+                VALUES (?, ?, 'AUTO_SUSPENDED', ?)
+                """, UUID.randomUUID(), assignmentId, reason);
     }
 
     public List<ExpiringPrescription> findPrescriptionsExpiringOn(LocalDate endDate) {
         return jdbc.query("""
-                SELECT p.id AS prescription_id, p.patient_id, a.id AS assignment_id, a.doctor_id, p.end_date
+                SELECT p.id AS prescription_id, p.patient_id, a.id AS assignment_id, a.doctor_id, p.period_end
                 FROM nutrition.prescription p
                 LEFT JOIN nutrition.assignment a ON a.patient_id = p.patient_id AND a.ended_at IS NULL
-                WHERE p.status = 'PUBLISHED' AND p.end_date = ?
+                WHERE p.status = 'ISSUED' AND p.period_end = ?
                 """, (rs, row) -> new ExpiringPrescription(
                 rs.getObject("prescription_id", UUID.class),
                 rs.getObject("patient_id", UUID.class),
                 rs.getObject("assignment_id", UUID.class),
                 rs.getObject("doctor_id", UUID.class),
-                rs.getDate("end_date").toLocalDate()), Date.valueOf(endDate));
+                rs.getDate("period_end").toLocalDate()), Date.valueOf(endDate));
     }
 
     public Set<LocalDate> findApprovedPausedDatesInRange(UUID patientId, LocalDate from, LocalDate to) {
         List<PauseRange> ranges = jdbc.query("""
-                SELECT first_paused_date, last_paused_date
+                SELECT start_date, end_date
                 FROM nutrition.tracking_pause
                 WHERE patient_id = ? AND status = 'APPROVED'
-                  AND last_paused_date >= ? AND first_paused_date <= ?
+                  AND end_date >= ? AND start_date <= ?
                 """, (rs, row) -> new PauseRange(
-                rs.getDate("first_paused_date").toLocalDate(),
-                rs.getDate("last_paused_date").toLocalDate()), patientId, Date.valueOf(from), Date.valueOf(to));
+                rs.getDate("start_date").toLocalDate(),
+                rs.getDate("end_date").toLocalDate()), patientId, Date.valueOf(from), Date.valueOf(to));
         return ranges.stream()
                 .flatMap(r -> r.from().datesUntil(r.to().plusDays(1)))
                 .filter(d -> !d.isBefore(from) && !d.isAfter(to))

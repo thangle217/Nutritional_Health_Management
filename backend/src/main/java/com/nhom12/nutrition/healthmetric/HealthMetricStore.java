@@ -50,8 +50,8 @@ public class HealthMetricStore {
     }
 
     public Optional<BigDecimal> findPatientHeightCm(UUID patientId) {
-        return one("SELECT height_cm FROM nutrition.patient WHERE id = ?",
-                (rs, row) -> rs.getBigDecimal("height_cm"), patientId);
+        return one("SELECT baseline_height_cm FROM nutrition.patient WHERE id = ?",
+                (rs, row) -> rs.getBigDecimal("baseline_height_cm"), patientId);
     }
 
     public boolean measurementBelongsToPatient(UUID measurementId, UUID patientId) {
