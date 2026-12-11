@@ -15,10 +15,10 @@
 - [x] API + UI Bệnh nhân nộp `patient_intake` (tối đa 1 hồ sơ mở, bắt buộc đã xác minh SĐT), bổ sung/rút, upload/tải `attachment` kiểm tra quyền (`SCR-PAT-07A`) — **Đã hoàn tất BE + UI (`PatientIntakePage`, `AttachmentPreviewModal`, `PatientIntakeWidget`, `fileApi`, Vitest PASS)**
 - [x] API + UI Hàng đợi Trưởng khoa duyệt `VERIFIED / NEEDS_INFORMATION / DECLINED` kèm `audit_event` (`SCR-HD-01B`) — **Đã hoàn tất BE + UI (`HeadDoctorIntakeQueuePage`, `PageResponse`, Vitest PASS)**
 - [x] API xem tải `doctor_tracking_load` + phân công/điều chuyển khóa hàng `patient -> clinician` chống vượt 30 suất `TRACKING` (`SCR-HD-02`) — **Đã hoàn tất BE + UI (`HeadDoctorAssignmentsPage`, `DoctorLoadWidget`, `/assignment-candidates`, `/assignments`, Vitest PASS)**
-- [ ] Điều chuyển bác sĩ đóng ca cũ (`ENDED`), khóa quyền 403 BS cũ, bàn giao alert mở & tạo `conversation` mới — **Đã xong đóng ca cũ `ENDED`, khóa 403 qua `AssignmentAccessGuard`, tạo `conversation` mới & ghi `tracking_event` + `audit_event`; phần bàn giao `alert` mở tạm hoãn chờ phối hợp `alert/` (Phan Viết Thiện)**
+- [x] Điều chuyển đóng ca cũ, tạo hội thoại mới và bàn giao các cảnh báo `OPEN`/`ACKNOWLEDGED` trong cùng giao dịch. Bác sĩ cũ mất quyền truy cập, bệnh nhân giữ lịch sử chỉ đọc.
 
 #### Ghi chú Phase A & Việc cần phối hợp
-- **Chuyển `alert` khi điều chuyển:** Chưa sửa bảng `alert` thuộc phạm vi Phan Viết Thiện; đã đánh dấu `TODO(Phase B / alert sync with pv-thien)` trong `AssignmentService`.
+- **Bàn giao cảnh báo.** `AlertHandoffService` ghi `alert_event.TRANSFERRED` và phát thông báo cho bác sĩ mới. Quyền xử lý theo phân công hiện hành, còn `alert.assignment_id` lưu bác sĩ tại thời điểm phát sinh cho báo cáo SLA.
 - **Upload tệp đính kèm:** Giới hạn multipart tạm giữ `1 MB` (mặc định Spring Boot) và lưu tại `./data/uploads` (cấu hình qua `app.storage.root`). Cần Nhóm trưởng nâng giới hạn multipart trong `application.yml` và thêm `data/uploads/` vào `.gitignore`.
 - **Phục hồi từ `PAUSED`/`AUTO_SUSPENDED` (và `WAITING_CAPACITY` khi đủ 30/30):** Đã triển khai ở Phase B (`AssignmentService.resumeAssignment`, `/api/v1/head-doctor/assignments/{id}/resume`, `/api/v1/doctors/me/assignments/{id}/resume` và UI phục hồi ca).
 - **Auth & `CurrentUser`:** Đã đồng bộ `CurrentActorProvider` với `CurrentUser` (`JwtAuthenticationFilter`) sau khi merge PR #1 từ `origin/main`, vẫn giữ nhánh dự phòng `@WithMockUser` cho test controller.
@@ -29,9 +29,9 @@
 - [x] API + UI Đặt lịch `UC-APPT-01` (`REQUESTED`, `CONFIRMED`, `NEEDS_INFORMATION`, `DECLINED`, `COMPLETED`) tại `SCR-PAT-07` & `SCR-HD-03` — **Đã hoàn tất BE + UI (`AppointmentService`, `AppointmentController`, `HeadDoctorAppointmentController`, `DoctorAppointmentController`, `PatientAppointmentsPage`, `HeadDoctorAppointmentsPage`, `DoctorAppointmentsPage`)**
 
 ### Phase C — Hội thoại tư vấn, Thông báo Outbox & Kiểm thử tích hợp
-- [ ] `Conversation` + `Message` (văn bản, tệp `attachment.message_id`, thẻ `appointment_id`) + nút gọi `work_contact` / verified phone (`SCR-DOC-07`, `SCR-PAT-08`)
-- [ ] Ghi `patient_interaction (CHAT_MESSAGE)` phục vụ `BR-06` + Service tạo `notification` (`IN_APP`/`EMAIL` chống trùng `event_key`) dùng chung toàn nhóm
-- [ ] Pass test 2 request đồng thời ca thứ 31, upload/download IDOR & test điều chuyển khóa quyền 403 (`E2E-2`)
+- [x] Hội thoại bệnh nhân và bác sĩ hỗ trợ văn bản, tệp, thẻ sự kiện và đề nghị tái khám. Nút gọi dùng `work_contact` hoặc số bệnh nhân đã xác minh.
+- [x] Tin nhắn bệnh nhân ghi `CHAT_MESSAGE` cho BR-06. Outbox chống trùng theo `(recipient_id, channel, event_key)` cho `IN_APP`/`EMAIL`. Hộp thư cho phép đọc thông báo độc lập với việc tiếp nhận cảnh báo.
+- [x] E2E-2 trên PostgreSQL 17 xác minh tranh suất thứ 30, quyền chat/tệp/hồ sơ sau điều chuyển, lịch sử chỉ đọc và bàn giao cảnh báo mở cho bác sĩ mới.
 
 ## Lịch sử Commit & Push
 
@@ -43,3 +43,4 @@
 | 2026-12-02 | `feat/hdp-thinh/intake-30slots` | `d53daf9` | chore(doctor,intake): sync CurrentActorProvider with Sprint 0 CurrentUser and fix WebMvcTest mocks | mvn -B test PASS (39/39 active, 8 IT skipped) | Dong bo CurrentUser sau khi merge PR #1 |
 | 2026-12-05 | `feat/hdp-thinh/intake-assignments-ui` | `8154e0f` | feat(intake,assignments): add Phase A React UI and supporting backend listing APIs | mvn -B test PASS (41/41 active); npm run lint/test/build PASS (16/16) | Hoan tat UI Phase A SCR-PAT-07A, SCR-HD-01B, SCR-HD-02 va widget dashboard |
 | 2026-12-08 | `feat/hdp-thinh/pause-appointments` | `9d51b45` | feat(doctor,appointments): implement tracking pauses, resume WAITING_CAPACITY, and appointments | mvn -B test PASS (77/77 active); npm run lint/test/build PASS (30/30) | Hoan tat Phase B UC-PROF-03 va UC-APPT-01 |
+| 2026-12-11 | `feat/hdp-thinh/chat-notifications` | `f1a1b67` | feat(communication): implement assignment chat, notification outbox and alert handoff | PostgreSQL 17, mvn -B test 109/109. Chạy riêng AssignmentConcurrencyIT và ChatTransferE2EIntegrationTest 3/3. Lint, Vitest 38/38 (--maxWorkers=2), build đạt. | E2E-2: hai request trả 201/409, tải 30/30. Bác sĩ cũ nhận 403, bệnh nhân đọc chat cũ, bác sĩ mới thấy và tiếp nhận cảnh báo OPEN. Vitest mặc định từng timeout ở onboarding sau 5 giây. |
