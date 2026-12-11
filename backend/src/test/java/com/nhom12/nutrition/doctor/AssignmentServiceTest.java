@@ -53,6 +53,8 @@ class AssignmentServiceTest {
     private AuditEventRecorder auditEventRecorder;
 
     private AssignmentService assignmentService;
+    @Mock
+    private AlertHandoffService alertHandoff;
 
     private final UUID patientId = UUID.randomUUID();
     private final UUID doctorId = UUID.randomUUID();
@@ -69,7 +71,8 @@ class AssignmentServiceTest {
                 conversationRepository,
                 systemSettingRepository,
                 rowLockService,
-                auditEventRecorder
+                auditEventRecorder,
+                alertHandoff
         );
     }
 

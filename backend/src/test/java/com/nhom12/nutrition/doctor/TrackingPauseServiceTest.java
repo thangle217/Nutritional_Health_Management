@@ -66,6 +66,8 @@ class TrackingPauseServiceTest {
 
     private TrackingPauseService pauseService;
     private AssignmentService assignmentService;
+    @Mock
+    private AlertHandoffService alertHandoff;
 
     private final UUID patientId = UUID.randomUUID();
     private final UUID doctorId = UUID.randomUUID();
@@ -91,7 +93,8 @@ class TrackingPauseServiceTest {
                 conversationRepository,
                 systemSettingRepository,
                 rowLockService,
-                auditEventRecorder
+                auditEventRecorder,
+                alertHandoff
         );
     }
 

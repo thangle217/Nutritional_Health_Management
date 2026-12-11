@@ -2,34 +2,39 @@ package com.nhom12.nutrition.doctor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nhom12.nutrition.doctor.dto.AssignDoctorRequest;
-import com.nhom12.nutrition.shared.error.BusinessException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * Kiểm thử đồng thời thật trên PostgreSQL cho giới hạn 30 ca {@code TRACKING} (BR-01).
  * Chỉ chạy khi đặt biến môi trường {@code NHOM12_IT_DB_URL}.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @EnabledIfEnvironmentVariable(named = "NHOM12_IT_DB_URL", matches = ".+")
 class AssignmentConcurrencyIT {
 
@@ -48,7 +53,10 @@ class AssignmentConcurrencyIT {
     }
 
     @Autowired
-    private AssignmentService assignmentService;
+    private MockMvc mvc;
+
+    @Autowired
+    private ObjectMapper mapper;
 
     @Autowired
     private AssignmentRepository assignmentRepository;
@@ -67,60 +75,32 @@ class AssignmentConcurrencyIT {
 
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
-        AtomicInteger succeeded = new AtomicInteger();
-        AtomicInteger conflicted = new AtomicInteger();
-
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            List<Callable<Void>> tasks = List.of(
-                    () -> {
-                        ready.countDown();
-                        start.await(5, TimeUnit.SECONDS);
-                        try {
-                            assignmentService.assignOrTransfer(
-                                    new AssignDoctorRequest(patient30, doctorId, "Ca 30"), headDoctorId);
-                            succeeded.incrementAndGet();
-                        } catch (BusinessException ex) {
-                            if (ex.getStatus().value() == 409) {
-                                conflicted.incrementAndGet();
-                            } else {
-                                throw ex;
-                            }
-                        }
-                        return null;
-                    },
-                    () -> {
-                        ready.countDown();
-                        start.await(5, TimeUnit.SECONDS);
-                        try {
-                            assignmentService.assignOrTransfer(
-                                    new AssignDoctorRequest(patient31, doctorId, "Ca 31"), headDoctorId);
-                            succeeded.incrementAndGet();
-                        } catch (BusinessException ex) {
-                            if (ex.getStatus().value() == 409) {
-                                conflicted.incrementAndGet();
-                            } else {
-                                throw ex;
-                            }
-                        }
-                        return null;
+            List<Future<Integer>> responses = new ArrayList<>();
+            for (UUID patient : List.of(patient30, patient31)) {
+                responses.add(pool.submit(() -> {
+                    ready.countDown();
+                    assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                    var response = mvc.perform(post("/api/v1/head-doctor/assignments")
+                            .with(user(headDoctorId.toString()).roles("HEAD_DOCTOR"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsBytes(new AssignDoctorRequest(patient, doctorId, "BR-01"))))
+                            .andReturn().getResponse();
+                    if (response.getStatus() == 409) {
+                        assertThat(mapper.readTree(response.getContentAsByteArray()).get("code").asText())
+                                .isEqualTo("DOCTOR_CAPACITY_FULL");
                     }
-            );
-            List<Future<Void>> futures = new ArrayList<>();
-            for (Callable<Void> task : tasks) {
-                futures.add(pool.submit(task));
+                    return response.getStatus();
+                }));
             }
-            ready.await(5, TimeUnit.SECONDS);
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
             start.countDown();
-            for (Future<Void> f : futures) {
-                f.get(15, TimeUnit.SECONDS);
-            }
+            assertThat(List.of(responses.get(0).get(20, TimeUnit.SECONDS), responses.get(1).get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(201, 409);
         } finally {
             pool.shutdownNow();
         }
-
-        assertThat(succeeded.get()).isEqualTo(1);
-        assertThat(conflicted.get()).isEqualTo(1);
         assertThat(assignmentRepository.countByDoctorIdAndStatusAndEndedAtIsNull(
                 doctorId, AssignmentStatus.TRACKING)).isEqualTo(30);
     }
@@ -173,7 +153,7 @@ class AssignmentConcurrencyIT {
             ps.setString(2, role);
             ps.setString(3, tag);
             ps.setString(4, tag + "@test.local");
-            ps.setString(5, "09" + Math.abs(id.hashCode() % 100000000));
+            ps.setString(5, "+84900000001");
             ps.executeUpdate();
         }
         try (PreparedStatement ps = conn.prepareStatement(
@@ -187,13 +167,13 @@ class AssignmentConcurrencyIT {
     private void insertPatient(Connection conn, UUID id, String tag) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO nutrition.app_user
-                    (id, role, full_name, email, phone, phone_verified_at, password_hash, status)
-                VALUES (?, 'PATIENT', ?, ?, ?, now(), '$2a$10$dummyhashdummyhashdummyhashdummyhashdummyhashdu', 'ACTIVE')
+                    (id, role, full_name, email, phone, phone_verified_at, email_verified_at, password_hash, status)
+                VALUES (?, 'PATIENT', ?, ?, ?, now(), now(), '$2a$10$dummyhashdummyhashdummyhashdummyhashdummyhashdu', 'ACTIVE')
                 """)) {
             ps.setObject(1, id);
             ps.setString(2, tag);
             ps.setString(3, tag + "@test.local");
-            ps.setString(4, "08" + Math.abs(id.hashCode() % 100000000));
+            ps.setString(4, "+84800000001");
             ps.executeUpdate();
         }
         try (PreparedStatement ps = conn.prepareStatement("INSERT INTO nutrition.patient (id) VALUES (?)")) {

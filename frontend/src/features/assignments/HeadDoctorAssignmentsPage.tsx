@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, UserPlus, Users } from 'lucide-react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { useToast } from '@/components/toastContext'
@@ -197,6 +197,7 @@ export function HeadDoctorAssignmentsPage() {
           Mỗi bác sĩ chỉ phụ trách tối đa 30 suất TRACKING cùng lúc. Giao dịch phân công khóa hàng
           bệnh nhân và bác sĩ để tránh vượt định mức khi thao tác đồng thời.
         </p>
+        <Link className="button button-outline mt-3" to="/head-doctor/notifications">Hộp thông báo</Link>
       </section>
 
       <div className="grid gap-6 xl:grid-cols-12">

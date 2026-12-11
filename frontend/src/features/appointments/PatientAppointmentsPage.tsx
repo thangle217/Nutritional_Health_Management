@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarCheck2, Check, PauseCircle, Phone, PhoneCall, Stethoscope, X } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -27,6 +27,7 @@ export function PatientAppointmentsPage() {
   const { user } = useAuth()
   const toast = useToast()
   const queryClient = useQueryClient()
+  const { hash } = useLocation()
 
   const [activeTab, setActiveTab] = useState<PatientTab>('APPOINTMENTS')
   const [specialtyFilter, setSpecialtyFilter] = useState('')
@@ -52,6 +53,12 @@ export function PatientAppointmentsPage() {
   async function refreshAppointments() {
     await queryClient.invalidateQueries({ queryKey: ['my-appointments'] })
   }
+
+  useEffect(() => {
+    if (hash.startsWith('#appt-') && !appointmentsQuery.isLoading && !specialistsQuery.isLoading) {
+      document.getElementById(hash.slice(1))?.focus()
+    }
+  }, [hash, appointmentsQuery.isLoading, specialistsQuery.isLoading])
 
   const createMutation = useMutation({
     mutationFn: createAppointment,
@@ -382,6 +389,8 @@ export function PatientAppointmentsPage() {
               <div className="grid gap-3">
                 {confirmedAppointments.map(appt => (
                   <article
+                    id={'appt-' + appt.id}
+                    tabIndex={-1}
                     key={appt.id}
                     className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#b7dfce] bg-[#e6f4ee] p-4 text-sm text-[#14533c]"
                   >
@@ -449,6 +458,8 @@ export function PatientAppointmentsPage() {
 
                   return (
                     <article
+                      id={'appt-' + appt.id}
+                      tabIndex={-1}
                       key={appt.id}
                       className="space-y-2 rounded-2xl border border-line bg-cream-soft p-4 text-sm"
                     >
