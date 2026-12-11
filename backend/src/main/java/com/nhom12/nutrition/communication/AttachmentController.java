@@ -67,6 +67,13 @@ public class AttachmentController {
     }
 
     private void authorizeDownload(CurrentActor actor, Attachment attachment) {
+        if (attachment.getMessageId() != null) {
+            if (!attachmentRepository.canReadMessageFile(attachment.getMessageId(), attachment.getPatientId(),
+                    actor.userId(), actor.role() == Role.PATIENT)) {
+                throw new AccessDeniedException("Bạn không có quyền tải tệp của hội thoại này");
+            }
+            return;
+        }
         if (actor.role() == Role.HEAD_DOCTOR) {
             return;
         }

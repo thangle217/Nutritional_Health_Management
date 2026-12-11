@@ -49,6 +49,7 @@ public class AssignmentService {
     private final SystemSettingRepository systemSettingRepository;
     private final RowLockService rowLockService;
     private final AuditEventRecorder auditEventRecorder;
+    private final AlertHandoffService alertHandoff;
 
     public AssignmentService(
             AssignmentRepository assignmentRepository,
@@ -58,7 +59,8 @@ public class AssignmentService {
             ConversationRepository conversationRepository,
             SystemSettingRepository systemSettingRepository,
             RowLockService rowLockService,
-            AuditEventRecorder auditEventRecorder
+            AuditEventRecorder auditEventRecorder,
+            AlertHandoffService alertHandoff
     ) {
         this.assignmentRepository = assignmentRepository;
         this.clinicianRepository = clinicianRepository;
@@ -68,6 +70,7 @@ public class AssignmentService {
         this.systemSettingRepository = systemSettingRepository;
         this.rowLockService = rowLockService;
         this.auditEventRecorder = auditEventRecorder;
+        this.alertHandoff = alertHandoff;
     }
 
     @Transactional(readOnly = true)
@@ -200,7 +203,6 @@ public class AssignmentService {
                     actorId,
                     req.reason()
             ));
-            // TODO(Phase B / alert sync with pv-thien): Chuyển các alert OPEN/ACKNOWLEDGED sang bác sĩ mới khi điều chuyển.
         }
 
         int maxSlots = resolveMaxSlots();
@@ -238,6 +240,9 @@ public class AssignmentService {
         }
 
         Conversation conversation = conversationRepository.save(new Conversation(created.getId()));
+        if (transferred) {
+            alertHandoff.transfer(currentOpt.orElseThrow(), created, actorId);
+        }
 
         TrackingEventType eventType = transferred ? TrackingEventType.TRANSFERRED : TrackingEventType.ASSIGNED;
         trackingEventRepository.save(TrackingEvent.of(created.getId(), eventType, actorId, req.reason()));

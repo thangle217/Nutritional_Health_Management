@@ -31,7 +31,7 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
   return new ApiError(fallback)
 }
 
-async function fetchWithAuth(url: string, init: RequestInit): Promise<Response> {
+export async function fetchWithAuth(url: string, init: RequestInit): Promise<Response> {
   const initial = authSession.get()
   const run = async (token?: string) => {
     const headers = new Headers(init.headers)
