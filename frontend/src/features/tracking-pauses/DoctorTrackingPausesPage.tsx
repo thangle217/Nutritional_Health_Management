@@ -26,6 +26,11 @@ const ASSIGNMENT_STATUS_LABELS: Record<string, string> = {
   WAITING_CAPACITY: 'Chờ suất',
 }
 
+function formatDateVi(iso: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
+}
+
 export function DoctorTrackingPausesPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -55,6 +60,7 @@ export function DoctorTrackingPausesPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['doctor-tracking-pauses'] }),
       queryClient.invalidateQueries({ queryKey: ['doctor-my-patients-all'] }),
+      queryClient.invalidateQueries({ queryKey: ['my-tracked-patients'] }),
       queryClient.invalidateQueries({ queryKey: ['my-doctor-dashboard'] }),
     ])
   }
@@ -73,7 +79,7 @@ export function DoctorTrackingPausesPage() {
       setErrorsById(prev => ({ ...prev, [vars.id]: '' }))
       toast(
         vars.decision === 'APPROVED'
-          ? 'Đã duyệt tạm dừng theo dõi và giải phóng suất TRACKING.'
+          ? 'Đã duyệt tạm dừng theo dõi và giải phóng suất theo dõi.'
           : 'Đã từ chối đơn tạm dừng.',
       )
       await refreshAll()
@@ -106,8 +112,8 @@ export function DoctorTrackingPausesPage() {
     onSuccess: async res => {
       toast(
         res.status === 'TRACKING'
-          ? `Đã phục hồi ca về TRACKING (Slot #${res.activeSlot ?? '—'}).`
-          : 'Bác sĩ đã đủ 30/30 suất nên ca được chuyển sang WAITING_CAPACITY.',
+          ? `Đã phục hồi ca về Đang theo dõi (Suất #${res.activeSlot ?? '—'}).`
+          : 'Bác sĩ đã đủ 30/30 suất nên ca được chuyển sang Chờ suất.',
       )
       await refreshAll()
     },
@@ -242,7 +248,7 @@ export function DoctorTrackingPausesPage() {
                         </span>
                       </h2>
                       <p className="text-xs font-semibold text-pine">
-                        Từ {item.startDate} đến {item.endDate}
+                        Từ {formatDateVi(item.startDate)} đến {formatDateVi(item.endDate)}
                       </p>
                     </div>
                     <StatusBadge label={meta.label} tone={meta.tone} />
@@ -431,7 +437,7 @@ export function DoctorTrackingPausesPage() {
                         </Button>
                       }
                       title="Phục hồi ca theo dõi?"
-                      description="Nếu bạn đang dưới 30 ca TRACKING, ca sẽ được cấp slot trống nhỏ nhất; nếu đủ 30/30, ca chuyển sang WAITING_CAPACITY."
+                      description="Nếu bạn đang dưới 30 ca theo dõi, ca sẽ được cấp suất trống nhỏ nhất; nếu đủ 30/30, ca chuyển sang Chờ suất."
                       confirmLabel="Phục hồi"
                       onConfirm={() => resumeMutation.mutate(p.assignmentId)}
                     />

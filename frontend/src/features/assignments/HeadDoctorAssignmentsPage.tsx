@@ -83,6 +83,7 @@ export function HeadDoctorAssignmentsPage() {
         queryClient.invalidateQueries({ queryKey: ['doctors-load'] }),
         queryClient.invalidateQueries({ queryKey: ['assignment-candidates'] }),
         queryClient.invalidateQueries({ queryKey: ['active-assignments'] }),
+        queryClient.invalidateQueries({ queryKey: ['my-tracked-patients'] }),
       ])
     },
     onError: async error => {
@@ -117,6 +118,7 @@ export function HeadDoctorAssignmentsPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['doctors-load'] }),
         queryClient.invalidateQueries({ queryKey: ['active-assignments'] }),
+        queryClient.invalidateQueries({ queryKey: ['my-tracked-patients'] }),
       ])
     },
     onError: error => {

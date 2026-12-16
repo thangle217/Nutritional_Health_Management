@@ -137,7 +137,9 @@ public class FoodModuleController {
         if ("RESTRICTED".equals(request.status()) && (request.reason() == null || request.reason().isBlank())) {
             throw bad("REASON_REQUIRED", "Món hạn chế phải có lý do");
         }
-        jdbc.update("UPDATE nutrition.food SET status=? WHERE id=?", request.status(), foodId);
+        if (jdbc.update("UPDATE nutrition.food SET status=? WHERE id=?", request.status(), foodId) == 0) {
+            throw notFound("FOOD_NOT_FOUND", "Không tìm thấy món ăn");
+        }
         return jdbc.queryForMap("SELECT id,status FROM nutrition.food WHERE id=?", foodId);
     }
 

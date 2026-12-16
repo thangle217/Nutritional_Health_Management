@@ -14,6 +14,11 @@ const CORRECTION_STATUS_LABELS: Record<string, string> = {
   REJECTED: 'Từ chối',
 }
 
+function formatDateVi(iso: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
+}
+
 export function CorrectionRequestsPage() {
   const { user } = useAuth()
   const isPatient = user?.role === 'PATIENT'
@@ -122,7 +127,7 @@ export function CorrectionRequestsPage() {
             <div key={item.id} className="grid gap-3 rounded-2xl border border-line bg-paper p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-bold">{item.patientName} — Ngày {item.journalDate}</p>
+                  <p className="font-bold">{item.patientName} — Ngày {formatDateVi(item.journalDate)}</p>
                   <p className="text-sm text-quiet">Lý do: {item.patientReason}</p>
                 </div>
                 <StatusBadge

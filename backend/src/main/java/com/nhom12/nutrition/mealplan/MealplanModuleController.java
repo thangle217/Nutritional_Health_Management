@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.sql.ResultSet;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -134,7 +135,12 @@ public class MealplanModuleController {
         if ("REJECTED".equals(r.result()) && (r.note() == null || r.note().isBlank())) {
             throw bad("REASON_REQUIRED", "Từ chối thực đơn mẫu bắt buộc nhập ghi chú/lý do");
         }
-        Map<String,Object> v=jdbc.queryForMap("SELECT * FROM nutrition.meal_template_version WHERE id=?",versionId);
+        Map<String,Object> v;
+        try {
+            v = jdbc.queryForMap("SELECT * FROM nutrition.meal_template_version WHERE id=?", versionId);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "TEMPLATE_NOT_FOUND", "Không tìm thấy thực đơn mẫu");
+        }
         if("PUBLISHED".equals(r.result())) jdbc.update("UPDATE nutrition.meal_template_version SET status='SUPERSEDED' WHERE template_id=? AND status='PUBLISHED'",v.get("template_id"));
         jdbc.update("UPDATE nutrition.meal_template_version SET status=?,reviewed_by=?,reviewed_at=now(),review_note=? WHERE id=?",r.result(),u.clinicianId(),r.note()==null?null:r.note().trim(),versionId);
         return jdbc.queryForMap("SELECT * FROM nutrition.meal_template_version WHERE id=?",versionId);
@@ -309,7 +315,12 @@ public class MealplanModuleController {
     public Map<String,Object> copyDay(@PathVariable UUID versionId,@Valid @RequestBody CopyDayRequest r) {
         CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
         requirePrescriptionAccess(prescriptionIdForVersion(versionId), u);
-        Map<String,Object> source=jdbc.queryForMap("SELECT * FROM nutrition.prescription_day WHERE version_id=? AND plan_date=?",versionId,r.sourceDate());
+        Map<String,Object> source;
+        try {
+            source = jdbc.queryForMap("SELECT * FROM nutrition.prescription_day WHERE version_id=? AND plan_date=?", versionId, r.sourceDate());
+        } catch (EmptyResultDataAccessException ex) {
+            throw bad("SOURCE_DAY_NOT_FOUND", "Không tìm thấy ngày nguồn trong phiếu thực đơn. Hãy thêm ngày và món ăn trước khi sao chép.");
+        }
         UUID target=UUID.randomUUID(); jdbc.update("INSERT INTO nutrition.prescription_day(id,version_id,patient_id,plan_date,copied_from,note) VALUES (?,?,?,?,?,?)",target,versionId,source.get("patient_id"),r.targetDate(),source.get("id"),source.get("note"));
         jdbc.update("""
                 INSERT INTO nutrition.prescription_item(
@@ -349,7 +360,12 @@ public class MealplanModuleController {
         if (!List.of("BREAKFAST", "AM_SNACK", "LUNCH", "PM_SNACK", "DINNER", "EVENING_SNACK").contains(r.slot())) {
             throw bad("INVALID_MEAL_SLOT", "Khung bữa không hợp lệ");
         }
-        Map<String,Object> food=jdbc.queryForMap("SELECT f.status FROM nutrition.food_version fv JOIN nutrition.food f ON f.id=fv.food_id WHERE fv.id=?",r.foodVersionId());
+        Map<String,Object> food;
+        try {
+            food = jdbc.queryForMap("SELECT f.status FROM nutrition.food_version fv JOIN nutrition.food f ON f.id=fv.food_id WHERE fv.id=?", r.foodVersionId());
+        } catch (EmptyResultDataAccessException ex) {
+            throw bad("FOOD_NOT_FOUND", "Không tìm thấy món ăn đã chọn");
+        }
         if("SUSPENDED".equals(food.get("status"))) throw bad("FOOD_SUSPENDED","Không thể dùng món đang bị đình chỉ");
         if ("CRITICAL".equals(r.warningCode())) throw bad("CRITICAL_ALLERGY_BLOCKED", "Không thể thêm món có cảnh báo dị ứng nghiêm trọng");
         Integer conflict = jdbc.queryForObject("""

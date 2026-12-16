@@ -39,6 +39,11 @@ const SAFETY_STATE_LABELS: Record<string, string> = {
 
 const message = (e: unknown) => (e ? (e as Error).message : '')
 
+function formatDateVi(iso: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
+}
+
 export function DeclarationsPage() {
   const { user } = useAuth()
   const toast = useToast()
@@ -50,6 +55,7 @@ export function DeclarationsPage() {
   const [severity, setSeverity] = useState('UNKNOWN')
   const [catalogId, setCatalogId] = useState('')
   const [patientFilter, setPatientFilter] = useState('')
+  const [formError, setFormError] = useState<string | null>(null)
 
   const query = useQuery({
     queryKey: ['declarations', user?.role],
@@ -70,6 +76,7 @@ export function DeclarationsPage() {
   })
 
   const create = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () =>
       apiClient('/patients/me/declarations', {
         method: 'POST',
@@ -82,33 +89,41 @@ export function DeclarationsPage() {
         },
       }),
     onSuccess: () => {
+      setFormError(null)
       setDescription('')
       setCatalogId('')
       toast('Đã gửi khai báo bệnh lý/dị ứng.')
       void client.invalidateQueries({ queryKey: ['declarations'] })
     },
+    onError: err => setFormError(message(err)),
   })
 
   const review = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: ({ id, result }: { id: string; result: string }) =>
       apiClient(`/declarations/${id}/reviews`, { method: 'POST', body: { result } }),
     onSuccess: (_d, vars) => {
+      setFormError(null)
       toast(vars.result === 'CONFIRMED' ? 'Đã xác nhận khai báo.' : 'Đã yêu cầu bệnh nhân bổ sung thông tin.')
       void client.invalidateQueries({ queryKey: ['declarations'] })
       void client.invalidateQueries({ queryKey: ['food-safety-reviews'] })
     },
+    onError: err => setFormError(message(err)),
   })
 
   const resolve = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: (id: string) =>
       apiClient(`/food-safety-reviews/${id}/resolve`, {
         method: 'POST',
         body: { resolution: 'Đã rà soát và xử lý theo chỉ định.' },
       }),
     onSuccess: () => {
+      setFormError(null)
       toast('Đã đóng mục rà soát an toàn thực đơn.')
       void client.invalidateQueries({ queryKey: ['food-safety-reviews'] })
     },
+    onError: err => setFormError(message(err)),
   })
 
   if (query.isLoading) return <LoadingState />
@@ -124,7 +139,7 @@ export function DeclarationsPage() {
     ).entries(),
   )
   const visibleRows = patientFilter ? rows.filter(r => String(r.patientId) === patientFilter) : rows
-  const mutationError = create.error || review.error || resolve.error
+  const mutationError = formError
 
   return (
     <section className="grid gap-5">
@@ -210,7 +225,7 @@ export function DeclarationsPage() {
         </form>
       )}
 
-      {mutationError && <p className="form-error" role="alert">{message(mutationError)}</p>}
+      {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
 
       {visibleRows.length === 0 ? (
         <EmptyState message="Chưa có khai báo phù hợp." />
@@ -270,7 +285,7 @@ export function DeclarationsPage() {
               <article className="feature-card flex flex-wrap items-center justify-between gap-3" key={String(item.id)}>
                 <div>
                   <strong className="text-ink">
-                    {item.patientName ? `${String(item.patientName)} — ` : ''}Ngày {String(item.planDate)}
+                    {item.patientName ? `${String(item.patientName)} — ` : ''}Ngày {formatDateVi(String(item.planDate))}
                   </strong>
                   <p className="text-sm text-quiet">
                     Trạng thái: {SAFETY_STATE_LABELS[String(item.state)] ?? String(item.state)}
