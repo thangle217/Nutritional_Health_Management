@@ -7,17 +7,21 @@ import { ApiError } from '@/services/apiClient'
 import { metricsApi } from './api'
 
 function shortDate(iso: string) {
-  const dt = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso)
-  return dt.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (m) return `${m[3]}/${m[2]}`
+  const dt = new Date(iso)
+  const dd = String(dt.getDate()).padStart(2, '0')
+  const mm = String(dt.getMonth() + 1).padStart(2, '0')
+  return `${dd}/${mm}`
 }
 
 function shortDateTime(iso: string) {
-  return new Date(iso).toLocaleString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  const dt = new Date(iso)
+  const dd = String(dt.getDate()).padStart(2, '0')
+  const mm = String(dt.getMonth() + 1).padStart(2, '0')
+  const hh = String(dt.getHours()).padStart(2, '0')
+  const mi = String(dt.getMinutes()).padStart(2, '0')
+  return `${hh}:${mi} ${dd}/${mm}`
 }
 
 export function ProgressChartsPage() {

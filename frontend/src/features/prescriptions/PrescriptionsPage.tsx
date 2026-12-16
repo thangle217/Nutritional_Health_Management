@@ -68,10 +68,50 @@ const STATUS_LABELS: Record<string, string> = {
   DRAFT: 'Bản nháp',
   ISSUED: 'Đã ban hành',
   PUBLISHED: 'Đã ban hành',
+  ACTIVE: 'Đang áp dụng',
+  PENDING_START: 'Sắp áp dụng',
   CLOSED: 'Đã đóng',
   CANCELLED: 'Đã hủy',
   STOPPED_EARLY: 'Dừng sớm',
   EXPIRED: 'Hết hạn',
+}
+
+interface CalendarDayRow {
+  planDate: string
+  dayId: string
+  versionId: string
+  prescriptionId: string
+  targetKcal: number
+  proteinPercent: number
+  carbPercent: number
+  fatPercent: number
+  waterMl: number
+  displayState: string
+  items?: PrescriptionDetails['items']
+}
+
+function formatDateVi(iso: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
+}
+
+function enumerateDates(startIso: string, endIso: string): string[] {
+  if (!startIso || !endIso || startIso > endIso) return []
+  const result: string[] = []
+  const cur = new Date(`${startIso}T00:00:00Z`)
+  const end = new Date(`${endIso}T00:00:00Z`)
+  while (cur <= end && result.length < 31) {
+    result.push(cur.toISOString().slice(0, 10))
+    cur.setUTCDate(cur.getUTCDate() + 1)
+  }
+  return result
+}
+
+function normalizeUnit(raw: string) {
+  const trimmed = raw.trim()
+  if (trimmed.toLowerCase() === 'g') return 'G'
+  if (trimmed.toLowerCase() === 'ml') return 'ML'
+  return trimmed
 }
 
 const FOOD_STATUS_LABELS: Record<string, string> = {
@@ -81,7 +121,7 @@ const FOOD_STATUS_LABELS: Record<string, string> = {
 }
 
 const fieldInput =
-  'min-h-11 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper'
+  'min-h-11 w-full min-w-0 truncate rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper'
 
 const message = (e: unknown) => (e ? (e as Error).message : '')
 
@@ -96,6 +136,7 @@ function DoctorPrescriptionEditor() {
   const [protein, setProtein] = useState('30')
   const [carb, setCarb] = useState('50')
   const [fat, setFat] = useState('20')
+  const [waterMl, setWaterMl] = useState('2000')
   const [versionId, setVersionId] = useState('')
   const [prescriptionId, setPrescriptionId] = useState('')
   const [selectedDayId, setSelectedDayId] = useState('')
@@ -105,7 +146,7 @@ function DoctorPrescriptionEditor() {
   const [slot, setSlot] = useState('BREAKFAST')
   const [foodVersionId, setFoodVersionId] = useState('')
   const [quantity, setQuantity] = useState('100')
-  const [unit, setUnit] = useState('g')
+  const [unit, setUnit] = useState('G')
   const [warningCode, setWarningCode] = useState('')
   const [warningReason, setWarningReason] = useState('')
   const [patientInstruction, setPatientInstruction] = useState('')
@@ -136,8 +177,9 @@ function DoctorPrescriptionEditor() {
   const valid = isValidPrescription(Number(targetKcal), Number(protein), Number(carb), Number(fat))
 
   const create = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () =>
-      apiClient<{ id: string; prescriptionId: string }>('/prescriptions', {
+      apiClient<{ id: string; prescriptionId: string; effectiveOn?: string }>('/prescriptions', {
         method: 'POST',
         body: {
           assignmentId,
@@ -147,7 +189,7 @@ function DoctorPrescriptionEditor() {
           proteinPercent: Number(protein),
           carbPercent: Number(carb),
           fatPercent: Number(fat),
-          waterMl: 2000,
+          waterMl: Math.max(1, Number(waterMl) || 2000),
         },
       }),
     onSuccess: d => {
@@ -155,6 +197,9 @@ function DoctorPrescriptionEditor() {
       setVersionId(d.id)
       setPrescriptionId(d.prescriptionId)
       setSelectedDayId('')
+      setPlanDate(start)
+      setSourceDate(start)
+      setTargetDate('')
       toast('Đã tạo phiếu thực đơn nháp.')
       void client.invalidateQueries({ queryKey: ['prescriptions'] })
     },
@@ -162,10 +207,12 @@ function DoctorPrescriptionEditor() {
   })
 
   const addDay = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () => apiClient<{ id: string }>(`/prescriptions/versions/${versionId}/days`, { method: 'POST', body: { planDate } }),
     onSuccess: d => {
       setFormError(null)
       setSelectedDayId(d.id)
+      if (!sourceDate) setSourceDate(planDate)
       toast('Đã thêm ngày vào phiếu thực đơn.')
       void client.invalidateQueries({ queryKey: ['prescription-details', versionId] })
     },
@@ -173,6 +220,7 @@ function DoctorPrescriptionEditor() {
   })
 
   const addItem = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () =>
       apiClient(`/prescriptions/days/${selectedDayId}/items`, {
         method: 'POST',
@@ -180,7 +228,7 @@ function DoctorPrescriptionEditor() {
           slot,
           foodVersionId,
           quantity: Number(quantity),
-          unit,
+          unit: normalizeUnit(unit) || 'G',
           warningCode: warningCode || null,
           warningReason: warningCode === 'RESTRICTED' ? warningReason : null,
           patientInstruction: warningCode === 'RESTRICTED' ? patientInstruction : null,
@@ -195,6 +243,7 @@ function DoctorPrescriptionEditor() {
   })
 
   const copyDay = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () =>
       apiClient(`/prescriptions/versions/${versionId}/days/copy`, {
         method: 'POST',
@@ -208,7 +257,27 @@ function DoctorPrescriptionEditor() {
     onError: err => setFormError(message(err)),
   })
 
+  const copyToRemainingDays = useMutation({
+    onMutate: () => setFormError(null),
+    mutationFn: async (targets: string[]) => {
+      for (const date of targets) {
+        await apiClient(`/prescriptions/versions/${versionId}/days/copy`, {
+          method: 'POST',
+          body: { sourceDate, targetDate: date },
+        })
+      }
+      return targets.length
+    },
+    onSuccess: count => {
+      setFormError(null)
+      toast(`Đã sao chép thực đơn sang ${count} ngày còn lại trong kỳ.`)
+      void client.invalidateQueries({ queryKey: ['prescription-details', versionId] })
+    },
+    onError: err => setFormError(message(err)),
+  })
+
   const publish = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () => apiClient(`/prescriptions/versions/${versionId}/publish`, { method: 'POST' }),
     onSuccess: () => {
       setFormError(null)
@@ -220,6 +289,7 @@ function DoctorPrescriptionEditor() {
   })
 
   const close = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () =>
       apiClient(`/prescriptions/${prescriptionId}/close`, {
         method: 'POST',
@@ -234,12 +304,18 @@ function DoctorPrescriptionEditor() {
     onError: err => setFormError(message(err)),
   })
 
-  const error =
-    formError || message(create.error || addDay.error || addItem.error || copyDay.error || publish.error || close.error)
+  const error = formError
   const trackedPatients = (patientsQuery.data?.content ?? []).filter(p => p.status === 'TRACKING')
   const existingPrescriptions = prescriptionsQuery.data ?? []
+  const activePrescription = existingPrescriptions.find(p => p.versionId === versionId)
   const days = detailsQuery.data?.days ?? []
   const items = detailsQuery.data?.items ?? []
+  const existingDaySet = new Set(days.map(d => d.planDate))
+  const remainingDates = activePrescription
+    ? enumerateDates(activePrescription.periodStart, activePrescription.periodEnd).filter(
+        d => d !== sourceDate && !existingDaySet.has(d),
+      )
+    : []
 
   return (
     <section className="grid gap-5">
@@ -296,7 +372,7 @@ function DoctorPrescriptionEditor() {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="form-field">
             <label htmlFor="presc-kcal">Mục tiêu năng lượng (kcal)</label>
             <input id="presc-kcal" type="number" min="1" value={targetKcal} onChange={e => setTargetKcal(e.target.value)} />
@@ -312,6 +388,10 @@ function DoctorPrescriptionEditor() {
           <div className="form-field">
             <label htmlFor="presc-fat">Chất béo (%)</label>
             <input id="presc-fat" type="number" min="0" max="100" value={fat} onChange={e => setFat(e.target.value)} />
+          </div>
+          <div className="form-field">
+            <label htmlFor="presc-water">Mục tiêu nước (ml)</label>
+            <input id="presc-water" type="number" min="200" step="100" value={waterMl} onChange={e => setWaterMl(e.target.value)} />
           </div>
         </div>
 
@@ -337,7 +417,7 @@ function DoctorPrescriptionEditor() {
                     BN-{p.patientCode ?? '—'} · {p.patientName} (v{p.versionNo})
                   </p>
                   <p className="text-xs text-quiet">
-                    {p.periodStart} &rarr; {p.periodEnd} · {Number(p.targetKcal)} kcal · Nước {p.waterMl} ml
+                    {formatDateVi(p.periodStart)} &rarr; {formatDateVi(p.periodEnd)} · {Number(p.targetKcal)} kcal · Nước {p.waterMl} ml
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -353,6 +433,10 @@ function DoctorPrescriptionEditor() {
                       setVersionId(p.versionId)
                       setPrescriptionId(p.prescriptionId)
                       setSelectedDayId('')
+                      setPlanDate(p.periodStart)
+                      setSourceDate(p.periodStart)
+                      setTargetDate('')
+                      setFormError(null)
                     }}
                   >
                     {versionId === p.versionId ? 'Đang mở' : 'Chi tiết / Soạn'}
@@ -378,9 +462,9 @@ function DoctorPrescriptionEditor() {
               value={selectedDayId}
               onChange={e => setSelectedDayId(e.target.value)}
             >
-              <option value="">-- Chọn ngày để thêm món ({days.length}) --</option>
+              <option value="">Chọn ngày ({days.length})</option>
               {days.map(d => (
-                <option key={d.id} value={d.id}>{d.planDate}</option>
+                <option key={d.id} value={d.id}>{formatDateVi(d.planDate)}</option>
               ))}
             </select>
           </div>
@@ -392,8 +476,20 @@ function DoctorPrescriptionEditor() {
                   <option key={k} value={k}>{label}</option>
                 ))}
               </select>
-              <select aria-label="Chọn món ăn" className={fieldInput} value={foodVersionId} onChange={e => setFoodVersionId(e.target.value)}>
-                <option value="">-- Chọn món --</option>
+              <select
+                aria-label="Chọn món ăn"
+                className={fieldInput}
+                value={foodVersionId}
+                onChange={e => {
+                  const nextId = e.target.value
+                  setFoodVersionId(nextId)
+                  const selected = (foods.data ?? []).find(f => String(f.id) === nextId)
+                  if (selected?.baseUnit) {
+                    setUnit(normalizeUnit(String(selected.baseUnit)))
+                  }
+                }}
+              >
+                <option value="">Chọn món ăn</option>
                 {(foods.data ?? []).map(f => (
                   <option key={String(f.id)} value={String(f.id)}>
                     {String(f.name)} · {FOOD_STATUS_LABELS[String(f.foodStatus)] ?? String(f.foodStatus)}
@@ -402,7 +498,7 @@ function DoctorPrescriptionEditor() {
               </select>
               <div className="grid grid-cols-2 gap-2">
                 <input className={fieldInput} value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="Số lượng" />
-                <input className={fieldInput} value={unit} onChange={e => setUnit(e.target.value)} placeholder="Đơn vị g/ml" />
+                <input className={fieldInput} value={unit} onChange={e => setUnit(e.target.value)} placeholder="Đơn vị G/ML" />
               </div>
               <select aria-label="Cảnh báo món" className={fieldInput} value={warningCode} onChange={e => setWarningCode(e.target.value)}>
                 <option value="">Không cảnh báo</option>
@@ -429,7 +525,7 @@ function DoctorPrescriptionEditor() {
                 const dayItems = items.filter(it => it.dayId === d.id)
                 return (
                   <div key={d.id} className="rounded-xl border border-line bg-cream-soft p-3 text-xs">
-                    <p className="font-bold text-ink">Ngày {d.planDate} ({dayItems.length} món)</p>
+                    <p className="font-bold text-ink">Ngày {formatDateVi(d.planDate)} ({dayItems.length} món)</p>
                     {dayItems.length > 0 && (
                       <ul className="mt-1 grid gap-1 text-quiet">
                         {dayItems.map(it => (
@@ -445,11 +541,19 @@ function DoctorPrescriptionEditor() {
             </div>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <input className={fieldInput} type="date" aria-label="Ngày nguồn" value={sourceDate} onChange={e => setSourceDate(e.target.value)} />
             <input className={fieldInput} type="date" aria-label="Ngày đích" value={targetDate} onChange={e => setTargetDate(e.target.value)} />
             <Button type="button" variant="outline" onClick={() => copyDay.mutate()} disabled={!sourceDate || !targetDate || copyDay.isPending}>
               Sao chép ngày
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => copyToRemainingDays.mutate(remainingDates)}
+              disabled={!sourceDate || remainingDates.length === 0 || copyToRemainingDays.isPending}
+            >
+              {copyToRemainingDays.isPending ? 'Đang sao chép...' : `Chép sang ${remainingDates.length} ngày còn lại`}
             </Button>
           </div>
 
@@ -498,7 +602,7 @@ export function PrescriptionsPage() {
   const patient = user?.role === 'PATIENT'
   const query = useQuery({
     queryKey: ['prescription-calendar'],
-    queryFn: () => apiClient<Row[]>('/prescriptions/my-calendar'),
+    queryFn: () => apiClient<CalendarDayRow[]>('/prescriptions/my-calendar'),
     enabled: Boolean(user) && patient,
   })
   if (!patient) return <DoctorPrescriptionEditor />
@@ -519,14 +623,37 @@ export function PrescriptionsPage() {
         <EmptyState message="Chưa có phiếu chỉ định được ban hành." />
       ) : (
         <div className="grid gap-3">
-          {rows.map(row => (
-            <article className="feature-card" key={`${String(row.planDate)}-${String(row.dayId)}`}>
-              <h2 className="font-bold text-ink">{String(row.planDate)}</h2>
-              <p className="text-sm text-quiet">
-                {STATUS_LABELS[String(row.displayState)] ?? String(row.displayState)} · Mục tiêu {Number(row.targetKcal)} kcal · Nước {String(row.waterMl)} ml
-              </p>
-            </article>
-          ))}
+          {rows.map(row => {
+            const dayItems = row.items ?? []
+            return (
+              <article className="feature-card grid gap-2" key={`${row.planDate}-${row.dayId}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-bold text-ink">Ngày {formatDateVi(row.planDate)}</h2>
+                  <StatusBadge
+                    label={STATUS_LABELS[row.displayState] ?? row.displayState}
+                    tone={row.displayState === 'ACTIVE' ? 'success' : row.displayState === 'PENDING_START' ? 'info' : 'muted'}
+                  />
+                </div>
+                <p className="text-sm text-quiet">
+                  Mục tiêu {Number(row.targetKcal)} kcal · Đạm {Number(row.proteinPercent)}% · Tinh bột {Number(row.carbPercent)}% · Chất béo {Number(row.fatPercent)}% · Nước {row.waterMl} ml
+                </p>
+                {dayItems.length > 0 && (
+                  <ul className="mt-1 grid gap-1.5 rounded-xl border border-line bg-cream-soft p-3 text-sm text-ink">
+                    {dayItems.map(it => (
+                      <li key={it.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          <strong>{SLOT_LABELS[it.slot] ?? it.slot}:</strong> {it.foodName}
+                        </span>
+                        <span className="font-semibold text-pine tabular-nums">
+                          {Number(it.quantity)} {it.unit}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            )
+          })}
         </div>
       )}
     </section>

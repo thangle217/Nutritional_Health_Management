@@ -84,6 +84,7 @@ export function MetricsPage() {
   })
 
   const createMutation = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () => {
       const parsed = vitalSchema.safeParse({
         kind,
@@ -218,13 +219,13 @@ export function MetricsPage() {
               <label htmlFor="vital-v1">
                 {kind === 'BP' ? 'Tâm thu (Systolic - mmHg)' : kind === 'GLUCOSE' ? 'Giá trị đường huyết' : 'Cân nặng (kg)'}
               </label>
-              <input id="vital-v1" type="number" step="0.1" value={value1} onChange={(e) => setValue1(e.target.value)} />
+              <input id="vital-v1" type="number" step="0.1" value={value1} onChange={(e) => { setValue1(e.target.value); if (formError) setFormError(null) }} />
             </div>
 
             {kind === 'BP' && (
               <div className="form-field">
                 <label htmlFor="vital-v2">Tâm trương (Diastolic - mmHg)</label>
-                <input id="vital-v2" type="number" step="0.1" value={value2} onChange={(e) => setValue2(e.target.value)} />
+                <input id="vital-v2" type="number" step="0.1" value={value2} onChange={(e) => { setValue2(e.target.value); if (formError) setFormError(null) }} />
               </div>
             )}
 

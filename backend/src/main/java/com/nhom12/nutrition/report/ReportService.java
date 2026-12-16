@@ -97,7 +97,7 @@ public class ReportService {
                     List.of(
                             new ReportDtos.ReportColumn("doctor_name", "Bác sĩ"),
                             new ReportDtos.ReportColumn("doctor_email", "Email"),
-                            new ReportDtos.ReportColumn("tracking_count", "Đang theo dõi (TRACKING)"),
+                            new ReportDtos.ReportColumn("tracking_count", "Đang theo dõi"),
                             new ReportDtos.ReportColumn("other_assigned_count", "Tạm dừng / Chờ"),
                             new ReportDtos.ReportColumn("remaining_slots", "Suất còn trống")
                     ),
