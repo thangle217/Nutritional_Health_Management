@@ -157,7 +157,7 @@ export function PatientAppointmentsPage() {
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-ink px-6 py-7 text-paper sm:px-8">
         <div>
           <p className="text-xs font-bold tracking-wider text-[#A7DFCE] uppercase">
-            Lịch khám &amp; Tạm dừng (SCR-PAT-07)
+            Lịch khám &amp; Tạm dừng
           </p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
             Lịch hẹn chuyên gia &amp; Tạm dừng theo dõi

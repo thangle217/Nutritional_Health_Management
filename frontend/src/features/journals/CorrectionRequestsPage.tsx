@@ -8,6 +8,12 @@ import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/componen
 import { ApiError } from '@/services/apiClient'
 import { journalApi } from './api'
 
+const CORRECTION_STATUS_LABELS: Record<string, string> = {
+  OPEN: 'Chờ duyệt',
+  APPROVED: 'Đã duyệt',
+  REJECTED: 'Từ chối',
+}
+
 export function CorrectionRequestsPage() {
   const { user } = useAuth()
   const isPatient = user?.role === 'PATIENT'
@@ -62,7 +68,7 @@ export function CorrectionRequestsPage() {
           {isPatient ? 'Yêu cầu hiệu chỉnh nhật ký sau 48 giờ' : 'Duyệt hiệu chỉnh nhật ký sau 48 giờ'}
         </h1>
         <p className="mt-1 text-sm text-quiet">
-          Áp dụng khi nhật ký đã vượt quá cửa sổ 48 giờ tự chỉnh sửa theo giờ Việt Nam (Asia/Ho_Chi_Minh).
+          Áp dụng khi nhật ký đã vượt quá cửa sổ 48 giờ tự chỉnh sửa theo giờ Việt Nam.
         </p>
       </div>
 
@@ -120,7 +126,7 @@ export function CorrectionRequestsPage() {
                   <p className="text-sm text-quiet">Lý do: {item.patientReason}</p>
                 </div>
                 <StatusBadge
-                  label={item.status}
+                  label={CORRECTION_STATUS_LABELS[item.status] ?? item.status}
                   tone={item.status === 'APPROVED' ? 'success' : item.status === 'REJECTED' ? 'danger' : 'warning'}
                 />
               </div>

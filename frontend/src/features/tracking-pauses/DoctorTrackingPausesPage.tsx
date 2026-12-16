@@ -19,6 +19,13 @@ const FILTERS: { value: TrackingPauseStatus | ''; label: string }[] = [
   { value: '', label: 'Tất cả' },
 ]
 
+const ASSIGNMENT_STATUS_LABELS: Record<string, string> = {
+  TRACKING: 'Đang theo dõi',
+  PAUSED: 'Tạm dừng',
+  AUTO_SUSPENDED: 'Tự tạm ngưng',
+  WAITING_CAPACITY: 'Chờ suất',
+}
+
 export function DoctorTrackingPausesPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -177,14 +184,14 @@ export function DoctorTrackingPausesPage() {
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-line bg-paper p-6 shadow-xs">
         <div>
           <p className="text-xs font-bold tracking-wide text-pine uppercase">
-            Tạm dừng &amp; Phục hồi (SCR-DOC-05 • UC-PROF-03)
+            Tạm dừng &amp; Phục hồi
           </p>
           <h1 className="mt-1 text-2xl font-extrabold text-ink">
             Quản lý đơn tạm dừng theo dõi
           </h1>
           <p className="mt-1 text-sm text-quiet">
             Duyệt yêu cầu tạm dừng của bệnh nhân, tạo tạm dừng khẩn cấp hoặc phục hồi ca đang tạm
-            dừng về TRACKING / WAITING_CAPACITY.
+            dừng về trạng thái theo dõi.
           </p>
         </div>
 
@@ -336,7 +343,7 @@ export function DoctorTrackingPausesPage() {
 
             <form className="grid gap-3" onSubmit={handleEmergencySubmit}>
               <div className="form-field">
-                <label htmlFor="emergency-patient">Bệnh nhân đang TRACKING</label>
+                <label htmlFor="emergency-patient">Bệnh nhân đang theo dõi</label>
                 <select
                   id="emergency-patient"
                   value={emergencyPatientId}
@@ -346,7 +353,7 @@ export function DoctorTrackingPausesPage() {
                   <option value="">-- Chọn bệnh nhân --</option>
                   {trackingPatients.map(p => (
                     <option key={p.assignmentId} value={p.patientId}>
-                      BN-{p.patientCode ?? '—'} • {p.fullName} (Slot #{p.activeSlot ?? '—'})
+                      BN-{p.patientCode ?? '—'} • {p.fullName} (Suất #{p.activeSlot ?? '—'})
                     </option>
                   ))}
                 </select>
@@ -398,7 +405,7 @@ export function DoctorTrackingPausesPage() {
             </h2>
 
             {resumablePatients.length === 0 ? (
-              <EmptyState message="Không có ca PAUSED / WAITING_CAPACITY nào." />
+              <EmptyState message="Không có ca nào đang tạm dừng hoặc chờ suất." />
             ) : (
               <div className="grid gap-3">
                 {resumablePatients.map(p => (
@@ -410,7 +417,7 @@ export function DoctorTrackingPausesPage() {
                       <p className="font-bold text-ink">
                         BN-{p.patientCode ?? '—'} • {p.fullName}
                       </p>
-                      <StatusBadge label={p.status} tone="warning" />
+                      <StatusBadge label={ASSIGNMENT_STATUS_LABELS[p.status] ?? p.status} tone="warning" />
                     </div>
                     <ConfirmDialog
                       trigger={

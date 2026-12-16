@@ -8,6 +8,45 @@ import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/componen
 import { ApiError } from '@/services/apiClient'
 import { alertsApi } from './api'
 
+const KIND_LABELS: Record<string, string> = {
+  BP: 'Huyết áp',
+  GLUCOSE: 'Đường huyết',
+}
+
+const UNIT_LABELS: Record<string, string> = {
+  MMHG: 'mmHg',
+  MMOL_L: 'mmol/L',
+  MG_DL: 'mg/dL',
+}
+
+const CONTEXT_LABELS: Record<string, string> = {
+  RESTING: 'Nghỉ ngơi',
+  MORNING: 'Buổi sáng',
+  EVENING: 'Buổi tối',
+  FASTING: 'Lúc đói',
+  POST_MEAL_2H: 'Sau ăn 2 giờ',
+  RANDOM: 'Bất kỳ',
+}
+
+const OPERAND_LABELS: Record<string, string> = {
+  SYSTOLIC: 'Tâm thu',
+  DIASTOLIC: 'Tâm trương',
+  GLUCOSE: 'Đường huyết',
+}
+
+const COMPARISON_SYMBOLS: Record<string, string> = {
+  GE: '≥',
+  GT: '>',
+  LE: '≤',
+  LT: '<',
+}
+
+const RULE_STATUS_LABELS: Record<string, string> = {
+  APPROVED: 'Đang áp dụng',
+  RETIRED: 'Đã ngừng',
+  DRAFT: 'Bản nháp',
+}
+
 export function ThresholdsPage() {
   const [code, setCode] = useState('BP_HIGH_GENERAL')
   const [kind, setKind] = useState<'BP' | 'GLUCOSE'>('BP')
@@ -59,9 +98,9 @@ export function ThresholdsPage() {
   return (
     <section className="grid gap-6">
       <div className="rounded-2xl border border-line bg-paper p-5">
-        <h1 className="text-2xl font-extrabold">Cấu hình ngưỡng cảnh báo Đỏ (Trưởng khoa)</h1>
+        <h1 className="text-2xl font-extrabold text-ink">Cấu hình ngưỡng cảnh báo Đỏ (Trưởng khoa)</h1>
         <p className="mt-1 text-sm text-quiet">
-          Thứ tự ưu tiên áp dụng: Ngưỡng cá nhân &rarr; Ngưỡng bệnh lý đã xác nhận (theo condition_priority) &rarr; Ngưỡng chung.
+          Thứ tự ưu tiên áp dụng: Ngưỡng cá nhân &rarr; Ngưỡng bệnh lý đã xác nhận (theo mức ưu tiên) &rarr; Ngưỡng chung.
           Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa.
         </p>
       </div>
@@ -92,8 +131,8 @@ export function ThresholdsPage() {
             }}
             className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper"
           >
-            <option value="BP">Huyết áp (BP)</option>
-            <option value="GLUCOSE">Đường huyết (GLUCOSE)</option>
+            <option value="BP">Huyết áp</option>
+            <option value="GLUCOSE">Đường huyết</option>
           </select>
         </div>
         <div className="form-field">
@@ -106,24 +145,24 @@ export function ThresholdsPage() {
             className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper">
             {kind === 'BP' ? (
               <>
-                <option value="SYSTOLIC">Tâm thu (SYSTOLIC)</option>
-                <option value="DIASTOLIC">Tâm trương (DIASTOLIC)</option>
+                <option value="SYSTOLIC">Tâm thu</option>
+                <option value="DIASTOLIC">Tâm trương</option>
               </>
-            ) : <option value="GLUCOSE">Đường huyết (GLUCOSE)</option>}
+            ) : <option value="GLUCOSE">Đường huyết</option>}
           </select>
         </div>
         <div className="form-field">
           <label htmlFor="th-cmp">Phép so sánh</label>
           <select id="th-cmp" value={comparison} onChange={(e) => setComparison(e.target.value as 'GT' | 'GE' | 'LT' | 'LE')}
             className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper">
-            <option value="GE">&ge; (GE)</option>
-            <option value="GT">&gt; (GT)</option>
-            <option value="LE">&le; (LE)</option>
-            <option value="LT">&lt; (LT)</option>
+            <option value="GE">&ge; (Lớn hơn hoặc bằng)</option>
+            <option value="GT">&gt; (Lớn hơn)</option>
+            <option value="LE">&le; (Nhỏ hơn hoặc bằng)</option>
+            <option value="LT">&lt; (Nhỏ hơn)</option>
           </select>
         </div>
         <div className="form-field">
-          <label htmlFor="th-limit">Giá trị ngưỡng ({unit})</label>
+          <label htmlFor="th-limit">Giá trị ngưỡng ({UNIT_LABELS[unit] ?? unit})</label>
           <input id="th-limit" type="number" step="0.1" value={limitValue} onChange={(e) => setLimitValue(e.target.value)} />
         </div>
         <div className="sm:col-span-3">
@@ -138,21 +177,23 @@ export function ThresholdsPage() {
           {query.data.map(rule => (
             <div key={rule.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-paper p-4">
               <div>
-                <p className="font-bold">{rule.code} (v{rule.versionNo}) — {rule.kind} ({rule.unit}, {rule.contextCode})</p>
+                <p className="font-bold text-ink">
+                  {rule.code} (v{rule.versionNo}) — {KIND_LABELS[rule.kind] ?? rule.kind} ({UNIT_LABELS[rule.unit] ?? rule.unit}, {CONTEXT_LABELS[rule.contextCode] ?? rule.contextCode})
+                </p>
                 <p className="text-xs text-quiet">
-                  Điều kiện: {rule.clauses.map(c => `${c.operand} ${c.comparison} ${c.limitValue}`).join(', ')}
+                  Điều kiện: {rule.clauses.map(c => `${OPERAND_LABELS[c.operand] ?? c.operand} ${COMPARISON_SYMBOLS[c.comparison] ?? c.comparison} ${c.limitValue}`).join(', ')}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <StatusBadge
-                  label={rule.status}
+                  label={RULE_STATUS_LABELS[rule.status] ?? rule.status}
                   tone={rule.status === 'APPROVED' ? 'success' : rule.status === 'RETIRED' ? 'muted' : 'info'}
                 />
                 {rule.status !== 'RETIRED' && (
                   <ConfirmDialog
                     trigger={<Button variant="outline">Ngừng áp dụng</Button>}
                     title="Ngừng áp dụng quy tắc ngưỡng?"
-                    description={`Quy tắc ${rule.code} v${rule.versionNo} sẽ chuyển sang RETIRED.`}
+                    description={`Quy tắc ${rule.code} v${rule.versionNo} sẽ ngừng hiệu lực áp dụng.`}
                     confirmLabel="Ngừng áp dụng"
                     onConfirm={() => retireMutation.mutate(rule.id)}
                   />

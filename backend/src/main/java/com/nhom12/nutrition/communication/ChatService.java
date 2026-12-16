@@ -92,7 +92,24 @@ public class ChatService {
             FROM nutrition.message m LEFT JOIN nutrition.follow_up_event f ON f.id = m.follow_up_event_id
             WHERE m.conversation_id = ?
             UNION ALL
-            SELECT al.id, NULL, NULL, NULL, al.occurred_at, al.type FROM nutrition.alert al
+            SELECT al.id, NULL,
+                   CASE
+                       WHEN vm.kind = 'BP' AND vm.value_1 IS NOT NULL AND vm.value_2 IS NOT NULL
+                           THEN 'Huyết áp ' || trim(trailing '.' from trim(trailing '0' from vm.value_1::text))
+                                || '/' || trim(trailing '.' from trim(trailing '0' from vm.value_2::text)) || ' mmHg'
+                       WHEN vm.kind = 'GLUCOSE' AND vm.value_1 IS NOT NULL
+                           THEN 'Đường huyết ' || trim(trailing '.' from trim(trailing '0' from vm.value_1::text))
+                                || ' ' || CASE WHEN vm.unit = 'MG_DL' THEN 'mg/dL' ELSE 'mmol/L' END
+                       WHEN ca.actual_kcal IS NOT NULL AND ca.target_kcal IS NOT NULL
+                           THEN 'Năng lượng ' || trim(trailing '.' from trim(trailing '0' from ca.actual_kcal::text))
+                                || ' / ' || trim(trailing '.' from trim(trailing '0' from ca.target_kcal::text)) || ' kcal'
+                       ELSE NULL
+                   END,
+                   NULL, al.occurred_at, al.type
+            FROM nutrition.alert al
+            LEFT JOIN nutrition.vital_assessment va ON va.id = al.vital_assessment_id
+            LEFT JOIN nutrition.vital_measurement vm ON vm.id = va.measurement_id
+            LEFT JOIN nutrition.calorie_assessment ca ON ca.id = al.calorie_assessment_id
             WHERE al.assignment_id = ?
             """;
 

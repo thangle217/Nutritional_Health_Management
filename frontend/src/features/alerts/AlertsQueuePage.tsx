@@ -8,6 +8,12 @@ import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/componen
 import { ApiError } from '@/services/apiClient'
 import { alertsApi } from './api'
 
+const ALERT_STATUS_LABELS: Record<string, string> = {
+  OPEN: 'Chưa tiếp nhận',
+  ACKNOWLEDGED: 'Đã tiếp nhận',
+  RESOLVED: 'Đã giải quyết',
+}
+
 export function AlertsQueuePage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
@@ -76,9 +82,9 @@ export function AlertsQueuePage() {
             className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm font-semibold text-ink transition-colors focus:border-pine focus:bg-paper"
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="OPEN">Chưa tiếp nhận (OPEN)</option>
-            <option value="ACKNOWLEDGED">Đã tiếp nhận (ACKNOWLEDGED)</option>
-            <option value="RESOLVED">Đã giải quyết (RESOLVED)</option>
+            <option value="OPEN">Chưa tiếp nhận</option>
+            <option value="ACKNOWLEDGED">Đã tiếp nhận</option>
+            <option value="RESOLVED">Đã giải quyết</option>
           </select>
         </div>
       </div>
@@ -98,7 +104,7 @@ export function AlertsQueuePage() {
                     tone={alert.type === 'RED_VITAL' ? 'danger' : 'warning'}
                   />
                   <StatusBadge
-                    label={alert.status}
+                    label={ALERT_STATUS_LABELS[alert.status] ?? alert.status}
                     tone={alert.status === 'RESOLVED' ? 'success' : alert.status === 'ACKNOWLEDGED' ? 'info' : 'danger'}
                   />
                   {(alert.acknowledgeOverdue || alert.resolveOverdue) && (
@@ -109,14 +115,23 @@ export function AlertsQueuePage() {
               </div>
 
               <div>
-                <p className="font-bold text-ink">{alert.patientName}</p>
+                <p className="font-bold text-ink">
+                  {alert.patientName}
+                  {alert.detailSummary && (
+                    <span className="ml-2 font-semibold text-pine">— {alert.detailSummary}</span>
+                  )}
+                </p>
                 {alert.type === 'RED_VITAL' && alert.acknowledgeDueAt && alert.resolveDueAt && (
                   <p className="text-xs text-quiet">
                     Hạn tiếp nhận (60p): {new Date(alert.acknowledgeDueAt).toLocaleString('vi-VN')} •
                     Hạn giải quyết (2h): {new Date(alert.resolveDueAt).toLocaleString('vi-VN')}
                   </p>
                 )}
-                {alert.journalDate && <p className="text-xs text-quiet">Ngày nhật ký: {alert.journalDate}</p>}
+                {alert.journalDate && (
+                  <p className="text-xs text-quiet">
+                    Ngày nhật ký: {new Date(alert.journalDate + 'T00:00:00').toLocaleDateString('vi-VN')}
+                  </p>
+                )}
                 {alert.resolution && <p className="mt-1 text-sm text-ink">Kết luận xử lý: {alert.resolution}</p>}
                 <p className="mt-1 text-xs text-muted-foreground">
                   Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa

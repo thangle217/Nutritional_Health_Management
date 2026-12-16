@@ -36,7 +36,16 @@ export const reportsApi = {
       headers,
       credentials: 'same-origin',
     })
-    if (!res.ok) throw new Error('Không thể xuất file CSV (kiểm tra quyền truy cập).')
+    if (!res.ok) {
+      let msg = 'Không thể xuất file CSV (kiểm tra quyền truy cập hoặc khoảng ngày).'
+      try {
+        const err = await res.json() as { message?: string }
+        if (err?.message) msg = err.message
+      } catch {
+        // ignore non-JSON error body
+      }
+      throw new Error(msg)
+    }
     const blob = await res.blob()
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')

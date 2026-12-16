@@ -86,6 +86,7 @@ public final class AlertDtos {
             String resolution,
             boolean acknowledgeOverdue,
             boolean resolveOverdue,
+            String detailSummary,
             String disclaimer
     ) {
     }

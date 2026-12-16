@@ -8,7 +8,7 @@ import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/componen
 import { BathroomScaleSVG, BloodPressureMonitorSVG, GlucometerSVG } from '@/components/VitalWidgets'
 import { ApiError } from '@/services/apiClient'
 import { metricsApi } from './api'
-import type { VitalKind } from './api'
+import type { VitalKind, VitalMeasurementView } from './api'
 
 const vitalSchema = z.object({
   kind: z.enum(['WEIGHT', 'BP', 'GLUCOSE']),
@@ -31,6 +31,29 @@ const GLUCOSE_CONTEXT_LABELS: Record<string, string> = {
   FASTING: 'Lúc đói',
   POST_MEAL_2H: 'Sau ăn 2 giờ',
   RANDOM: 'Bất kỳ',
+}
+
+const ALL_CONTEXT_LABELS: Record<string, string> = {
+  RESTING: 'Nghỉ ngơi',
+  MORNING: 'Buổi sáng',
+  EVENING: 'Buổi tối',
+  FASTING: 'Lúc đói',
+  POST_MEAL_2H: 'Sau ăn 2 giờ',
+  RANDOM: 'Bất kỳ',
+}
+
+const UNIT_LABELS: Record<string, string> = {
+  MMHG: 'mmHg',
+  MMOL_L: 'mmol/L',
+  MG_DL: 'mg/dL',
+  KG: 'kg',
+}
+
+const ASSESSMENT_LABELS: Record<string, string> = {
+  RED: 'Cảnh báo Đỏ',
+  WITHIN_CONFIG: 'Trong ngưỡng',
+  REVIEW_REQUIRED: 'Chưa có ngưỡng',
+  NOT_APPLICABLE: 'Theo dõi',
 }
 
 function toMmolL(value: number, unit: string) {
@@ -110,6 +133,17 @@ export function MetricsPage() {
       setValue1('62')
       setValue2('')
     }
+  }
+
+  function startReplace(m: VitalMeasurementView) {
+    setKind(m.kind)
+    setFormError(null)
+    setReplacesId(m.id)
+    setUnit(m.unit)
+    setContextCode(m.contextCode)
+    setValue1(String(m.value1))
+    setValue2(m.value2 != null ? String(m.value2) : '')
+    setHeightCm(m.recordedHeightCm != null ? String(m.recordedHeightCm) : '')
   }
 
   if (query.isPending) return <LoadingState />
@@ -226,22 +260,22 @@ export function MetricsPage() {
               >
                 {kind === 'BP' && (
                   <>
-                    <option value="RESTING">Nghỉ ngơi (RESTING)</option>
-                    <option value="MORNING">Buổi sáng (MORNING)</option>
-                    <option value="EVENING">Buổi tối (EVENING)</option>
+                    <option value="RESTING">Nghỉ ngơi</option>
+                    <option value="MORNING">Buổi sáng</option>
+                    <option value="EVENING">Buổi tối</option>
                   </>
                 )}
                 {kind === 'GLUCOSE' && (
                   <>
-                    <option value="FASTING">Đói (FASTING)</option>
-                    <option value="POST_MEAL_2H">Sau ăn 2 giờ (POST_MEAL_2H)</option>
-                    <option value="RANDOM">Bất kỳ (RANDOM)</option>
+                    <option value="FASTING">Lúc đói</option>
+                    <option value="POST_MEAL_2H">Sau ăn 2 giờ</option>
+                    <option value="RANDOM">Bất kỳ</option>
                   </>
                 )}
                 {kind === 'WEIGHT' && (
                   <>
-                    <option value="MORNING">Buổi sáng (MORNING)</option>
-                    <option value="EVENING">Buổi tối (EVENING)</option>
+                    <option value="MORNING">Buổi sáng</option>
+                    <option value="EVENING">Buổi tối</option>
                   </>
                 )}
               </select>
@@ -303,36 +337,41 @@ export function MetricsPage() {
         <h2 className="text-lg font-bold text-ink">Lịch sử chỉ số gần đây</h2>
         {query.data.length === 0 ? (
           <EmptyState message="Chưa có bản ghi chỉ số nào." />
-        ) : (
-          query.data.map(m => (
+        ) : (() => {
+          const replacedIds = new Set(query.data.map(item => item.replacesId).filter((id): id is string => Boolean(id)))
+          return query.data.map(m => (
             <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-paper p-4">
               <div>
                 <p className="font-bold text-ink">
                   {m.kind === 'BP' ? `Huyết áp ${m.value1}/${m.value2} mmHg`
-                    : m.kind === 'GLUCOSE' ? `Đường huyết ${m.value1} ${m.unit}`
+                    : m.kind === 'GLUCOSE' ? `Đường huyết ${m.value1} ${UNIT_LABELS[m.unit] ?? m.unit}`
                     : `Cân nặng ${m.value1} kg${m.bmi ? ` (BMI ${m.bmi})` : ''}`}
                 </p>
-                <p className="text-xs text-quiet">Bối cảnh: {m.contextCode} • Đo lúc: {new Date(m.measuredAt).toLocaleString('vi-VN')}</p>
+                <p className="text-xs text-quiet">
+                  Bối cảnh: {ALL_CONTEXT_LABELS[m.contextCode] ?? m.contextCode} • Đo lúc: {new Date(m.measuredAt).toLocaleString('vi-VN')}
+                </p>
                 {m.assessment?.state === 'RED' && (
                   <p className="mt-1 text-xs text-muted-foreground">
                     Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa
                   </p>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {m.replacesId && <StatusBadge label="Bản thay thế" tone="info" />}
+                {replacedIds.has(m.id) && <StatusBadge label="Đã thay thế" tone="muted" />}
                 {m.assessment && (
                   <StatusBadge
-                    label={m.assessment.state === 'RED' ? 'Cảnh báo Đỏ' : m.assessment.state}
+                    label={ASSESSMENT_LABELS[m.assessment.state] ?? m.assessment.state}
                     tone={m.assessment.state === 'RED' ? 'danger' : m.assessment.state === 'WITHIN_CONFIG' ? 'success' : 'muted'}
                   />
                 )}
-                <Button variant="ghost" onClick={() => { switchKind(m.kind); setReplacesId(m.id) }}>
+                <Button variant="ghost" onClick={() => startReplace(m)}>
                   Thay thế
                 </Button>
               </div>
             </div>
           ))
-        )}
+        })()}
       </div>
     </section>
   )

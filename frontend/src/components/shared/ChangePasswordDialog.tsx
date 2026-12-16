@@ -123,7 +123,7 @@ export function ChangePasswordDialog({
               <div>
                 <h2 id={titleId} className="flex items-center gap-2 text-lg font-extrabold text-ink">
                   <KeyRound size={18} className="text-pine" aria-hidden="true" />
-                  Đổi mật khẩu (UC-AUTH-02)
+                  Đổi mật khẩu
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-quiet">
                   Sau khi cập nhật, toàn bộ phiên đăng nhập hiện tại sẽ được thu hồi để bảo mật tài khoản.

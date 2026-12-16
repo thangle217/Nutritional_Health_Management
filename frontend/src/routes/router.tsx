@@ -53,7 +53,7 @@ export const router = createBrowserRouter([
   {
     path: 'head-doctor', element: <RoleGuard role="HEAD_DOCTOR" />,
     children: [{ element: <HeadDoctorLayout />, children: [
-      { index: true, element: <Dashboard title="Tổng quan khoa" /> },
+      { index: true, element: <Dashboard title="Tổng quan khoa" slot="SCR-HD-00" /> },
       ...featureRoutes('HEAD_DOCTOR'), { path: '*', element: notFound },
     ] }],
   },

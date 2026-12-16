@@ -379,9 +379,12 @@ public class JournalService {
     }
 
     private String buildChatSummaryText(LocalDate date, JournalDtos.DailyJournalResponse view, boolean yellow) {
-        String kcalText = view.totalKcal() != null ? view.totalKcal() + " kcal" : "Chưa đủ dữ liệu kcal";
+        String formattedDate = date.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String kcalText = view.totalKcal() != null
+                ? view.totalKcal().stripTrailingZeros().toPlainString() + " kcal"
+                : "Chưa đủ dữ liệu kcal";
         String suffix = yellow ? " [Cảnh báo Vàng: lệch Calo > 15%]" : "";
-        return "Nhật ký ngày " + date + ": " + view.meals().size() + "/6 bữa, "
+        return "Nhật ký ngày " + formattedDate + ": " + view.meals().size() + "/6 bữa, "
                 + kcalText + ", nước " + view.totalWaterMl() + " ml." + suffix;
     }
 

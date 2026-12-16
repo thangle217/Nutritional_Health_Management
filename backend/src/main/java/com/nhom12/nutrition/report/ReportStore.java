@@ -131,7 +131,7 @@ public class ReportStore {
                        (30 - dtl.tracking_count) AS remaining_slots
                 FROM nutrition.doctor_tracking_load dtl
                 JOIN nutrition.app_user u ON u.id = dtl.doctor_id
-                WHERE 1=1
+                WHERE (u.role = 'DOCTOR' OR dtl.tracking_count > 0 OR dtl.other_assigned_count > 0)
                 """);
         List<Object> params = new ArrayList<>();
         if (doctorFilter != null) {

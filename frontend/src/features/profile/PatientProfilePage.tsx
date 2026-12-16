@@ -225,7 +225,7 @@ export function PatientProfilePage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <p className="text-xs font-bold tracking-wider text-mint-glow uppercase">
-              Hồ sơ cá nhân (UC-PROF-01 · SCR-PAT-06)
+              Hồ sơ cá nhân
             </p>
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
               {current.fullName}
@@ -530,7 +530,7 @@ export function PatientProfilePage() {
             <section className="rounded-3xl border border-line bg-paper p-6 shadow-xs">
               <div className="flex items-center gap-2">
                 <KeyRound size={18} className="text-pine" aria-hidden="true" />
-                <h2 className="text-base font-bold text-ink">Đổi mật khẩu (UC-AUTH-02)</h2>
+                <h2 className="text-base font-bold text-ink">Đổi mật khẩu</h2>
               </div>
               <p className="mt-1 text-xs text-quiet">
                 Sau khi đổi mật khẩu, toàn bộ phiên đăng nhập cũ sẽ được thu hồi để bảo mật tài khoản.
@@ -602,7 +602,7 @@ export function PatientProfilePage() {
             <div>
               <h2 className="text-lg font-bold text-ink">Khai báo Bệnh lý &amp; Dị ứng</h2>
               <p className="mt-1 text-sm text-quiet">
-                Trạng thái xác nhận lâm sàng do bác sĩ phụ trách duyệt (UC-PROF-05). Bệnh nhân không tự chuyển trạng thái xác nhận.
+                Trạng thái xác nhận lâm sàng do bác sĩ phụ trách duyệt. Bệnh nhân không tự chuyển trạng thái xác nhận.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

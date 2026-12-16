@@ -78,7 +78,7 @@ export function ChatPage() {
   const query = useQuery({ queryKey: ['chat-threads', user?.userId, page, patientId], enabled: !!user,
     queryFn: () => listThreads(page, patientId), refetchInterval: 5000 })
   const selected = query.data?.content.find(t => t.id === id) ?? query.data?.content[0]
-  return <main className="space-y-4">
+  return <section className="space-y-4">
     <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-ink p-6 text-paper">
       <h1 className="flex items-center gap-3 text-2xl font-bold"><MessageCircle aria-hidden="true" /> Hội thoại tư vấn</h1>
       <InboxLink />
@@ -96,5 +96,5 @@ export function ChatPage() {
         </nav>
         <ThreadPanel key={selected.id} thread={selected} userId={user.userId} patient={user.role === 'PATIENT'} />
       </div> : <EmptyState message="Chưa có hội thoại cho phân công này." />)}
-  </main>
+  </section>
 }

@@ -186,13 +186,13 @@ export function HeadDoctorAppointmentsPage() {
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-line bg-paper p-6 shadow-xs">
         <div>
           <p className="text-xs font-bold tracking-wide text-pine uppercase">
-            Điều phối Lịch khám (SCR-HD-03 • UC-APPT-01)
+            Điều phối Lịch khám
           </p>
           <h1 className="mt-1 text-2xl font-extrabold text-ink">
             Xác nhận &amp; Quản lý lịch khám bệnh nhân
           </h1>
           <p className="mt-1 text-sm text-quiet">
-            Xác nhận lịch hẹn chính thức (CONFIRMED), đề xuất khung giờ thay thế hoặc từ chối kèm
+            Xác nhận lịch hẹn chính thức, đề xuất khung giờ thay thế hoặc từ chối kèm
             lý do.
           </p>
         </div>

@@ -26,6 +26,43 @@ export function InboxLink() {
   </Link>
 }
 
+export function InboxWidget() {
+  const { user } = useAuth()
+  const { data } = useQuery({
+    queryKey: ['notifications', user?.userId, 0],
+    enabled: !!user,
+    queryFn: () => apiClient<{ content: Notice[]; hasNext: boolean }>('/notifications?page=0'),
+  })
+  if (!user) return null
+  const unread = (data?.content ?? []).filter(n => !n.readAt).length
+  return (
+    <article className="feature-card flex flex-col justify-between gap-4">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
+            <Bell size={18} className="text-pine" aria-hidden="true" /> Hộp thông báo
+          </h2>
+          {unread > 0 && (
+            <span className="rounded-full bg-pine px-2.5 py-0.5 text-xs font-bold text-paper">
+              {unread} chưa đọc
+            </span>
+          )}
+        </div>
+        <p className="text-sm text-quiet">
+          {unread > 0
+            ? `Bạn có ${unread} thông báo mới chưa đọc về lịch hẹn, tin nhắn hoặc theo dõi.`
+            : 'Theo dõi thông báo lịch khám, tin nhắn và cập nhật điều trị.'}
+        </p>
+      </div>
+      <div>
+        <Link className="button button-outline w-full" to={roleHome[user.role] + '/notifications'}>
+          <Bell size={17} aria-hidden="true" /> Mở hộp thông báo
+        </Link>
+      </div>
+    </article>
+  )
+}
+
 export function Inbox() {
   const { user } = useAuth()
   const [page, setPage] = useState(0)

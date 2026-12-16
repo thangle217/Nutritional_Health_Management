@@ -70,6 +70,7 @@ public final class AdminOpsDtos {
             String objectType,
             UUID objectId,
             UUID patientId,
+            String patientName,
             String reason,
             String sourceIp,
             JsonNode metadata,

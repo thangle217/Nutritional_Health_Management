@@ -96,8 +96,11 @@ export function login(body: { email: string; password: string }) {
 
 export function logout() {
   return withSessionLock(async () => {
-    await request('/auth/logout', { method: 'POST', body: {} })
-    authSession.set(null)
+    try {
+      await request('/auth/logout', { method: 'POST', body: {}, keepalive: true })
+    } finally {
+      authSession.set(null)
+    }
   })
 }
 

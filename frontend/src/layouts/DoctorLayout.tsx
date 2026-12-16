@@ -46,10 +46,10 @@ export function DoctorLayout() {
       <a className="skip-link" href="#main-content">
         Đến nội dung
       </a>
-      <div className="mx-auto grid min-h-[760px] max-w-7xl overflow-hidden rounded-3xl border border-input bg-cream shadow-xl lg:grid-cols-12">
+      <div className="mx-auto grid max-w-7xl overflow-hidden rounded-3xl border border-input bg-cream shadow-xl lg:grid-cols-12">
         {/* Two-tone Sidebar (#1E5F54 upper / #123832 lower) */}
-        <aside className="flex flex-col lg:col-span-3">
-          <div className="space-y-3 bg-pine p-5 text-paper sm:p-6">
+        <aside className="flex min-w-0 flex-col lg:col-span-3">
+          <div className="space-y-3 bg-pine p-4 text-paper sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="grid size-9 place-items-center rounded-full bg-paper text-sm font-extrabold text-ink">
@@ -86,32 +86,32 @@ export function DoctorLayout() {
               <div className="mt-0.5 truncate text-sm font-bold text-white">{user?.fullName ?? 'Cổng bác sĩ'}</div>
               <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#A7DFCE]">
                 <Users size={13} aria-hidden="true" />
-                <span>Định mức tối đa: {DOCTOR_CASE_LIMIT} ca (BR-01)</span>
+                <span>Định mức tối đa: {DOCTOR_CASE_LIMIT} ca</span>
               </div>
             </div>
           </div>
 
-          <div className="flex flex-1 flex-col justify-between gap-5 bg-ink p-4 text-paper sm:p-6">
-            <nav aria-label="Cổng bác sĩ" className="flex gap-1.5 overflow-x-auto lg:flex-col">
+          <div className="flex flex-1 flex-col justify-between gap-4 bg-ink p-4 text-paper">
+            <nav aria-label="Cổng bác sĩ" className="flex gap-1.5 overflow-x-auto lg:flex-col lg:overflow-x-visible">
               {doctorNav.map(({ to, label, Icon, end }) => (
                 <NavLink
                   key={to}
                   to={to}
                   end={end}
                   className={({ isActive }) =>
-                    `flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition lg:w-full ${
+                    `flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap transition lg:w-full ${
                       isActive ? 'bg-pine text-white shadow-xs' : 'text-[#D5EFE6] hover:bg-white/10'
                     }`
                   }
                 >
-                  <Icon size={17} aria-hidden="true" />
+                  <Icon size={16} aria-hidden="true" />
                   <span>{label}</span>
                 </NavLink>
               ))}
             </nav>
 
-            <div className="hidden flex-col gap-2.5 border-t border-white/10 pt-4 lg:flex">
-              <span className="text-xs font-semibold text-[#A7DFCE]">Cổng bác sĩ • BR-01 ({DOCTOR_CASE_LIMIT} ca)</span>
+            <div className="hidden flex-col gap-2 border-t border-white/10 pt-3 lg:flex">
+              <span className="text-xs font-semibold text-[#A7DFCE]">Cổng bác sĩ • Tối đa {DOCTOR_CASE_LIMIT} ca</span>
               <div className="flex flex-wrap items-center gap-2">
                 <ChangePasswordDialog
                   triggerClassName="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-paper transition hover:bg-white/20"

@@ -18,6 +18,7 @@ export interface AlertView {
   resolution: string | null
   acknowledgeOverdue: boolean
   resolveOverdue: boolean
+  detailSummary?: string | null
   disclaimer: string
 }
 

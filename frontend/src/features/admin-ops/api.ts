@@ -38,6 +38,7 @@ export interface AuditLogView {
   objectType: string
   objectId: string | null
   patientId: string | null
+  patientName?: string | null
   reason: string | null
   sourceIp: string | null
   metadata: Record<string, unknown>

@@ -177,8 +177,14 @@
     @apply mb-1.5 block text-sm font-semibold text-[#2a3f3a];
   }
 
-  .form-field input {
+  .form-field input,
+  .form-field select,
+  .form-field textarea {
     @apply min-h-12 w-full rounded-xl border border-input bg-cream px-4 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper;
+  }
+
+  .form-field textarea {
+    @apply py-2.5;
   }
 
   .form-field input.pr-12 {
@@ -329,7 +335,7 @@
 
   /* Toast & Dialog */
   .toast-region {
-    @apply pointer-events-none fixed top-5 right-5 left-5 z-50 flex justify-end sm:left-auto;
+    @apply pointer-events-none fixed right-5 bottom-20 left-5 z-50 flex justify-end sm:left-auto md:bottom-5;
   }
 
   .toast {

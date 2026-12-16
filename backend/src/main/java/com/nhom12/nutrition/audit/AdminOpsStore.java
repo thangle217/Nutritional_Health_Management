@@ -172,10 +172,12 @@ public class AdminOpsStore {
                                                          boolean includeClinical, int limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT ae.id, ae.actor_id, u.full_name AS actor_name, ae.action, ae.object_type,
-                       ae.object_id, ae.patient_id, ae.reason, host(ae.source_ip) AS source_ip,
+                       ae.object_id, ae.patient_id, p.full_name AS patient_name,
+                       ae.reason, host(ae.source_ip) AS source_ip,
                        ae.metadata, ae.occurred_at
                 FROM nutrition.audit_event ae
                 LEFT JOIN nutrition.app_user u ON u.id = ae.actor_id
+                LEFT JOIN nutrition.app_user p ON p.id = ae.patient_id
                 WHERE 1=1
                 """);
         List<Object> params = new ArrayList<>();
@@ -192,12 +194,14 @@ public class AdminOpsStore {
 
         return jdbc.query(sql.toString(), (rs, row) -> {
             UUID rawPatientId = rs.getObject("patient_id", UUID.class);
+            String rawPatientName = rs.getString("patient_name");
             JsonNode rawMetadata = parseJson(rs.getString("metadata"));
             boolean isClinical = rawPatientId != null || isClinicalObject(rs.getString("object_type"));
             boolean masked = isClinical && !includeClinical;
 
             JsonNode safeMeta = masked ? maskMetadata(rawMetadata) : rawMetadata;
             UUID safePatientId = masked ? null : rawPatientId;
+            String safePatientName = masked ? null : rawPatientName;
 
             return new AdminOpsDtos.AuditLogView(
                     rs.getLong("id"),
@@ -205,8 +209,9 @@ public class AdminOpsStore {
                     rs.getString("actor_name"),
                     rs.getString("action"),
                     rs.getString("object_type"),
-                    rs.getObject("object_id", UUID.class),
+                    masked ? null : rs.getObject("object_id", UUID.class),
                     safePatientId,
+                    safePatientName,
                     rs.getString("reason"),
                     rs.getString("source_ip"),
                     safeMeta,
