@@ -363,25 +363,56 @@ public class MealplanModuleController {
         if (conflict != null && conflict > 0) throw bad("CRITICAL_ALLERGY_BLOCKED", "Món trùng dị ứng đã xác nhận của bệnh nhân");
         if("RESTRICTED".equals(r.warningCode()) && (r.warningReason()==null || r.warningReason().isBlank() || r.patientInstruction()==null || r.patientInstruction().isBlank())) throw bad("RESTRICTED_CONFIRMATION_REQUIRED","Món hạn chế cần lý do và hướng dẫn bệnh nhân");
         UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO nutrition.prescription_item(id,day_id,slot,food_version_id,quantity,unit,warning_code,warning_reason,patient_instruction,override_by,override_at) VALUES (?, ?, ?::nutrition.meal_slot, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE now() END)",id,dayId,r.slot(),r.foodVersionId(),r.quantity(),r.unit(),r.warningCode(),r.warningReason(),r.patientInstruction(),r.warningCode()==null?null:u.clinicianId(),r.warningCode());
+        String warningCode = (r.warningCode() == null || r.warningCode().isBlank()) ? null : r.warningCode().trim();
+        boolean hasOverride = warningCode != null;
+        jdbc.update(
+                "INSERT INTO nutrition.prescription_item(id,day_id,slot,food_version_id,quantity,unit,warning_code,warning_reason,patient_instruction,override_by,override_at) VALUES (?, ?, ?::nutrition.meal_slot, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN now() ELSE NULL END)",
+                id, dayId, r.slot(), r.foodVersionId(), r.quantity(), r.unit().trim(),
+                warningCode, r.warningReason(), r.patientInstruction(),
+                hasOverride ? u.clinicianId() : null, hasOverride);
         return jdbc.queryForMap("SELECT * FROM nutrition.prescription_item WHERE id=?",id);
     }
 
     @GetMapping("/prescriptions/my-calendar")
     public List<CalendarResponse> calendar() {
         CurrentUser u = require(Role.PATIENT);
+        List<PrescriptionItemView> allItems = jdbc.query("""
+                SELECT pi.id, pi.day_id, pi.slot::text AS slot, pi.food_version_id, fv.name AS food_name,
+                       pi.quantity, pi.unit, pi.warning_code
+                FROM nutrition.applied_prescription_day ad
+                JOIN nutrition.prescription_item pi ON pi.day_id = ad.day_id
+                JOIN nutrition.food_version fv ON fv.id = pi.food_version_id
+                WHERE ad.patient_id = ?
+                ORDER BY ad.plan_date ASC, pi.slot ASC
+                """, (ResultSet rs, int rowNum) -> new PrescriptionItemView(
+                rs.getObject("id", UUID.class),
+                rs.getObject("day_id", UUID.class),
+                rs.getString("slot"),
+                rs.getObject("food_version_id", UUID.class),
+                rs.getString("food_name"),
+                rs.getBigDecimal("quantity"),
+                rs.getString("unit"),
+                rs.getString("warning_code")), u.patientId());
+        Map<UUID, List<PrescriptionItemView>> itemsByDay = new LinkedHashMap<>();
+        for (PrescriptionItemView item : allItems) {
+            itemsByDay.computeIfAbsent(item.dayId(), k -> new ArrayList<>()).add(item);
+        }
         return jdbc.query("SELECT plan_date, day_id, version_id, prescription_id, target_kcal, protein_percent, carb_percent, fat_percent, water_ml, display_state FROM nutrition.patient_prescription_calendar WHERE patient_id=? ORDER BY plan_date",
-                (ResultSet rs, int rowNum) -> new CalendarResponse(
-                        rs.getObject("plan_date", LocalDate.class),
-                        rs.getObject("day_id", UUID.class),
-                        rs.getObject("version_id", UUID.class),
-                        rs.getObject("prescription_id", UUID.class),
-                        rs.getBigDecimal("target_kcal"),
-                        rs.getBigDecimal("protein_percent"),
-                        rs.getBigDecimal("carb_percent"),
-                        rs.getBigDecimal("fat_percent"),
-                        rs.getInt("water_ml"),
-                        rs.getString("display_state")), u.patientId());
+                (ResultSet rs, int rowNum) -> {
+                    UUID dayId = rs.getObject("day_id", UUID.class);
+                    return new CalendarResponse(
+                            rs.getObject("plan_date", LocalDate.class),
+                            dayId,
+                            rs.getObject("version_id", UUID.class),
+                            rs.getObject("prescription_id", UUID.class),
+                            rs.getBigDecimal("target_kcal"),
+                            rs.getBigDecimal("protein_percent"),
+                            rs.getBigDecimal("carb_percent"),
+                            rs.getBigDecimal("fat_percent"),
+                            rs.getInt("water_ml"),
+                            rs.getString("display_state"),
+                            itemsByDay.getOrDefault(dayId, List.of()));
+                }, u.patientId());
     }
 
     private UUID prescriptionIdForVersion(UUID versionId) {
@@ -440,5 +471,6 @@ public class MealplanModuleController {
     public record ItemRequest(@NotBlank String slot,@NotNull UUID foodVersionId,@NotNull @DecimalMin("0.001") BigDecimal quantity,@NotBlank String unit,String warningCode,String warningReason,String patientInstruction){}
     public record CalendarResponse(LocalDate planDate, UUID dayId, UUID versionId, UUID prescriptionId,
                                    BigDecimal targetKcal, BigDecimal proteinPercent, BigDecimal carbPercent,
-                                   BigDecimal fatPercent, int waterMl, String displayState) {}
+                                   BigDecimal fatPercent, int waterMl, String displayState,
+                                   List<PrescriptionItemView> items) {}
 }

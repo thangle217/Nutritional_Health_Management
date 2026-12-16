@@ -25,6 +25,7 @@ const CONTEXT_LABELS: Record<string, string> = {
   EVENING: 'Buổi tối',
   FASTING: 'Lúc đói',
   POST_MEAL_2H: 'Sau ăn 2 giờ',
+  POSTPRANDIAL: 'Sau ăn',
   RANDOM: 'Bất kỳ',
 }
 
@@ -137,7 +138,19 @@ export function ThresholdsPage() {
         </div>
         <div className="form-field">
           <label htmlFor="th-ctx">Bối cảnh đo</label>
-          <input id="th-ctx" value={contextCode} onChange={(e) => setContextCode(e.target.value)} />
+          <select
+            id="th-ctx"
+            value={contextCode}
+            onChange={(e) => setContextCode(e.target.value)}
+            className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper"
+          >
+            {(kind === 'BP'
+              ? ['RESTING', 'MORNING', 'EVENING']
+              : ['FASTING', 'POST_MEAL_2H', 'POSTPRANDIAL', 'RANDOM']
+            ).map(ctx => (
+              <option key={ctx} value={ctx}>{CONTEXT_LABELS[ctx] ?? ctx}</option>
+            ))}
+          </select>
         </div>
         <div className="form-field">
           <label htmlFor="th-op">Đại lượng</label>

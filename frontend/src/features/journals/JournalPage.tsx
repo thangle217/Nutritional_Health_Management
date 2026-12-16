@@ -110,7 +110,7 @@ export function JournalPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-ink">Nhật ký ăn uống &amp; nước (Hạn 48 giờ)</h1>
           <p className="mt-1 text-sm text-quiet">
-            Ghi nhận 6 bữa theo giờ Việt Nam (Asia/Ho_Chi_Minh).
+            Ghi nhận 6 bữa theo giờ Việt Nam.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -247,7 +247,7 @@ export function JournalPage() {
 
           <div className="rounded-2xl border border-line bg-paper p-5 grid gap-3">
             <h2 className="text-lg font-bold text-ink">Tổng hợp dinh dưỡng ngày</h2>
-            <p className="text-sm text-quiet">Tổng Calo: <strong className="text-ink">{data.totalKcal ?? 'Chưa có'} kcal</strong> {data.targetKcal ? `/ Mục tiêu ${data.targetKcal} kcal` : ''}</p>
+            <p className="text-sm text-quiet">Tổng Calo: <strong className="text-ink">{data.totalKcal != null ? `${data.totalKcal} kcal` : 'Chưa có'}</strong> {data.targetKcal ? `/ Mục tiêu ${data.targetKcal} kcal` : ''}</p>
             <p className="text-sm text-quiet">Lượng nước: <strong className="text-ink">{waterMl} ml</strong> / Mục tiêu 2000 ml</p>
             <p className="text-sm text-quiet">Bữa đã ghi: <strong className="text-ink">{data.meals.length} / 6</strong></p>
             {data.state === 'SUBMITTED' && data.editable && (

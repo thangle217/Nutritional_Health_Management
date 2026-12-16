@@ -58,7 +58,7 @@ export function AdminSettingsOpsPage() {
     mutationFn: (taskCode: 'BR06_COMPLIANCE_SWEEP' | 'BR07_PRESCRIPTION_DUE_SWEEP' | 'DB_BACKUP_CHECK') =>
       adminOpsApi.triggerOperation({ taskCode, note: 'Kích hoạt thủ công từ màn hình Quản trị' }),
     onSuccess: (run) => {
-      toast(`Đã chạy tác vụ ${run.taskCode} (${run.status}).`)
+      toast(`Đã chạy tác vụ ${TASK_LABELS[run.taskCode] ?? run.taskCode} (${OP_STATUS_LABELS[run.status] ?? run.status}).`)
       void qc.invalidateQueries({ queryKey: ['admin-operations'] })
     },
     onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Không thể chạy tác vụ.'),

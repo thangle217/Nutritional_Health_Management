@@ -2,6 +2,7 @@ package com.nhom12.nutrition.mealplan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -127,6 +128,76 @@ class PrescriptionFoodSafetyE2EIntegrationTest {
                 """, prescriptionId)).isEqualTo(1);
     }
 
+    @Test
+    void addItemWithNullWarningCodeAndPublishCalendarIncludesItems() throws Exception {
+        UUID patientId = UUID.randomUUID();
+        UUID assignmentId = seedPatientAndAssignment(patientId);
+        UUID allergenId = UUID.randomUUID();
+        UUID foodVersionId = seedPublishedFood(allergenId);
+        LocalDate start = LocalDate.now(VIETNAM_ZONE).plusDays(1);
+        LocalDate end = start.plusDays(6);
+        String doctorToken = loginToken("bacsi1@nhom12.local");
+
+        JsonNode created = mapper.readTree(mvc.perform(post("/api/v1/prescriptions")
+                        .header("Authorization", "Bearer " + doctorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of(
+                                "assignmentId", assignmentId,
+                                "start", start.toString(),
+                                "end", end.toString(),
+                                "targetKcal", 1800,
+                                "proteinPercent", 25,
+                                "carbPercent", 45,
+                                "fatPercent", 30,
+                                "waterMl", 2000))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        String versionId = created.get("id").asText();
+
+        JsonNode day = mapper.readTree(mvc.perform(post("/api/v1/prescriptions/versions/" + versionId + "/days")
+                        .header("Authorization", "Bearer " + doctorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("planDate", start.toString()))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        String dayId = day.get("id").asText();
+
+        mvc.perform(post("/api/v1/prescriptions/days/" + dayId + "/items")
+                        .header("Authorization", "Bearer " + doctorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"slot\":\"BREAKFAST\",\"foodVersionId\":\"" + foodVersionId
+                                + "\",\"quantity\":150,\"unit\":\"G\",\"warningCode\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slot").value("BREAKFAST"));
+
+        mvc.perform(post("/api/v1/prescriptions/versions/" + versionId + "/publish")
+                        .header("Authorization", "Bearer " + doctorToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Mỗi ngày trong kỳ chỉ định phải có ít nhất 1 món ăn")));
+
+        for (int i = 1; i < 7; i++) {
+            mvc.perform(post("/api/v1/prescriptions/versions/" + versionId + "/days/copy")
+                            .header("Authorization", "Bearer " + doctorToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsString(Map.of(
+                                    "sourceDate", start.toString(),
+                                    "targetDate", start.plusDays(i).toString()))))
+                    .andExpect(status().isOk());
+        }
+
+        mvc.perform(post("/api/v1/prescriptions/versions/" + versionId + "/publish")
+                        .header("Authorization", "Bearer " + doctorToken))
+                .andExpect(status().isOk());
+
+        String patientToken = loginToken("e2e3-" + patientId + "@test.local");
+        mvc.perform(get("/api/v1/prescriptions/my-calendar")
+                        .header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(7))
+                .andExpect(jsonPath("$[0].items.length()").value(1))
+                .andExpect(jsonPath("$[0].items[0].slot").value("BREAKFAST"));
+    }
+
     private UUID seedPatientAndAssignment(UUID patientId) {
         String email = "e2e3-" + patientId + "@test.local";
         jdbc.update("""
@@ -140,11 +211,18 @@ class PrescriptionFoodSafetyE2EIntegrationTest {
                 VALUES (?, 170.00, 68.00)
                 """, patientId);
         UUID assignmentId = UUID.randomUUID();
+        Integer freeSlot = jdbc.queryForObject("""
+                SELECT s FROM generate_series(1, 30) s
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM nutrition.assignment WHERE doctor_id = ? AND active_slot = s
+                )
+                ORDER BY s DESC LIMIT 1
+                """, Integer.class, DOCTOR_ID);
         jdbc.update("""
                 INSERT INTO nutrition.assignment
                     (id, patient_id, doctor_id, assigned_by, started_at, status, active_slot, reason)
-                VALUES (?, ?, ?, ?, now() - interval '1 day', 'TRACKING', 30, 'E2E-3')
-                """, assignmentId, patientId, DOCTOR_ID, HEAD_DOCTOR_ID);
+                VALUES (?, ?, ?, ?, now() - interval '1 day', 'TRACKING', ?, 'E2E-3')
+                """, assignmentId, patientId, DOCTOR_ID, HEAD_DOCTOR_ID, freeSlot);
         return assignmentId;
     }
 

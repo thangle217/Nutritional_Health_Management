@@ -46,7 +46,7 @@ const TEMPLATE_STATUS_LABELS: Record<string, string> = {
 }
 
 const fieldInput =
-  'min-h-11 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper'
+  'min-h-11 w-full min-w-0 truncate rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper'
 
 const message = (e: unknown) => (e ? (e as Error).message : '')
 
@@ -63,7 +63,7 @@ export function TemplatesPage() {
   const [slot, setSlot] = useState('BREAKFAST')
   const [foodVersionId, setFoodVersionId] = useState('')
   const [quantity, setQuantity] = useState('100')
-  const [unit, setUnit] = useState('g')
+  const [unit, setUnit] = useState('G')
   const [formError, setFormError] = useState<string | null>(null)
 
   const query = useQuery({
@@ -100,7 +100,7 @@ export function TemplatesPage() {
           slot,
           foodVersionId,
           quantity: Number(quantity),
-          unit: unit.trim() || 'g',
+          unit: unit.trim().toUpperCase() || 'G',
         },
       }),
     onSuccess: () => {
@@ -198,7 +198,7 @@ export function TemplatesPage() {
           </div>
           {versionId && (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
                 <div className="form-field">
                   <label htmlFor="tpl-day">Ngày thứ (1–30)</label>
                   <input
@@ -218,10 +218,22 @@ export function TemplatesPage() {
                     ))}
                   </select>
                 </div>
-                <div className="form-field">
+                <div className="form-field lg:col-span-2">
                   <label htmlFor="tpl-food">Món ăn</label>
-                  <select id="tpl-food" className={fieldInput} value={foodVersionId} onChange={e => setFoodVersionId(e.target.value)}>
-                    <option value="">-- Chọn món --</option>
+                  <select
+                    id="tpl-food"
+                    className={fieldInput}
+                    value={foodVersionId}
+                    onChange={e => {
+                      const nextId = e.target.value
+                      setFoodVersionId(nextId)
+                      const selected = (foods.data ?? []).find(f => String(f.id) === nextId)
+                      if (selected?.baseUnit) {
+                        setUnit(String(selected.baseUnit).trim().toUpperCase())
+                      }
+                    }}
+                  >
+                    <option value="">Chọn món ăn</option>
                     {(foods.data ?? []).map(f => (
                       <option key={String(f.id)} value={String(f.id)}>{String(f.name)}</option>
                     ))}
@@ -316,19 +328,23 @@ export function TemplatesPage() {
                       <Button type="button" onClick={() => review.mutate({ id: row.id, result: 'PUBLISHED' })}>
                         Duyệt
                       </Button>
-                      <ConfirmDialog
-                        trigger={<Button type="button" variant="outline">Từ chối</Button>}
-                        title="Từ chối thực đơn mẫu?"
-                        description="Thực đơn mẫu sẽ chuyển sang trạng thái Từ chối kèm ghi chú của bạn."
-                        confirmLabel="Xác nhận từ chối"
-                        onConfirm={() => {
-                          if (!note.trim()) {
-                            setFormError('Vui lòng nhập lý do vào ô Ghi chú duyệt trước khi từ chối.')
-                            return
-                          }
-                          review.mutate({ id: row.id, result: 'REJECTED' })
-                        }}
-                      />
+                      {note.trim() ? (
+                        <ConfirmDialog
+                          trigger={<Button type="button" variant="outline">Từ chối</Button>}
+                          title="Từ chối thực đơn mẫu?"
+                          description="Thực đơn mẫu sẽ chuyển sang trạng thái Từ chối kèm ghi chú của bạn."
+                          confirmLabel="Xác nhận từ chối"
+                          onConfirm={() => review.mutate({ id: row.id, result: 'REJECTED' })}
+                        />
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setFormError('Vui lòng nhập lý do vào ô Ghi chú duyệt trước khi từ chối.')}
+                        >
+                          Từ chối
+                        </Button>
+                      )}
                     </>
                   )}
                 </div>

@@ -22,7 +22,7 @@ export function DoctorLoadWidget() {
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 text-xs font-bold tracking-wide text-pine uppercase">
             <Users size={16} aria-hidden="true" />
-            <span>Tải ca theo dõi (BR-01)</span>
+            <span>Tải ca theo dõi</span>
           </div>
           {data && (
             <StatusBadge

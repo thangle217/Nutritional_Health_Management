@@ -32,7 +32,7 @@ public class FollowUpJobStore {
     public void finishOperationRun(Long runId, String status, Instant finishedAt, String metadataJson) {
         jdbc.update("""
                 UPDATE nutrition.operation_run
-                SET status = ?, finished_at = ?, metadata = ?::jsonb
+                SET status = ?, finished_at = GREATEST(started_at, CAST(? AS timestamptz)), metadata = ?::jsonb
                 WHERE id = ?
                 """, status, Timestamp.from(finishedAt), metadataJson, runId);
     }

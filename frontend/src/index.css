@@ -347,11 +347,11 @@
   }
 
   .dialog-overlay {
-    @apply fixed inset-0 z-40 bg-[#0b2420]/65 backdrop-blur-xs;
+    @apply fixed inset-0 z-50 bg-[#0b2420]/65 backdrop-blur-xs;
   }
 
   .dialog-content {
-    @apply fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-1/2 rounded-3xl border border-line bg-paper p-6 shadow-2xl;
+    @apply fixed top-1/2 left-1/2 z-[60] max-h-[85vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border border-line bg-paper p-6 shadow-2xl;
   }
 
   .device-motion {
