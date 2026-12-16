@@ -80,6 +80,7 @@ export function TemplatesPage() {
   })
 
   const create = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () => apiClient<{ id: string }>('/meal-plan-templates', { method: 'POST', body: { name: name.trim() } }),
     onSuccess: d => {
       setFormError(null)
@@ -92,6 +93,7 @@ export function TemplatesPage() {
   })
 
   const addItem = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () =>
       apiClient(`/meal-plan-templates/${versionId}/items`, {
         method: 'POST',
@@ -112,6 +114,7 @@ export function TemplatesPage() {
   })
 
   const review = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: ({ id, result }: { id: string; result: string }) =>
       apiClient(`/meal-plan-templates/${id}/review`, {
         method: 'POST',
@@ -131,7 +134,7 @@ export function TemplatesPage() {
 
   const rows = query.data ?? []
   const editableTemplates = rows.filter(r => r.status === 'IN_REVIEW')
-  const mutationError = formError || message(create.error || addItem.error || review.error)
+  const mutationError = formError
 
   return (
     <section className="grid gap-5">

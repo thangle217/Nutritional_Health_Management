@@ -4,6 +4,7 @@ import com.nhom12.nutrition.journal.CalorieEvaluator;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class FollowUpJobService {
 
     private static final Logger log = LoggerFactory.getLogger(FollowUpJobService.class);
+    private static final DateTimeFormatter VN_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final FollowUpJobStore store;
     private final Clock clock;
@@ -87,12 +89,18 @@ public class FollowUpJobService {
                 }
 
                 if (missedDays >= 2 && latestMissState != null) {
+                    String missLabel = switch (latestMissState) {
+                        case NOT_STARTED -> "chưa ghi bữa nào";
+                        case INCOMPLETE -> "chưa ghi đủ bữa";
+                        case RECORDED_BUT_NOT_SENT -> "đã ghi nhưng chưa gửi";
+                        case COMPLIANT -> "đã nộp";
+                    };
                     boolean created = store.insertFollowUpEventIfAbsent(
                             a.patientId(), a.id(), null, checkDate,
                             "JOURNAL_NOT_SUBMITTED",
                             "BR06_D2:" + a.id() + ":" + checkDate,
                             latestMissState.name(),
-                            "Bệnh nhân chưa gửi nhật ký ngày " + checkDate + " (" + latestMissState.name() + ").",
+                            "Bệnh nhân chưa gửi nhật ký ngày " + checkDate.format(VN_DATE) + " (" + missLabel + ").",
                             List.of(a.doctorId())
                     );
                     if (created) eventsCreated++;
@@ -114,7 +122,7 @@ public class FollowUpJobService {
                             "AUTO_SUSPENDED",
                             "BR06_D6:" + a.id() + ":" + checkDate,
                             null,
-                            "Hệ thống tự động tạm ngưng theo dõi (AUTO_SUSPENDED) do 6 ngày liên tiếp không có dữ liệu tuân thủ.",
+                            "Hệ thống tự động tạm ngưng theo dõi do 6 ngày liên tiếp không có dữ liệu tuân thủ.",
                             List.of(a.patientId(), a.doctorId())
                     );
                     if (created) {
@@ -152,7 +160,7 @@ public class FollowUpJobService {
                         "PRESCRIPTION_DUE",
                         "BR07:" + p.prescriptionId() + ":" + p.endDate(),
                         null,
-                        "Phiếu chỉ định sắp hết hạn vào ngày " + p.endDate() + " (còn 3 ngày). Vui lòng đánh giá và lên kỳ mới.",
+                        "Phiếu chỉ định sắp hết hạn vào ngày " + p.endDate().format(VN_DATE) + " (còn 3 ngày). Vui lòng đánh giá và lên kỳ mới.",
                         List.of(p.doctorId())
                 );
                 if (created) {

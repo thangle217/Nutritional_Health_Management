@@ -30,6 +30,11 @@ const pauseSchema = z
 
 type PauseFormValues = z.infer<typeof pauseSchema>
 
+function formatDateVi(iso: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
+}
+
 export function PatientTrackingPauseSection() {
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -192,7 +197,7 @@ export function PatientTrackingPauseSection() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-bold text-ink">
-                      {pause.startDate} → {pause.endDate}
+                      {formatDateVi(pause.startDate)} → {formatDateVi(pause.endDate)}
                     </p>
                     <StatusBadge label={meta.label} tone={meta.tone} />
                   </div>

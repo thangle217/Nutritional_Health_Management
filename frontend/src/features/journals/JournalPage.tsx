@@ -29,6 +29,15 @@ function defaultDrafts(): Record<MealSlot, SlotDraft> {
   return map
 }
 
+function formatDateVi(iso: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
+}
+
+function formatPercent(val: number | null | undefined) {
+  return Number(val ?? 0).toFixed(1).replace(/\.0$/, '')
+}
+
 export function JournalPage() {
   const [date, setDate] = useState(todayVietnamIso)
   const [drafts, setDrafts] = useState<Record<MealSlot, SlotDraft>>(defaultDrafts)
@@ -58,41 +67,54 @@ export function JournalPage() {
       setWaterMl(data.totalWaterMl || 0)
       return data
     },
+    refetchOnWindowFocus: false,
   })
 
+  function buildPayload() {
+    const meals: MealInput[] = MEAL_SLOTS.filter(({ slot }) => drafts[slot].enabled).map(({ slot }) => {
+      const d = drafts[slot]
+      const items = d.outcome === 'SKIPPED' || !d.foodName.trim()
+        ? []
+        : [{
+            foodName: d.foodName.trim(),
+            quantity: Math.max(0.1, Number(d.quantity) || 1),
+            unit: d.unit.trim() || 'phần',
+            kcal: d.kcal.trim() ? Number(d.kcal) : null,
+          }]
+      return { slot, outcome: d.outcome, items }
+    })
+    const waterEntries = waterMl > 0 ? [{ quantityMl: Math.round(waterMl) }] : []
+    return { meals, waterEntries, revisionReason: revisionReason || undefined }
+  }
+
   const saveMutation = useMutation({
-    mutationFn: () => {
-      const meals: MealInput[] = MEAL_SLOTS.filter(({ slot }) => drafts[slot].enabled).map(({ slot }) => {
-        const d = drafts[slot]
-        const items = d.outcome === 'SKIPPED' || !d.foodName.trim()
-          ? []
-          : [{
-              foodName: d.foodName.trim(),
-              quantity: Math.max(0.1, Number(d.quantity) || 1),
-              unit: d.unit.trim() || 'phần',
-              kcal: d.kcal.trim() ? Number(d.kcal) : null,
-            }]
-        return { slot, outcome: d.outcome, items }
-      })
-      const waterEntries = waterMl > 0 ? [{ quantityMl: Math.round(waterMl) }] : []
-      return journalApi.save(date, { meals, waterEntries, revisionReason: revisionReason || undefined })
-    },
+    onMutate: () => setFormError(null),
+    mutationFn: () => journalApi.save(date, buildPayload()),
     onSuccess: () => {
       setFormError(null)
       toast('Đã lưu nhật ký dinh dưỡng.')
       void qc.invalidateQueries({ queryKey: ['journal', date] })
+      void qc.invalidateQueries({ queryKey: ['journal-today-summary'] })
+      void qc.invalidateQueries({ queryKey: ['patient-progress'] })
     },
     onError: (err) => setFormError(err instanceof ApiError ? err.message : 'Không thể lưu nhật ký.'),
   })
 
   const submitMutation = useMutation({
-    mutationFn: (confirmMissing: boolean) => journalApi.submit(date, confirmMissing),
+    onMutate: () => setFormError(null),
+    mutationFn: async (confirmMissing: boolean) => {
+      const payload = buildPayload()
+      await journalApi.save(date, payload)
+      return journalApi.submit(date, confirmMissing)
+    },
     onSuccess: (res) => {
       setFormError(null)
       toast(res.yellowAlertTriggered
         ? 'Đã gửi nhật ký ngày. Hệ thống ghi nhận cảnh báo Vàng lệch Calo > 15%.'
         : 'Đã gửi nhật ký ngày thành công.')
       void qc.invalidateQueries({ queryKey: ['journal', date] })
+      void qc.invalidateQueries({ queryKey: ['journal-today-summary'] })
+      void qc.invalidateQueries({ queryKey: ['patient-progress'] })
     },
     onError: (err) => setFormError(err instanceof ApiError ? err.message : 'Không thể gửi nhật ký.'),
   })
@@ -137,7 +159,7 @@ export function JournalPage() {
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge label="Cảnh báo Vàng > 15% Calo" tone="warning" />
             <p className="text-sm font-medium text-ink">
-              Lệch {data.calorieAssessment?.deviationPercent ?? 0}% so với mục tiêu ({data.totalKcal ?? 0} / {data.targetKcal ?? 0} kcal).
+              Lệch {formatPercent(data.calorieAssessment?.deviationPercent)}% so với mục tiêu ({data.totalKcal ?? 0} / {data.targetKcal ?? 0} kcal).
             </p>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -150,7 +172,7 @@ export function JournalPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-paper p-4">
           <div className="flex items-center gap-2 text-sm text-quiet">
             <Clock size={18} aria-hidden="true" />
-            <span>Nhật ký ngày {date} đã quá hạn 48 giờ tự chỉnh sửa. Bạn có thể gửi yêu cầu hiệu chỉnh để bác sĩ duyệt.</span>
+            <span>Nhật ký ngày {formatDateVi(date)} đã quá hạn 48 giờ tự chỉnh sửa. Bạn có thể gửi yêu cầu hiệu chỉnh để bác sĩ duyệt.</span>
           </div>
           <Button asChild variant="outline">
             <Link to="/patient/corrections">Gửi yêu cầu hiệu chỉnh</Link>
@@ -270,7 +292,7 @@ export function JournalPage() {
                     </Button>
                   }
                   title="Vẫn còn bữa chưa ghi nhận"
-                  description={`Còn ${data.missingSlots.length} khung bữa chưa nhập. Bạn có chắc chắn muốn chốt gửi nhật ký ngày ${date}?`}
+                  description={`Còn ${data.missingSlots.length} khung bữa chưa nhập. Bạn có chắc chắn muốn chốt gửi nhật ký ngày ${formatDateVi(date)}?`}
                   confirmLabel="Xác nhận gửi"
                   onConfirm={() => submitMutation.mutate(true)}
                 />

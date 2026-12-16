@@ -318,7 +318,9 @@ public class AlertStore {
         var target = rs.getBigDecimal("ca_target");
         var dev = rs.getBigDecimal("ca_dev");
         if (actual != null && target != null) {
-            String devPart = dev != null ? " (lệch " + dev.stripTrailingZeros().toPlainString() + "%)" : "";
+            String devPart = dev != null
+                    ? " (lệch " + dev.setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + "%)"
+                    : "";
             return actual.stripTrailingZeros().toPlainString() + " / "
                     + target.stripTrailingZeros().toPlainString() + " kcal" + devPart;
         }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, ShieldAlert } from 'lucide-react'
+import { Link } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { StatusBadge } from '@/components/StatusBadge'
@@ -126,6 +127,7 @@ const fieldInput =
 const message = (e: unknown) => (e ? (e as Error).message : '')
 
 function DoctorPrescriptionEditor() {
+  const { user } = useAuth()
   const toast = useToast()
   const client = useQueryClient()
 
@@ -156,6 +158,7 @@ function DoctorPrescriptionEditor() {
   const patientsQuery = useQuery({
     queryKey: ['my-tracked-patients'],
     queryFn: () => apiClient<{ content: DoctorPatientSummary[] }>('/doctors/me/patients?size=100'),
+    refetchOnMount: 'always',
   })
 
   const prescriptionsQuery = useQuery({
@@ -305,12 +308,24 @@ function DoctorPrescriptionEditor() {
   })
 
   const error = formError
-  const trackedPatients = (patientsQuery.data?.content ?? []).filter(p => p.status === 'TRACKING')
+  const allPatients = patientsQuery.data?.content ?? []
+  const trackedPatients = allPatients.filter(p => p.status === 'TRACKING')
+  const pausedOrSuspendedCount = allPatients.filter(
+    p => p.status === 'PAUSED' || p.status === 'AUTO_SUSPENDED' || p.status === 'WAITING_CAPACITY',
+  ).length
   const existingPrescriptions = prescriptionsQuery.data ?? []
   const activePrescription = existingPrescriptions.find(p => p.versionId === versionId)
   const days = detailsQuery.data?.days ?? []
   const items = detailsQuery.data?.items ?? []
   const existingDaySet = new Set(days.map(d => d.planDate))
+  const hasSourceDay = Boolean(sourceDate) && existingDaySet.has(sourceDate)
+  const isDraft = !activePrescription || activePrescription.versionStatus === 'DRAFT'
+  const canStop = Boolean(
+    prescriptionId &&
+      closeReason.trim() &&
+      activePrescription &&
+      (activePrescription.prescriptionStatus === 'ISSUED' || activePrescription.prescriptionStatus === 'EXPIRED'),
+  )
   const remainingDates = activePrescription
     ? enumerateDates(activePrescription.periodStart, activePrescription.periodEnd).filter(
         d => d !== sourceDate && !existingDaySet.has(d),
@@ -359,6 +374,42 @@ function DoctorPrescriptionEditor() {
               </option>
             ))}
           </select>
+          {patientsQuery.isLoading && (
+            <p className="text-xs text-quiet">Đang tải danh sách bệnh nhân phụ trách…</p>
+          )}
+          {patientsQuery.isError && (
+            <p className="form-error" role="alert">
+              Không tải được danh sách bệnh nhân phụ trách. Vui lòng thử tải lại trang.
+            </p>
+          )}
+          {!patientsQuery.isLoading && !patientsQuery.isError && trackedPatients.length === 0 && (
+            <p className="rounded-xl border border-[#fcd34d] bg-[#fef3c7] px-3 py-2 text-xs font-medium text-ink">
+              {pausedOrSuspendedCount > 0 ? (
+                <>
+                  Hiện chưa có bệnh nhân nào ở trạng thái Đang theo dõi (có{' '}
+                  <strong>{pausedOrSuspendedCount}</strong> ca đang tạm dừng / tự tạm ngưng). Hãy phục hồi ca tại{' '}
+                  <Link
+                    to={user?.role === 'HEAD_DOCTOR' ? '/head-doctor/assignments' : '/doctor/tracking-pauses'}
+                    className="whitespace-nowrap font-bold text-pine underline"
+                  >
+                    {user?.role === 'HEAD_DOCTOR' ? 'Quản lý phân công' : 'Tạm dừng theo dõi'}
+                  </Link>
+                  .
+                </>
+              ) : (
+                <>
+                  Bạn chưa phụ trách trực tiếp bệnh nhân nào đang theo dõi.{' '}
+                  {user?.role === 'HEAD_DOCTOR' ? (
+                    <Link to="/head-doctor/assignments" className="font-bold text-pine underline">
+                      Đi tới Quản lý phân công
+                    </Link>
+                  ) : (
+                    'Vui lòng chờ Trưởng khoa phân công ca.'
+                  )}
+                </>
+              )}
+            </p>
+          )}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -372,7 +423,7 @@ function DoctorPrescriptionEditor() {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="form-field">
             <label htmlFor="presc-kcal">Mục tiêu năng lượng (kcal)</label>
             <input id="presc-kcal" type="number" min="1" value={targetKcal} onChange={e => setTargetKcal(e.target.value)} />
@@ -453,7 +504,7 @@ function DoctorPrescriptionEditor() {
           <h2 className="text-xl font-bold text-ink">Soạn ngày và khung bữa</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             <input className={fieldInput} type="date" aria-label="Ngày trong phiếu" value={planDate} onChange={e => setPlanDate(e.target.value)} />
-            <Button type="button" onClick={() => addDay.mutate()} disabled={!planDate || addDay.isPending}>
+            <Button type="button" onClick={() => addDay.mutate()} disabled={!isDraft || !planDate || addDay.isPending}>
               Thêm ngày
             </Button>
             <select
@@ -512,7 +563,7 @@ function DoctorPrescriptionEditor() {
                 </>
               )}
               <div>
-                <Button type="button" onClick={() => addItem.mutate()} disabled={!foodVersionId || addItem.isPending}>
+                <Button type="button" onClick={() => addItem.mutate()} disabled={!isDraft || !foodVersionId || addItem.isPending}>
                   Thêm món
                 </Button>
               </div>
@@ -544,14 +595,14 @@ function DoctorPrescriptionEditor() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <input className={fieldInput} type="date" aria-label="Ngày nguồn" value={sourceDate} onChange={e => setSourceDate(e.target.value)} />
             <input className={fieldInput} type="date" aria-label="Ngày đích" value={targetDate} onChange={e => setTargetDate(e.target.value)} />
-            <Button type="button" variant="outline" onClick={() => copyDay.mutate()} disabled={!sourceDate || !targetDate || copyDay.isPending}>
+            <Button type="button" variant="outline" onClick={() => copyDay.mutate()} disabled={!isDraft || !hasSourceDay || !targetDate || copyDay.isPending}>
               Sao chép ngày
             </Button>
             <Button
               type="button"
               variant="outline"
               onClick={() => copyToRemainingDays.mutate(remainingDates)}
-              disabled={!sourceDate || remainingDates.length === 0 || copyToRemainingDays.isPending}
+              disabled={!isDraft || !hasSourceDay || remainingDates.length === 0 || copyToRemainingDays.isPending}
             >
               {copyToRemainingDays.isPending ? 'Đang sao chép...' : `Chép sang ${remainingDates.length} ngày còn lại`}
             </Button>
@@ -559,7 +610,7 @@ function DoctorPrescriptionEditor() {
 
           <div className="flex flex-wrap items-center gap-2">
             <ConfirmDialog
-              trigger={<Button type="button" disabled={publish.isPending}>Ban hành</Button>}
+              trigger={<Button type="button" disabled={!isDraft || publish.isPending}>Ban hành</Button>}
               title="Ban hành phiếu thực đơn?"
               description="Phiếu sẽ được áp dụng cho bệnh nhân theo từng ngày và kiểm tra xung đột dị ứng."
               confirmLabel="Xác nhận ban hành"
@@ -573,7 +624,7 @@ function DoctorPrescriptionEditor() {
             />
             <ConfirmDialog
               trigger={
-                <Button type="button" variant="outline" disabled={!prescriptionId || !closeReason.trim()}>
+                <Button type="button" variant="outline" disabled={!canStop || close.isPending}>
                   Dừng sớm
                 </Button>
               }

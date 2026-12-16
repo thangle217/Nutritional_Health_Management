@@ -5,3 +5,7 @@ spring:
       - classpath:db/seed
   jpa:
     show-sql: false
+
+app:
+  scheduling:
+    enabled: ${APP_SCHEDULING_ENABLED:false}

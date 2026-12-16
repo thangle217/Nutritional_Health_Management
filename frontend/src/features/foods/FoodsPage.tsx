@@ -62,6 +62,7 @@ export function FoodsPage() {
   })
 
   const groupMutation = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: (name: string) => apiClient('/admin/food-groups', { method: 'POST', body: { name } }),
     onSuccess: () => {
       setFormError(null)
@@ -73,6 +74,7 @@ export function FoodsPage() {
   })
 
   const disableGroupMutation = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: (id: string) => apiClient(`/admin/food-groups/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       toast('Đã ẩn nhóm thực phẩm.')
@@ -82,6 +84,7 @@ export function FoodsPage() {
   })
 
   const foodMutation = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: () =>
       apiClient('/foods', {
         method: 'POST',
@@ -113,6 +116,7 @@ export function FoodsPage() {
   })
 
   const review = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: ({ id, result }: { id: string; result: string }) =>
       apiClient(`/head-doctor/food-versions/${id}/review`, { method: 'POST', body: { result, note } }),
     onSuccess: (_data, vars) => {
@@ -124,6 +128,7 @@ export function FoodsPage() {
   })
 
   const changeStatus = useMutation({
+    onMutate: () => setFormError(null),
     mutationFn: ({ id, value }: { id: string; value: string }) =>
       apiClient(`/head-doctor/foods/${id}/status`, {
         method: 'PATCH',
@@ -143,9 +148,7 @@ export function FoodsPage() {
 
   const rows = foods.data ?? []
   const groupList = groups.data ?? []
-  const mutationError =
-    formError ||
-    message(groupMutation.error || disableGroupMutation.error || foodMutation.error || review.error || changeStatus.error)
+  const mutationError = formError
 
   return (
     <section className="grid gap-5">
