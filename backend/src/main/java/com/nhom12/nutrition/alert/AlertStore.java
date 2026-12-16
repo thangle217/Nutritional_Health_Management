@@ -245,9 +245,14 @@ public class AlertStore {
             SELECT al.id, al.patient_id, u.full_name AS patient_name, al.assignment_id,
                    al.type, al.status, al.journal_date, al.occurred_at,
                    al.acknowledge_due_at, al.resolve_due_at, al.acknowledged_at, al.acknowledged_by,
-                   al.resolved_at, al.resolved_by, al.resolution
+                   al.resolved_at, al.resolved_by, al.resolution,
+                   vm.kind::text AS vm_kind, vm.value_1 AS vm_v1, vm.value_2 AS vm_v2, vm.unit AS vm_unit,
+                   ca.actual_kcal AS ca_actual, ca.target_kcal AS ca_target, ca.deviation_percent AS ca_dev
             FROM nutrition.alert al
             JOIN nutrition.app_user u ON u.id = al.patient_id
+            LEFT JOIN nutrition.vital_assessment va ON va.id = al.vital_assessment_id
+            LEFT JOIN nutrition.vital_measurement vm ON vm.id = va.measurement_id
+            LEFT JOIN nutrition.calorie_assessment ca ON ca.id = al.calorie_assessment_id
             """;
 
     private void appendAlertFilters(StringBuilder sql, List<Object> params, String status, String type) {
@@ -268,6 +273,7 @@ public class AlertStore {
         boolean ackOverdue = status == AlertStatus.OPEN && ackDue != null && now.isAfter(ackDue);
         boolean resOverdue = status != AlertStatus.RESOLVED && resolveDue != null && now.isAfter(resolveDue);
         var jDate = rs.getDate("journal_date");
+        String detailSummary = buildDetailSummary(rs);
         return new AlertDtos.AlertView(
                 rs.getObject("id", UUID.class),
                 rs.getObject("patient_id", UUID.class),
@@ -286,8 +292,37 @@ public class AlertStore {
                 rs.getString("resolution"),
                 ackOverdue,
                 resOverdue,
+                detailSummary,
                 HealthMetricService.MEDICAL_DISCLAIMER
         );
+    }
+
+    private static String buildDetailSummary(ResultSet rs) throws SQLException {
+        String vmKind = rs.getString("vm_kind");
+        if ("BP".equals(vmKind)) {
+            var v1 = rs.getBigDecimal("vm_v1");
+            var v2 = rs.getBigDecimal("vm_v2");
+            if (v1 != null && v2 != null) {
+                return "Huyết áp " + v1.stripTrailingZeros().toPlainString() + "/"
+                        + v2.stripTrailingZeros().toPlainString() + " mmHg";
+            }
+        } else if ("GLUCOSE".equals(vmKind)) {
+            var v1 = rs.getBigDecimal("vm_v1");
+            String unit = rs.getString("vm_unit");
+            if (v1 != null) {
+                String u = "MG_DL".equals(unit) ? "mg/dL" : "mmol/L";
+                return "Đường huyết " + v1.stripTrailingZeros().toPlainString() + " " + u;
+            }
+        }
+        var actual = rs.getBigDecimal("ca_actual");
+        var target = rs.getBigDecimal("ca_target");
+        var dev = rs.getBigDecimal("ca_dev");
+        if (actual != null && target != null) {
+            String devPart = dev != null ? " (lệch " + dev.stripTrailingZeros().toPlainString() + "%)" : "";
+            return actual.stripTrailingZeros().toPlainString() + " / "
+                    + target.stripTrailingZeros().toPlainString() + " kcal" + devPart;
+        }
+        return null;
     }
 
     private static Instant instant(ResultSet rs, String col) throws SQLException {

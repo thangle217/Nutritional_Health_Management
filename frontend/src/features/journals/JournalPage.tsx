@@ -153,7 +153,7 @@ export function JournalPage() {
             <span>Nhật ký ngày {date} đã quá hạn 48 giờ tự chỉnh sửa. Bạn có thể gửi yêu cầu hiệu chỉnh để bác sĩ duyệt.</span>
           </div>
           <Button asChild variant="outline">
-            <Link to="/patient/corrections">Gửi yêu cầu hiệu chỉnh (SCR-PAT-03B)</Link>
+            <Link to="/patient/corrections">Gửi yêu cầu hiệu chỉnh</Link>
           </Button>
         </div>
       )}
@@ -185,9 +185,9 @@ export function JournalPage() {
                       onChange={(e) => setDrafts(prev => ({ ...prev, [slot]: { ...prev[slot], outcome: e.target.value as MealOutcome } }))}
                       className="rounded-lg border border-input bg-cream px-2.5 py-1.5 text-sm font-semibold text-ink transition-colors focus:border-pine focus:bg-paper"
                     >
-                      <option value="AS_PLANNED">Đúng thực đơn (AS_PLANNED)</option>
-                      <option value="DIFFERENT">Ăn khác thực đơn (DIFFERENT)</option>
-                      <option value="SKIPPED">Bỏ bữa (SKIPPED)</option>
+                      <option value="AS_PLANNED">Đúng thực đơn</option>
+                      <option value="DIFFERENT">Ăn khác thực đơn</option>
+                      <option value="SKIPPED">Bỏ bữa</option>
                     </select>
                   )}
                 </div>
@@ -228,7 +228,10 @@ export function JournalPage() {
 
         <aside className="grid content-start gap-4">
           <div className="rounded-2xl border border-line bg-paper p-5">
-            <h2 className="flex items-center gap-2 text-lg font-bold"><Droplets size={18} /> Lượng nước uống (ml)</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-ink"><Droplets size={18} /> Lượng nước uống (ml)</h2>
+              <span className="text-sm font-extrabold text-pine tabular-nums">{waterMl} ml</span>
+            </div>
             <div className="my-3 flex justify-center">
               <InteractiveWaterGlass currentMl={waterMl} goalMl={2000} />
             </div>
@@ -243,8 +246,9 @@ export function JournalPage() {
           </div>
 
           <div className="rounded-2xl border border-line bg-paper p-5 grid gap-3">
-            <h2 className="text-lg font-bold">Tổng hợp dinh dưỡng ngày</h2>
+            <h2 className="text-lg font-bold text-ink">Tổng hợp dinh dưỡng ngày</h2>
             <p className="text-sm text-quiet">Tổng Calo: <strong className="text-ink">{data.totalKcal ?? 'Chưa có'} kcal</strong> {data.targetKcal ? `/ Mục tiêu ${data.targetKcal} kcal` : ''}</p>
+            <p className="text-sm text-quiet">Lượng nước: <strong className="text-ink">{waterMl} ml</strong> / Mục tiêu 2000 ml</p>
             <p className="text-sm text-quiet">Bữa đã ghi: <strong className="text-ink">{data.meals.length} / 6</strong></p>
             {data.state === 'SUBMITTED' && data.editable && (
               <input

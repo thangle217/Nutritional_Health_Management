@@ -7,6 +7,35 @@ import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/componen
 import { ApiError } from '@/services/apiClient'
 import { adminOpsApi } from './api'
 
+const ACTION_LABELS: Record<string, string> = {
+  ADMIN_USER_CREATED: 'Tạo tài khoản',
+  ADMIN_USER_STATUS_CHANGED: 'Đổi trạng thái tài khoản',
+  ADMIN_USER_ROLE_CHANGED: 'Đổi vai trò tài khoản',
+  SYSTEM_SETTING_UPDATED: 'Cập nhật tham số hệ thống',
+  OPERATION_TRIGGERED: 'Kích hoạt tác vụ nền',
+  AUDIT_CLINICAL_VIEW: 'Mở xem dữ liệu lâm sàng',
+  ASSIGNMENT_CREATED: 'Phân công bác sĩ',
+  ASSIGNMENT_TRANSFERRED: 'Điều chuyển bác sĩ',
+  ASSIGNMENT_RESUMED: 'Phục hồi theo dõi',
+  ASSIGNMENT_WAITING_CAPACITY: 'Chuyển chờ suất',
+  INTAKE_REVIEWED: 'Xét duyệt tiếp nhận',
+  REPORT_EXPORT_CSV: 'Xuất báo cáo CSV',
+  PRESCRIPTION_PUBLISHED: 'Ban hành phiếu thực đơn',
+  PRESCRIPTION_STOPPED_EARLY: 'Dừng sớm phiếu thực đơn',
+}
+
+const OBJECT_TYPE_LABELS: Record<string, string> = {
+  app_user: 'Tài khoản',
+  system_setting: 'Tham số hệ thống',
+  operation_run: 'Tác vụ nền',
+  audit_event: 'Nhật ký kiểm toán',
+  assignment: 'Phân công theo dõi',
+  patient_intake: 'Hồ sơ tiếp nhận',
+  report: 'Báo cáo',
+  prescription: 'Phiếu thực đơn',
+  threshold_rule: 'Ngưỡng cảnh báo',
+}
+
 export function AuditLogsPage() {
   const [includeClinical, setIncludeClinical] = useState(false)
   const [reasonDraft, setReasonDraft] = useState('')
@@ -25,11 +54,11 @@ export function AuditLogsPage() {
   return (
     <section className="grid gap-6">
       <div className="rounded-2xl border border-line bg-paper p-5">
-        <h1 className="flex items-center gap-2 text-2xl font-extrabold">
-          <ShieldCheck size={24} className="text-pine" /> Nhật ký kiểm toán (Audit Log)
+        <h1 className="flex items-center gap-2 text-2xl font-extrabold text-ink">
+          <ShieldCheck size={24} className="text-pine" /> Nhật ký kiểm toán hệ thống
         </h1>
         <p className="mt-1 text-sm text-quiet">
-          Dữ liệu lâm sàng của bệnh nhân được che mặc định. Chỉ mở xem khi có lý do hỗ trợ kỹ thuật hợp lệ (hệ thống tự ghi audit).
+          Dữ liệu lâm sàng của bệnh nhân được che mặc định. Chỉ mở xem khi có lý do hỗ trợ kỹ thuật hợp lệ (hệ thống tự ghi nhận lượt mở xem).
         </p>
       </div>
 
@@ -68,21 +97,51 @@ export function AuditLogsPage() {
         <EmptyState message="Chưa có bản ghi kiểm toán nào." />
       ) : (
         <div className="grid gap-2">
-          {query.data.map(log => (
-            <div key={log.id} className="grid gap-1 rounded-2xl border border-line bg-paper p-4 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold">{log.action}</span>
-                  <StatusBadge label={log.objectType} tone="info" />
-                  {log.clinicalMasked && <StatusBadge label="Đã che lâm sàng" tone="muted" />}
+          {query.data.map(log => {
+            const metaEntries = Object.entries(log.metadata ?? {}).filter(([k]) => k !== 'masked' && k !== 'notice')
+            return (
+              <div key={log.id} className="grid gap-1.5 rounded-2xl border border-line bg-paper p-4 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-ink">{ACTION_LABELS[log.action] ?? log.action}</span>
+                    <StatusBadge label={OBJECT_TYPE_LABELS[log.objectType] ?? log.objectType} tone="info" />
+                    {log.clinicalMasked && <StatusBadge label="Đã che lâm sàng" tone="muted" />}
+                  </div>
+                  <span className="text-xs text-quiet">{new Date(log.occurredAt).toLocaleString('vi-VN')}</span>
                 </div>
-                <span className="text-xs text-quiet">{new Date(log.occurredAt).toLocaleString('vi-VN')}</span>
+                <p className="text-xs text-quiet">
+                  Người thực hiện: {log.actorName ?? log.actorId ?? 'Hệ thống'} • Lý do: {log.reason ?? '—'}
+                </p>
+                {log.clinicalMasked ? (
+                  <p className="text-xs text-muted-foreground">
+                    Thông tin bệnh nhân &amp; chi tiết hồ sơ đang được che (nhập lý do hỗ trợ để mở xem).
+                  </p>
+                ) : (
+                  (log.patientName || log.patientId || log.objectId || metaEntries.length > 0) && (
+                    <div className="mt-1 rounded-xl border border-line bg-cream-soft px-3 py-2 text-xs text-ink">
+                      {(log.patientName || log.patientId) && (
+                        <p>
+                          <span className="font-semibold">Bệnh nhân:</span>{' '}
+                          {log.patientName ? `${log.patientName} (${log.patientId})` : log.patientId}
+                        </p>
+                      )}
+                      {log.objectId && (
+                        <p>
+                          <span className="font-semibold">Mã đối tượng:</span> {log.objectId}
+                        </p>
+                      )}
+                      {metaEntries.length > 0 && (
+                        <p className="break-all">
+                          <span className="font-semibold">Chi tiết:</span>{' '}
+                          {metaEntries.map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                  )
+                )}
               </div>
-              <p className="text-xs text-quiet">
-                Người thực hiện: {log.actorName ?? log.actorId ?? 'Hệ thống'} • Lý do: {log.reason ?? '—'}
-              </p>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </section>

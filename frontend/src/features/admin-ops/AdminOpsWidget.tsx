@@ -40,9 +40,9 @@ export function AdminOpsWidget() {
         </div>
       )}
       <div className="flex flex-wrap gap-2 pt-1">
-        <Button asChild><Link to="/admin/settings">Tham số &amp; Job</Link></Button>
-        <Button asChild variant="outline"><Link to="/admin/audit-logs"><ShieldCheck size={16} /> Audit Log</Link></Button>
-        <Button asChild variant="ghost"><Link to="/admin/reports"><FileBarChart2 size={16} /> Báo cáo #7</Link></Button>
+        <Button asChild><Link to="/admin/settings">Tham số &amp; Tác vụ</Link></Button>
+        <Button asChild variant="outline"><Link to="/admin/audit-logs"><ShieldCheck size={16} /> Nhật ký kiểm toán</Link></Button>
+        <Button asChild variant="ghost"><Link to="/admin/reports"><FileBarChart2 size={16} /> Báo cáo vận hành</Link></Button>
       </div>
     </article>
   )

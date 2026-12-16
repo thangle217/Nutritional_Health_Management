@@ -11,6 +11,8 @@ import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -33,10 +36,60 @@ public class MealplanModuleController {
     public MealplanModuleController(JdbcTemplate jdbc, PrescriptionProcedureService procedures) { this.jdbc=jdbc; this.procedures=procedures; }
 
     @GetMapping("/meal-plan-templates")
-    public List<TemplateResponse> templates() {
+    public List<TemplateResponse> templates(@RequestParam(required = false) String status) {
         require(Role.DOCTOR, Role.HEAD_DOCTOR);
-        return jdbc.query("SELECT id, template_id, version_no, name, status FROM nutrition.meal_template_version WHERE status IN ('IN_REVIEW','PUBLISHED') ORDER BY name, version_no DESC",
-                (rs, rowNum) -> new TemplateResponse(rs.getObject("id", UUID.class), rs.getObject("template_id", UUID.class), rs.getInt("version_no"), rs.getString("name"), rs.getString("status")));
+        String sql = (status == null || status.isBlank())
+                ? "SELECT id, template_id, version_no, name, status, review_note FROM nutrition.meal_template_version WHERE status IN ('IN_REVIEW','PUBLISHED') ORDER BY name, version_no DESC"
+                : ("ALL".equalsIgnoreCase(status)
+                        ? "SELECT id, template_id, version_no, name, status, review_note FROM nutrition.meal_template_version ORDER BY name, version_no DESC"
+                        : "SELECT id, template_id, version_no, name, status, review_note FROM nutrition.meal_template_version WHERE status = ? ORDER BY name, version_no DESC");
+
+        List<TemplateResponse> headers = (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status))
+                ? jdbc.query(sql, (rs, rowNum) -> new TemplateResponse(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("template_id", UUID.class),
+                        rs.getInt("version_no"),
+                        rs.getString("name"),
+                        rs.getString("status"),
+                        rs.getString("review_note"),
+                        List.of()))
+                : jdbc.query(sql, (rs, rowNum) -> new TemplateResponse(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("template_id", UUID.class),
+                        rs.getInt("version_no"),
+                        rs.getString("name"),
+                        rs.getString("status"),
+                        rs.getString("review_note"),
+                        List.of()), status);
+
+        if (headers.isEmpty()) return headers;
+
+        Map<UUID, List<TemplateItemDetail>> itemsByVersion = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT mti.id, mti.template_version_id, mti.day_offset, mti.slot::text AS slot,
+                       mti.food_version_id, fv.name AS food_name, mti.quantity, mti.unit
+                FROM nutrition.meal_template_item mti
+                JOIN nutrition.food_version fv ON fv.id = mti.food_version_id
+                ORDER BY mti.day_offset ASC, mti.slot ASC, fv.name ASC
+                """, rs -> {
+            UUID verId = rs.getObject("template_version_id", UUID.class);
+            itemsByVersion.computeIfAbsent(verId, k -> new ArrayList<>())
+                    .add(new TemplateItemDetail(
+                            rs.getObject("id", UUID.class),
+                            verId,
+                            rs.getInt("day_offset"),
+                            rs.getString("slot"),
+                            rs.getObject("food_version_id", UUID.class),
+                            rs.getString("food_name"),
+                            rs.getBigDecimal("quantity"),
+                            rs.getString("unit")));
+        });
+
+        return headers.stream()
+                .map(h -> new TemplateResponse(
+                        h.id(), h.templateId(), h.versionNo(), h.name(), h.status(), h.reviewNote(),
+                        itemsByVersion.getOrDefault(h.id(), List.of())))
+                .toList();
     }
 
     @PostMapping("/meal-plan-templates/{versionId}/items")
@@ -78,10 +131,93 @@ public class MealplanModuleController {
     public Map<String,Object> reviewTemplate(@PathVariable UUID versionId,@Valid @RequestBody ReviewRequest r) {
         CurrentUser u=require(Role.HEAD_DOCTOR);
         if (!List.of("PUBLISHED","REJECTED").contains(r.result())) throw bad("INVALID_REVIEW","Kết quả duyệt không hợp lệ");
+        if ("REJECTED".equals(r.result()) && (r.note() == null || r.note().isBlank())) {
+            throw bad("REASON_REQUIRED", "Từ chối thực đơn mẫu bắt buộc nhập ghi chú/lý do");
+        }
         Map<String,Object> v=jdbc.queryForMap("SELECT * FROM nutrition.meal_template_version WHERE id=?",versionId);
         if("PUBLISHED".equals(r.result())) jdbc.update("UPDATE nutrition.meal_template_version SET status='SUPERSEDED' WHERE template_id=? AND status='PUBLISHED'",v.get("template_id"));
-        jdbc.update("UPDATE nutrition.meal_template_version SET status=?,reviewed_by=?,reviewed_at=now(),review_note=? WHERE id=?",r.result(),u.clinicianId(),r.note(),versionId);
+        jdbc.update("UPDATE nutrition.meal_template_version SET status=?,reviewed_by=?,reviewed_at=now(),review_note=? WHERE id=?",r.result(),u.clinicianId(),r.note()==null?null:r.note().trim(),versionId);
         return jdbc.queryForMap("SELECT * FROM nutrition.meal_template_version WHERE id=?",versionId);
+    }
+
+    @GetMapping("/prescriptions")
+    public List<PrescriptionSummaryResponse> listPrescriptions() {
+        CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        String baseSql = """
+                SELECT p.id AS prescription_id, pv.id AS version_id, pv.version_no,
+                       p.patient_id, pu.full_name AS patient_name, pt.patient_code,
+                       p.assignment_id, p.period_start, p.period_end,
+                       p.status AS prescription_status, pv.status AS version_status,
+                       pv.target_kcal, pv.protein_percent, pv.carb_percent, pv.fat_percent, pv.water_ml
+                FROM nutrition.prescription p
+                JOIN nutrition.patient pt ON pt.id = p.patient_id
+                JOIN nutrition.app_user pu ON pu.id = p.patient_id
+                JOIN nutrition.assignment a ON a.id = p.assignment_id
+                JOIN LATERAL (
+                    SELECT * FROM nutrition.prescription_version
+                    WHERE prescription_id = p.id
+                    ORDER BY version_no DESC LIMIT 1
+                ) pv ON true
+                """;
+        if (u.role() == Role.DOCTOR) {
+            return jdbc.query(baseSql + " WHERE a.doctor_id = ? AND a.ended_at IS NULL ORDER BY p.created_at DESC",
+                    this::mapPrescriptionSummary, u.clinicianId());
+        }
+        return jdbc.query(baseSql + " ORDER BY p.created_at DESC LIMIT 50", this::mapPrescriptionSummary);
+    }
+
+    @GetMapping("/prescriptions/versions/{versionId}/details")
+    public PrescriptionVersionDetailResponse versionDetails(@PathVariable UUID versionId) {
+        CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        requirePrescriptionAccess(prescriptionIdForVersion(versionId), u);
+        List<PrescriptionDayView> days = jdbc.query("""
+                SELECT id, plan_date, note
+                FROM nutrition.prescription_day
+                WHERE version_id = ?
+                ORDER BY plan_date ASC
+                """, (rs, rowNum) -> new PrescriptionDayView(
+                rs.getObject("id", UUID.class),
+                rs.getObject("plan_date", LocalDate.class),
+                rs.getString("note")), versionId);
+        List<PrescriptionItemView> items = jdbc.query("""
+                SELECT pi.id, pi.day_id, pi.slot::text AS slot, pi.food_version_id, fv.name AS food_name,
+                       pi.quantity, pi.unit, pi.warning_code
+                FROM nutrition.prescription_item pi
+                JOIN nutrition.prescription_day pd ON pd.id = pi.day_id
+                JOIN nutrition.food_version fv ON fv.id = pi.food_version_id
+                WHERE pd.version_id = ?
+                ORDER BY pd.plan_date ASC, pi.slot ASC
+                """, (rs, rowNum) -> new PrescriptionItemView(
+                rs.getObject("id", UUID.class),
+                rs.getObject("day_id", UUID.class),
+                rs.getString("slot"),
+                rs.getObject("food_version_id", UUID.class),
+                rs.getString("food_name"),
+                rs.getBigDecimal("quantity"),
+                rs.getString("unit"),
+                rs.getString("warning_code")), versionId);
+        return new PrescriptionVersionDetailResponse(versionId, days, items);
+    }
+
+    private PrescriptionSummaryResponse mapPrescriptionSummary(ResultSet rs, int rowNum) throws java.sql.SQLException {
+        return new PrescriptionSummaryResponse(
+                rs.getObject("prescription_id", UUID.class),
+                rs.getObject("version_id", UUID.class),
+                rs.getInt("version_no"),
+                rs.getObject("patient_id", UUID.class),
+                rs.getString("patient_name"),
+                rs.getObject("patient_code", Long.class),
+                rs.getObject("assignment_id", UUID.class),
+                rs.getObject("period_start", LocalDate.class),
+                rs.getObject("period_end", LocalDate.class),
+                rs.getString("prescription_status"),
+                rs.getString("version_status"),
+                rs.getBigDecimal("target_kcal"),
+                rs.getBigDecimal("protein_percent"),
+                rs.getBigDecimal("carb_percent"),
+                rs.getBigDecimal("fat_percent"),
+                rs.getInt("water_ml")
+        );
     }
 
     @PostMapping("/prescriptions")
@@ -274,7 +410,21 @@ public class MealplanModuleController {
     private CurrentUser require(Role... roles){CurrentUser u=SecurityContextHelper.requireCurrentUser();for(Role r:roles)if(u.role()==r)return u;throw forbidden();}
     private static BusinessException bad(String c,String m){return new BusinessException(HttpStatus.BAD_REQUEST,c,m);} private static BusinessException forbidden(){return new BusinessException(HttpStatus.FORBIDDEN,"FORBIDDEN","Bạn không có quyền thực hiện thao tác này");}
     public record TemplateRequest(@NotBlank String name){} public record ReviewRequest(@NotBlank String result,String note){}
-    public record TemplateResponse(UUID id, UUID templateId, int versionNo, String name, String status) {}
+    public record TemplateItemDetail(UUID id, UUID templateVersionId, int dayOffset, String slot,
+                                     UUID foodVersionId, String foodName, BigDecimal quantity, String unit) {}
+    public record TemplateResponse(UUID id, UUID templateId, int versionNo, String name, String status,
+                                   String reviewNote, List<TemplateItemDetail> items) {}
+    public record PrescriptionSummaryResponse(UUID prescriptionId, UUID versionId, int versionNo,
+                                              UUID patientId, String patientName, Long patientCode,
+                                              UUID assignmentId, LocalDate periodStart, LocalDate periodEnd,
+                                              String prescriptionStatus, String versionStatus,
+                                              BigDecimal targetKcal, BigDecimal proteinPercent,
+                                              BigDecimal carbPercent, BigDecimal fatPercent, int waterMl) {}
+    public record PrescriptionDayView(UUID id, LocalDate planDate, String note) {}
+    public record PrescriptionItemView(UUID id, UUID dayId, String slot, UUID foodVersionId, String foodName,
+                                       BigDecimal quantity, String unit, String warningCode) {}
+    public record PrescriptionVersionDetailResponse(UUID versionId, List<PrescriptionDayView> days,
+                                                    List<PrescriptionItemView> items) {}
     public record TemplateItemRequest(@NotNull Integer dayOffset, @NotBlank String slot, @NotNull UUID foodVersionId,
                                       @NotNull @DecimalMin("0.001") BigDecimal quantity, @NotBlank String unit) {}
     public record TemplateItemResponse(UUID id, UUID templateVersionId, int dayOffset, String slot,

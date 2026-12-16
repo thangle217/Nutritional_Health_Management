@@ -14,13 +14,62 @@ const CLINICAL_REPORTS = [
   { id: 3, label: '3. Cảnh báo Đỏ & SLA' },
   { id: 4, label: '4. Tải theo dõi Bác sĩ' },
   { id: 5, label: '5. Hiệu chỉnh sau 48h' },
-  { id: 6, label: '6. Sự kiện BR-06 / BR-07' },
+  { id: 6, label: '6. Theo dõi tự động' },
 ]
+
+const CELL_ENUM_LABELS: Record<string, string> = {
+  SUBMITTED: 'Đã gửi',
+  DRAFT: 'Bản nháp',
+  NOT_ASSESSED: 'Chưa đánh giá',
+  WITHIN_TARGET: 'Đạt mục tiêu',
+  YELLOW: 'Cảnh báo Vàng',
+  OPEN: 'Chưa tiếp nhận',
+  ACKNOWLEDGED: 'Đã tiếp nhận',
+  RESOLVED: 'Đã giải quyết',
+  APPROVED: 'Đã duyệt',
+  REJECTED: 'Từ chối',
+  SUCCEEDED: 'Thành công',
+  FAILED: 'Thất bại',
+  RUNNING: 'Đang chạy',
+  JOURNAL_SUBMITTED: 'Đã gửi nhật ký',
+  JOURNAL_NOT_SUBMITTED: 'Chưa gửi nhật ký',
+  MISSED_DATA_DAY2: 'Thiếu dữ liệu ngày 2',
+  MISSED_DATA_DAY3: 'Nhắc thiếu dữ liệu ngày 3',
+  AUTO_SUSPENDED: 'Tự động tạm ngưng',
+  PRESCRIPTION_DUE: 'Phiếu sắp hết hạn',
+  BR06_COMPLIANCE_SWEEP: 'Quét tuân thủ nhật ký',
+  BR07_PRESCRIPTION_DUE_SWEEP: 'Nhắc phiếu sắp hết hạn',
+  DB_BACKUP_CHECK: 'Kiểm tra sao lưu dữ liệu',
+}
+
+function formatReportCell(key: string, val: unknown): string {
+  if (val == null || val === '') return '—'
+  if (typeof val === 'boolean') {
+    if (key.includes('sla')) return val ? 'Đạt' : 'Chưa đạt'
+    return val ? 'Có' : 'Không'
+  }
+  if (typeof val === 'number') {
+    return Number.isInteger(val) ? String(val) : String(Number(val.toFixed(2)))
+  }
+  const str = String(val)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    const [y, m, d] = str.split('-')
+    return `${d}/${m}/${y}`
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(str)) {
+    const dt = new Date(str)
+    if (!Number.isNaN(dt.getTime())) return dt.toLocaleString('vi-VN')
+  }
+  if (/^\d+\.\d+$/.test(str)) {
+    return String(Number(str))
+  }
+  return CELL_ENUM_LABELS[str] ?? str
+}
 
 export function ReportsPage() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
-  const available = isAdmin ? [{ id: 7, label: '7. Vận hành & Tác vụ nền (Admin)' }] : CLINICAL_REPORTS
+  const available = isAdmin ? [{ id: 7, label: '7. Vận hành & Tác vụ nền' }] : CLINICAL_REPORTS
 
   const [reportId, setReportId] = useState<number>(isAdmin ? 7 : 1)
   const [from, setFrom] = useState('')
@@ -49,9 +98,11 @@ export function ReportsPage() {
     <section className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-paper p-5">
         <div>
-          <h1 className="text-2xl font-extrabold">Báo cáo tổng hợp &amp; Xuất CSV</h1>
+          <h1 className="text-2xl font-extrabold text-ink">Báo cáo tổng hợp &amp; Xuất CSV</h1>
           <p className="mt-1 text-sm text-quiet">
-            Dữ liệu lịch sử giữ đúng bác sĩ phụ trách tại thời điểm phát sinh và kiểm tra quyền ngay lúc xuất CSV.
+            {isAdmin
+              ? 'Tổng hợp lượt chạy tác vụ nền và vận hành hệ thống (kiểm tra quyền và ghi nhật ký khi xuất CSV).'
+              : 'Dữ liệu lịch sử giữ đúng bác sĩ phụ trách tại thời điểm phát sinh và kiểm tra quyền ngay lúc xuất CSV.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -67,7 +118,12 @@ export function ReportsPage() {
 
       <div className="flex flex-wrap gap-2">
         {available.map(r => (
-          <Button key={r.id} variant={reportId === r.id ? 'primary' : 'outline'} onClick={() => setReportId(r.id)}>
+          <Button
+            key={r.id}
+            type="button"
+            variant={reportId === r.id ? 'primary' : 'outline'}
+            onClick={() => setReportId(r.id)}
+          >
             {r.label}
           </Button>
         ))}
@@ -76,14 +132,19 @@ export function ReportsPage() {
       {query.isPending && <LoadingState />}
       {query.error instanceof ApiError && query.error.response.status === 403 && <ForbiddenState />}
       {query.isError && !(query.error instanceof ApiError && query.error.response.status === 403) && (
-        <ErrorState message="Chưa tải được dữ liệu báo cáo." onRetry={() => void query.refetch()} />
+        <ErrorState
+          message={query.error instanceof ApiError ? query.error.message : 'Chưa tải được dữ liệu báo cáo.'}
+          onRetry={() => void query.refetch()}
+        />
       )}
 
       {query.data && (
         <div className="grid gap-3 rounded-2xl border border-line bg-paper p-5">
           <div>
-            <h2 className="text-lg font-bold">{query.data.title}</h2>
-            <p className="text-xs text-quiet">{query.data.scopeDescription} • Kỳ: {query.data.fromDate} &rarr; {query.data.toDate}</p>
+            <h2 className="text-lg font-bold text-ink">{query.data.title}</h2>
+            <p className="text-xs text-quiet">
+              {query.data.scopeDescription} • Kỳ: {formatReportCell('fromDate', query.data.fromDate)} &rarr; {formatReportCell('toDate', query.data.toDate)}
+            </p>
           </div>
           {query.data.rows.length === 0 ? (
             <EmptyState message="Không có bản ghi nào trong kỳ báo cáo." />
@@ -93,7 +154,7 @@ export function ReportsPage() {
                 <thead>
                   <tr className="border-b border-line bg-accent/50">
                     {query.data.columns.map(col => (
-                      <th key={col.key} className="px-3 py-2 font-bold">{col.label}</th>
+                      <th key={col.key} className="whitespace-nowrap px-3 py-2 font-bold text-ink">{col.label}</th>
                     ))}
                   </tr>
                 </thead>
@@ -101,7 +162,7 @@ export function ReportsPage() {
                   {query.data.rows.map((row, idx) => (
                     <tr key={idx} className="border-b border-line/60">
                       {query.data.columns.map(col => (
-                        <td key={col.key} className="px-3 py-2">{String(row[col.key] ?? '—')}</td>
+                        <td key={col.key} className="px-3 py-2 text-ink">{formatReportCell(col.key, row[col.key])}</td>
                       ))}
                     </tr>
                   ))}

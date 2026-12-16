@@ -1,22 +1,534 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, ShieldAlert } from 'lucide-react'
-import { useState } from 'react'
-import { apiClient, ApiError } from '@/services/apiClient'
 import { useAuth } from '@/app/authContext'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { StatusBadge } from '@/components/StatusBadge'
+import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
+import { apiClient, ApiError } from '@/services/apiClient'
 import { isValidPrescription } from './validation'
-type Row = Record<string, unknown>; const input='min-h-10 rounded-xl border border-input bg-white px-3'; const message=(e:unknown)=>e?(e as Error).message:''
 
-function DoctorPrescriptionEditor(){
- const client=useQueryClient(); const [assignmentId,setAssignmentId]=useState(''); const [start,setStart]=useState(''); const [end,setEnd]=useState(''); const [targetKcal,setTargetKcal]=useState('1800'); const [protein,setProtein]=useState('30'); const [carb,setCarb]=useState('50'); const [fat,setFat]=useState('20'); const [versionId,setVersionId]=useState(''); const [prescriptionId,setPrescriptionId]=useState(''); const [planDate,setPlanDate]=useState(''); const [sourceDate,setSourceDate]=useState(''); const [targetDate,setTargetDate]=useState(''); const [slot,setSlot]=useState('BREAKFAST'); const [foodVersionId,setFoodVersionId]=useState(''); const [quantity,setQuantity]=useState('1'); const [unit,setUnit]=useState('g'); const [warningCode,setWarningCode]=useState(''); const [warningReason,setWarningReason]=useState(''); const [patientInstruction,setPatientInstruction]=useState(''); const [closeReason,setCloseReason]=useState('')
- const foods=useQuery({queryKey:['prescription-foods'],queryFn:()=>apiClient<Row[]>('/foods')}); const valid=isValidPrescription(Number(targetKcal),Number(protein),Number(carb),Number(fat))
- const create=useMutation({mutationFn:()=>apiClient<{id:string;prescriptionId:string}>('/prescriptions',{method:'POST',body:{assignmentId,start,end,targetKcal:Number(targetKcal),proteinPercent:Number(protein),carbPercent:Number(carb),fatPercent:Number(fat),waterMl:2000}}),onSuccess:d=>{setVersionId(d.id);setPrescriptionId(d.prescriptionId);void client.invalidateQueries({queryKey:['prescriptions']})}})
- const addDay=useMutation({mutationFn:()=>apiClient<{id:string}>(`/prescriptions/versions/${versionId}/days`,{method:'POST',body:{planDate}})})
- const addItem=useMutation({mutationFn:()=>apiClient(`/prescriptions/days/${String(addDay.data?.id)}/items`,{method:'POST',body:{slot,foodVersionId,quantity:Number(quantity),unit,warningCode:warningCode||null,warningReason:warningCode==='RESTRICTED'?warningReason:null,patientInstruction:warningCode==='RESTRICTED'?patientInstruction:null}})})
- const copyDay=useMutation({mutationFn:()=>apiClient(`/prescriptions/versions/${versionId}/days/copy`,{method:'POST',body:{sourceDate,targetDate}})})
- const publish=useMutation({mutationFn:()=>apiClient(`/prescriptions/versions/${versionId}/publish`,{method:'POST'})}); const close=useMutation({mutationFn:()=>apiClient(`/prescriptions/${prescriptionId}/close`,{method:'POST',body:{status:'STOPPED_EARLY',reason:closeReason}})})
- const error=create.error||addDay.error||addItem.error||copyDay.error||publish.error||close.error
- return <section className="grid gap-5"><header className="portal-banner"><CalendarDays aria-hidden="true"/><div><h1 className="text-2xl font-extrabold">Soạn phiếu chỉ định</h1><p>Phiếu 7–30 ngày, 6 khung bữa và kiểm soát dị ứng.</p></div></header><form className="feature-card grid gap-3" onSubmit={e=>{e.preventDefault();create.mutate()}}><label className="form-field">Mã phân công<input className={input} required value={assignmentId} onChange={e=>setAssignmentId(e.target.value)}/></label><div className="grid gap-3 sm:grid-cols-2"><label className="form-field">Ngày bắt đầu<input type="date" className={input} required value={start} onChange={e=>setStart(e.target.value)}/></label><label className="form-field">Ngày kết thúc<input type="date" className={input} required value={end} onChange={e=>setEnd(e.target.value)}/></label></div><label className="form-field">Mục tiêu năng lượng (kcal)<input type="number" min="1" className={input} required value={targetKcal} onChange={e=>setTargetKcal(e.target.value)}/></label><div className="grid gap-3 sm:grid-cols-3">{[['Protein (%)',protein,setProtein],['Carbohydrate (%)',carb,setCarb],['Lipid (%)',fat,setFat]].map(([label,value,setter])=><label className="form-field" key={String(label)}>{String(label)}<input type="number" min="0" max="100" className={input} value={String(value)} onChange={e=>(setter as (v:string)=>void)(e.target.value)}/></label>)}</div>{!valid&&<p className="form-error">Tổng Protein + Carbohydrate + Lipid phải bằng 100%.</p>}<Button disabled={create.isPending||!valid}>Tạo phiếu nháp</Button></form>{versionId&&<section className="feature-card grid gap-3"><h2 className="text-xl font-bold">Soạn ngày và khung bữa</h2><div className="grid gap-3 sm:grid-cols-3"><input className={input} type="date" value={planDate} onChange={e=>setPlanDate(e.target.value)}/><Button onClick={()=>addDay.mutate()} disabled={!planDate||addDay.isPending}>Thêm ngày</Button><select className={input} value={slot} onChange={e=>setSlot(e.target.value)}>{['BREAKFAST','AM_SNACK','LUNCH','PM_SNACK','DINNER','EVENING_SNACK'].map(x=><option key={x}>{x}</option>)}</select></div>{addDay.data?.id&&<div className="grid gap-3 sm:grid-cols-2"><select className={input} value={foodVersionId} onChange={e=>setFoodVersionId(e.target.value)}><option value="">Chọn món</option>{(foods.data??[]).map(f=><option key={String(f.id)} value={String(f.id)}>{String(f.name)} · {String(f.foodStatus)}</option>)}</select><input className={input} value={quantity} onChange={e=>setQuantity(e.target.value)} placeholder="Số lượng"/><input className={input} value={unit} onChange={e=>setUnit(e.target.value)} placeholder="Đơn vị g/ml"/><select className={input} value={warningCode} onChange={e=>setWarningCode(e.target.value)}><option value="">Không cảnh báo</option><option value="RESTRICTED">RESTRICTED</option><option value="CRITICAL">CRITICAL dị ứng</option></select>{warningCode==='RESTRICTED'&&<><input className={input} required value={warningReason} onChange={e=>setWarningReason(e.target.value)} placeholder="Lý do hạn chế"/><input className={input} required value={patientInstruction} onChange={e=>setPatientInstruction(e.target.value)} placeholder="Hướng dẫn bệnh nhân"/></>}<Button onClick={()=>addItem.mutate()} disabled={!foodVersionId||addItem.isPending}>Thêm món</Button></div>}<div className="grid gap-3 sm:grid-cols-3"><input className={input} type="date" value={sourceDate} onChange={e=>setSourceDate(e.target.value)} placeholder="Ngày nguồn"/><input className={input} type="date" value={targetDate} onChange={e=>setTargetDate(e.target.value)} placeholder="Ngày đích"/><Button variant="outline" onClick={()=>copyDay.mutate()} disabled={!sourceDate||!targetDate||copyDay.isPending}>Sao chép ngày</Button></div><div className="flex flex-wrap gap-2"><Button onClick={()=>publish.mutate()} disabled={publish.isPending}>Ban hành</Button><input className={input} value={closeReason} onChange={e=>setCloseReason(e.target.value)} placeholder="Lý do dừng sớm"/><Button variant="outline" onClick={()=>close.mutate()} disabled={!prescriptionId||!closeReason}>Dừng sớm</Button></div><p className="text-sm text-quiet">Món SUSPENDED và dị ứng CRITICAL/UNKNOWN đã xác nhận sẽ bị backend chặn.</p></section>}{error&&<p className="form-error" role="alert">{message(error)}</p>}<p className="text-sm text-quiet"><ShieldAlert className="mr-1 inline" size={16}/>Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa.</p></section>
+type Row = Record<string, unknown>
+
+interface DoctorPatientSummary {
+  assignmentId: string
+  patientId: string
+  patientCode: number | null
+  fullName: string
+  status: string
+  activeSlot: number | null
 }
-export function PrescriptionsPage(){const {user}=useAuth();const patient=user?.role==='PATIENT';const query=useQuery({queryKey:['prescription-calendar'],queryFn:()=>apiClient<Row[]>('/prescriptions/my-calendar'),enabled:Boolean(user)&&patient});if(!patient)return <DoctorPrescriptionEditor/>;if(query.isLoading)return <LoadingState/>;if(query.error instanceof ApiError&&query.error.response.status===403)return <ForbiddenState/>;if(query.error)return <ErrorState message={(query.error as Error).message} onRetry={()=>void query.refetch()}/>;const rows=query.data??[];return <section className="grid gap-5"><header className="portal-banner"><CalendarDays aria-hidden="true"/><div><h1 className="text-2xl font-extrabold">Thực đơn cá nhân</h1><p>Xem lịch ăn đã được ban hành.</p></div></header>{rows.length===0?<EmptyState message="Chưa có phiếu chỉ định được ban hành."/>:<div className="grid gap-3">{rows.map(row=><article className="feature-card" key={`${String(row.planDate)}-${String(row.dayId)}`}><h2 className="font-bold">{String(row.planDate)}</h2><p className="text-sm text-quiet">{String(row.displayState)} · Mục tiêu {String(row.targetKcal)} kcal · Nước {String(row.waterMl)} ml</p></article>)}</div>}</section>}
+
+interface PrescriptionSummary {
+  prescriptionId: string
+  versionId: string
+  versionNo: number
+  patientId: string
+  patientName: string
+  patientCode: number | null
+  assignmentId: string
+  periodStart: string
+  periodEnd: string
+  prescriptionStatus: string
+  versionStatus: string
+  targetKcal: number
+  proteinPercent: number
+  carbPercent: number
+  fatPercent: number
+  waterMl: number
+}
+
+interface PrescriptionDetails {
+  versionId: string
+  days: { id: string; planDate: string; note: string | null }[]
+  items: {
+    id: string
+    dayId: string
+    slot: string
+    foodVersionId: string
+    foodName: string
+    quantity: number
+    unit: string
+    warningCode: string | null
+  }[]
+}
+
+const SLOT_LABELS: Record<string, string> = {
+  BREAKFAST: 'Bữa sáng',
+  AM_SNACK: 'Phụ sáng',
+  LUNCH: 'Bữa trưa',
+  PM_SNACK: 'Phụ chiều',
+  DINNER: 'Bữa tối',
+  EVENING_SNACK: 'Phụ tối',
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: 'Bản nháp',
+  ISSUED: 'Đã ban hành',
+  PUBLISHED: 'Đã ban hành',
+  CLOSED: 'Đã đóng',
+  CANCELLED: 'Đã hủy',
+  STOPPED_EARLY: 'Dừng sớm',
+  EXPIRED: 'Hết hạn',
+}
+
+const FOOD_STATUS_LABELS: Record<string, string> = {
+  AVAILABLE: 'Đang dùng',
+  RESTRICTED: 'Hạn chế',
+  SUSPENDED: 'Đình chỉ',
+}
+
+const fieldInput =
+  'min-h-11 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper'
+
+const message = (e: unknown) => (e ? (e as Error).message : '')
+
+function DoctorPrescriptionEditor() {
+  const toast = useToast()
+  const client = useQueryClient()
+
+  const [assignmentId, setAssignmentId] = useState('')
+  const [start, setStart] = useState('')
+  const [end, setEnd] = useState('')
+  const [targetKcal, setTargetKcal] = useState('1800')
+  const [protein, setProtein] = useState('30')
+  const [carb, setCarb] = useState('50')
+  const [fat, setFat] = useState('20')
+  const [versionId, setVersionId] = useState('')
+  const [prescriptionId, setPrescriptionId] = useState('')
+  const [selectedDayId, setSelectedDayId] = useState('')
+  const [planDate, setPlanDate] = useState('')
+  const [sourceDate, setSourceDate] = useState('')
+  const [targetDate, setTargetDate] = useState('')
+  const [slot, setSlot] = useState('BREAKFAST')
+  const [foodVersionId, setFoodVersionId] = useState('')
+  const [quantity, setQuantity] = useState('100')
+  const [unit, setUnit] = useState('g')
+  const [warningCode, setWarningCode] = useState('')
+  const [warningReason, setWarningReason] = useState('')
+  const [patientInstruction, setPatientInstruction] = useState('')
+  const [closeReason, setCloseReason] = useState('')
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const patientsQuery = useQuery({
+    queryKey: ['my-tracked-patients'],
+    queryFn: () => apiClient<{ content: DoctorPatientSummary[] }>('/doctors/me/patients?size=100'),
+  })
+
+  const prescriptionsQuery = useQuery({
+    queryKey: ['prescriptions'],
+    queryFn: () => apiClient<PrescriptionSummary[]>('/prescriptions'),
+  })
+
+  const detailsQuery = useQuery({
+    queryKey: ['prescription-details', versionId],
+    queryFn: () => apiClient<PrescriptionDetails>(`/prescriptions/versions/${versionId}/details`),
+    enabled: Boolean(versionId),
+  })
+
+  const foods = useQuery({
+    queryKey: ['prescription-foods'],
+    queryFn: () => apiClient<Row[]>('/foods'),
+  })
+
+  const valid = isValidPrescription(Number(targetKcal), Number(protein), Number(carb), Number(fat))
+
+  const create = useMutation({
+    mutationFn: () =>
+      apiClient<{ id: string; prescriptionId: string }>('/prescriptions', {
+        method: 'POST',
+        body: {
+          assignmentId,
+          start,
+          end,
+          targetKcal: Number(targetKcal),
+          proteinPercent: Number(protein),
+          carbPercent: Number(carb),
+          fatPercent: Number(fat),
+          waterMl: 2000,
+        },
+      }),
+    onSuccess: d => {
+      setFormError(null)
+      setVersionId(d.id)
+      setPrescriptionId(d.prescriptionId)
+      setSelectedDayId('')
+      toast('Đã tạo phiếu thực đơn nháp.')
+      void client.invalidateQueries({ queryKey: ['prescriptions'] })
+    },
+    onError: err => setFormError(message(err)),
+  })
+
+  const addDay = useMutation({
+    mutationFn: () => apiClient<{ id: string }>(`/prescriptions/versions/${versionId}/days`, { method: 'POST', body: { planDate } }),
+    onSuccess: d => {
+      setFormError(null)
+      setSelectedDayId(d.id)
+      toast('Đã thêm ngày vào phiếu thực đơn.')
+      void client.invalidateQueries({ queryKey: ['prescription-details', versionId] })
+    },
+    onError: err => setFormError(message(err)),
+  })
+
+  const addItem = useMutation({
+    mutationFn: () =>
+      apiClient(`/prescriptions/days/${selectedDayId}/items`, {
+        method: 'POST',
+        body: {
+          slot,
+          foodVersionId,
+          quantity: Number(quantity),
+          unit,
+          warningCode: warningCode || null,
+          warningReason: warningCode === 'RESTRICTED' ? warningReason : null,
+          patientInstruction: warningCode === 'RESTRICTED' ? patientInstruction : null,
+        },
+      }),
+    onSuccess: () => {
+      setFormError(null)
+      toast('Đã thêm món ăn vào ngày thực đơn.')
+      void client.invalidateQueries({ queryKey: ['prescription-details', versionId] })
+    },
+    onError: err => setFormError(message(err)),
+  })
+
+  const copyDay = useMutation({
+    mutationFn: () =>
+      apiClient(`/prescriptions/versions/${versionId}/days/copy`, {
+        method: 'POST',
+        body: { sourceDate, targetDate },
+      }),
+    onSuccess: () => {
+      setFormError(null)
+      toast('Đã sao chép thực đơn ngày.')
+      void client.invalidateQueries({ queryKey: ['prescription-details', versionId] })
+    },
+    onError: err => setFormError(message(err)),
+  })
+
+  const publish = useMutation({
+    mutationFn: () => apiClient(`/prescriptions/versions/${versionId}/publish`, { method: 'POST' }),
+    onSuccess: () => {
+      setFormError(null)
+      toast('Đã ban hành phiếu thực đơn cho bệnh nhân.')
+      void client.invalidateQueries({ queryKey: ['prescriptions'] })
+      void client.invalidateQueries({ queryKey: ['prescription-details', versionId] })
+    },
+    onError: err => setFormError(message(err)),
+  })
+
+  const close = useMutation({
+    mutationFn: () =>
+      apiClient(`/prescriptions/${prescriptionId}/close`, {
+        method: 'POST',
+        body: { status: 'STOPPED_EARLY', reason: closeReason.trim() },
+      }),
+    onSuccess: () => {
+      setFormError(null)
+      setCloseReason('')
+      toast('Đã dừng sớm phiếu thực đơn.')
+      void client.invalidateQueries({ queryKey: ['prescriptions'] })
+    },
+    onError: err => setFormError(message(err)),
+  })
+
+  const error =
+    formError || message(create.error || addDay.error || addItem.error || copyDay.error || publish.error || close.error)
+  const trackedPatients = (patientsQuery.data?.content ?? []).filter(p => p.status === 'TRACKING')
+  const existingPrescriptions = prescriptionsQuery.data ?? []
+  const days = detailsQuery.data?.days ?? []
+  const items = detailsQuery.data?.items ?? []
+
+  return (
+    <section className="grid gap-5">
+      <header className="portal-banner">
+        <CalendarDays aria-hidden="true" className="text-pine" />
+        <div className="flex-1">
+          <h1 className="text-2xl font-extrabold text-ink">Soạn phiếu chỉ định thực đơn</h1>
+          <p className="text-sm text-quiet">Phiếu áp dụng 7–30 ngày, 6 khung bữa và kiểm soát dị ứng tự động.</p>
+        </div>
+      </header>
+
+      <form
+        noValidate
+        className="feature-card grid gap-4"
+        onSubmit={e => {
+          e.preventDefault()
+          if (!assignmentId) {
+            setFormError('Vui lòng chọn bệnh nhân đang theo dõi.')
+            return
+          }
+          if (!start || !end) {
+            setFormError('Vui lòng chọn đủ ngày bắt đầu và ngày kết thúc.')
+            return
+          }
+          setFormError(null)
+          create.mutate()
+        }}
+      >
+        <div className="form-field">
+          <label htmlFor="presc-patient">Bệnh nhân phụ trách (đang theo dõi)</label>
+          <select
+            id="presc-patient"
+            className={fieldInput}
+            value={assignmentId}
+            onChange={e => setAssignmentId(e.target.value)}
+          >
+            <option value="">-- Chọn bệnh nhân --</option>
+            {trackedPatients.map(p => (
+              <option key={p.assignmentId} value={p.assignmentId}>
+                BN-{p.patientCode ?? '—'} · {p.fullName} (Suất #{p.activeSlot ?? '—'})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="form-field">
+            <label htmlFor="presc-start">Ngày bắt đầu</label>
+            <input id="presc-start" type="date" value={start} onChange={e => setStart(e.target.value)} />
+          </div>
+          <div className="form-field">
+            <label htmlFor="presc-end">Ngày kết thúc</label>
+            <input id="presc-end" type="date" value={end} onChange={e => setEnd(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-4">
+          <div className="form-field">
+            <label htmlFor="presc-kcal">Mục tiêu năng lượng (kcal)</label>
+            <input id="presc-kcal" type="number" min="1" value={targetKcal} onChange={e => setTargetKcal(e.target.value)} />
+          </div>
+          <div className="form-field">
+            <label htmlFor="presc-pro">Đạm (%)</label>
+            <input id="presc-pro" type="number" min="0" max="100" value={protein} onChange={e => setProtein(e.target.value)} />
+          </div>
+          <div className="form-field">
+            <label htmlFor="presc-carb">Tinh bột (%)</label>
+            <input id="presc-carb" type="number" min="0" max="100" value={carb} onChange={e => setCarb(e.target.value)} />
+          </div>
+          <div className="form-field">
+            <label htmlFor="presc-fat">Chất béo (%)</label>
+            <input id="presc-fat" type="number" min="0" max="100" value={fat} onChange={e => setFat(e.target.value)} />
+          </div>
+        </div>
+
+        {!valid && <p className="form-error">Tổng tỷ lệ Đạm + Tinh bột + Chất béo phải bằng 100% và năng lượng &gt; 0.</p>}
+        <div>
+          <Button type="submit" disabled={create.isPending || !valid}>Tạo phiếu nháp</Button>
+        </div>
+      </form>
+
+      {error && <p className="form-error" role="alert">{error}</p>}
+
+      {existingPrescriptions.length > 0 && (
+        <section className="feature-card grid gap-3">
+          <h2 className="text-lg font-bold text-ink">Phiếu thực đơn hiện có ({existingPrescriptions.length})</h2>
+          <div className="grid gap-2">
+            {existingPrescriptions.map(p => (
+              <div
+                key={p.versionId}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-cream-soft p-3 text-sm"
+              >
+                <div>
+                  <p className="font-bold text-ink">
+                    BN-{p.patientCode ?? '—'} · {p.patientName} (v{p.versionNo})
+                  </p>
+                  <p className="text-xs text-quiet">
+                    {p.periodStart} &rarr; {p.periodEnd} · {Number(p.targetKcal)} kcal · Nước {p.waterMl} ml
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <StatusBadge
+                    label={STATUS_LABELS[p.prescriptionStatus] ?? p.prescriptionStatus}
+                    tone={p.prescriptionStatus === 'ISSUED' ? 'success' : p.prescriptionStatus === 'DRAFT' ? 'warning' : 'muted'}
+                  />
+                  <Button
+                    type="button"
+                    variant={versionId === p.versionId ? 'primary' : 'outline'}
+                    className="min-h-9 px-3 py-1.5 text-xs"
+                    onClick={() => {
+                      setVersionId(p.versionId)
+                      setPrescriptionId(p.prescriptionId)
+                      setSelectedDayId('')
+                    }}
+                  >
+                    {versionId === p.versionId ? 'Đang mở' : 'Chi tiết / Soạn'}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {versionId && (
+        <section className="feature-card grid gap-4">
+          <h2 className="text-xl font-bold text-ink">Soạn ngày và khung bữa</h2>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input className={fieldInput} type="date" aria-label="Ngày trong phiếu" value={planDate} onChange={e => setPlanDate(e.target.value)} />
+            <Button type="button" onClick={() => addDay.mutate()} disabled={!planDate || addDay.isPending}>
+              Thêm ngày
+            </Button>
+            <select
+              aria-label="Chọn ngày đã tạo"
+              className={fieldInput}
+              value={selectedDayId}
+              onChange={e => setSelectedDayId(e.target.value)}
+            >
+              <option value="">-- Chọn ngày để thêm món ({days.length}) --</option>
+              {days.map(d => (
+                <option key={d.id} value={d.id}>{d.planDate}</option>
+              ))}
+            </select>
+          </div>
+
+          {selectedDayId && (
+            <div className="grid gap-3 rounded-xl border border-line bg-cream-soft p-4 sm:grid-cols-2 lg:grid-cols-3">
+              <select aria-label="Khung bữa" className={fieldInput} value={slot} onChange={e => setSlot(e.target.value)}>
+                {Object.entries(SLOT_LABELS).map(([k, label]) => (
+                  <option key={k} value={k}>{label}</option>
+                ))}
+              </select>
+              <select aria-label="Chọn món ăn" className={fieldInput} value={foodVersionId} onChange={e => setFoodVersionId(e.target.value)}>
+                <option value="">-- Chọn món --</option>
+                {(foods.data ?? []).map(f => (
+                  <option key={String(f.id)} value={String(f.id)}>
+                    {String(f.name)} · {FOOD_STATUS_LABELS[String(f.foodStatus)] ?? String(f.foodStatus)}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <input className={fieldInput} value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="Số lượng" />
+                <input className={fieldInput} value={unit} onChange={e => setUnit(e.target.value)} placeholder="Đơn vị g/ml" />
+              </div>
+              <select aria-label="Cảnh báo món" className={fieldInput} value={warningCode} onChange={e => setWarningCode(e.target.value)}>
+                <option value="">Không cảnh báo</option>
+                <option value="RESTRICTED">Món hạn chế</option>
+                <option value="CRITICAL">Dị ứng nghiêm trọng</option>
+              </select>
+              {warningCode === 'RESTRICTED' && (
+                <>
+                  <input className={fieldInput} value={warningReason} onChange={e => setWarningReason(e.target.value)} placeholder="Lý do hạn chế" />
+                  <input className={fieldInput} value={patientInstruction} onChange={e => setPatientInstruction(e.target.value)} placeholder="Hướng dẫn bệnh nhân" />
+                </>
+              )}
+              <div>
+                <Button type="button" onClick={() => addItem.mutate()} disabled={!foodVersionId || addItem.isPending}>
+                  Thêm món
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {days.length > 0 && (
+            <div className="grid gap-2">
+              {days.map(d => {
+                const dayItems = items.filter(it => it.dayId === d.id)
+                return (
+                  <div key={d.id} className="rounded-xl border border-line bg-cream-soft p-3 text-xs">
+                    <p className="font-bold text-ink">Ngày {d.planDate} ({dayItems.length} món)</p>
+                    {dayItems.length > 0 && (
+                      <ul className="mt-1 grid gap-1 text-quiet">
+                        {dayItems.map(it => (
+                          <li key={it.id}>
+                            {SLOT_LABELS[it.slot] ?? it.slot}: <strong className="text-ink">{it.foodName}</strong> ({it.quantity} {it.unit})
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input className={fieldInput} type="date" aria-label="Ngày nguồn" value={sourceDate} onChange={e => setSourceDate(e.target.value)} />
+            <input className={fieldInput} type="date" aria-label="Ngày đích" value={targetDate} onChange={e => setTargetDate(e.target.value)} />
+            <Button type="button" variant="outline" onClick={() => copyDay.mutate()} disabled={!sourceDate || !targetDate || copyDay.isPending}>
+              Sao chép ngày
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <ConfirmDialog
+              trigger={<Button type="button" disabled={publish.isPending}>Ban hành</Button>}
+              title="Ban hành phiếu thực đơn?"
+              description="Phiếu sẽ được áp dụng cho bệnh nhân theo từng ngày và kiểm tra xung đột dị ứng."
+              confirmLabel="Xác nhận ban hành"
+              onConfirm={() => publish.mutate()}
+            />
+            <input
+              className="min-h-11 flex-1 rounded-xl border border-input bg-cream px-3 text-sm text-ink"
+              value={closeReason}
+              onChange={e => setCloseReason(e.target.value)}
+              placeholder="Lý do dừng sớm phiếu..."
+            />
+            <ConfirmDialog
+              trigger={
+                <Button type="button" variant="outline" disabled={!prescriptionId || !closeReason.trim()}>
+                  Dừng sớm
+                </Button>
+              }
+              title="Dừng sớm phiếu thực đơn?"
+              description="Các ngày chưa diễn ra sẽ được gỡ khỏi lịch áp dụng của bệnh nhân."
+              confirmLabel="Xác nhận dừng"
+              onConfirm={() => close.mutate()}
+            />
+          </div>
+          <p className="text-sm text-quiet">
+            Món đang bị đình chỉ hoặc dị ứng nghiêm trọng/chưa rõ mức độ đã xác nhận sẽ được hệ thống tự động chặn.
+          </p>
+        </section>
+      )}
+
+      <p className="text-sm text-quiet">
+        <ShieldAlert className="mr-1 inline" size={16} />
+        Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa.
+      </p>
+    </section>
+  )
+}
+
+export function PrescriptionsPage() {
+  const { user } = useAuth()
+  const patient = user?.role === 'PATIENT'
+  const query = useQuery({
+    queryKey: ['prescription-calendar'],
+    queryFn: () => apiClient<Row[]>('/prescriptions/my-calendar'),
+    enabled: Boolean(user) && patient,
+  })
+  if (!patient) return <DoctorPrescriptionEditor />
+  if (query.isLoading) return <LoadingState />
+  if (query.error instanceof ApiError && query.error.response.status === 403) return <ForbiddenState />
+  if (query.error) return <ErrorState message={(query.error as Error).message} onRetry={() => void query.refetch()} />
+  const rows = query.data ?? []
+  return (
+    <section className="grid gap-5">
+      <header className="portal-banner">
+        <CalendarDays aria-hidden="true" className="text-pine" />
+        <div className="flex-1">
+          <h1 className="text-2xl font-extrabold text-ink">Thực đơn cá nhân</h1>
+          <p className="text-sm text-quiet">Xem lịch ăn uống và mục tiêu dinh dưỡng đã được bác sĩ ban hành.</p>
+        </div>
+      </header>
+      {rows.length === 0 ? (
+        <EmptyState message="Chưa có phiếu chỉ định được ban hành." />
+      ) : (
+        <div className="grid gap-3">
+          {rows.map(row => (
+            <article className="feature-card" key={`${String(row.planDate)}-${String(row.dayId)}`}>
+              <h2 className="font-bold text-ink">{String(row.planDate)}</h2>
+              <p className="text-sm text-quiet">
+                {STATUS_LABELS[String(row.displayState)] ?? String(row.displayState)} · Mục tiêu {Number(row.targetKcal)} kcal · Nước {String(row.waterMl)} ml
+              </p>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}

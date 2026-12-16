@@ -1,15 +1,342 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { apiClient, ApiError } from '@/services/apiClient'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/app/authContext'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { StatusBadge } from '@/components/StatusBadge'
+import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
-import { StatusBadge } from '@/components/StatusBadge'
-type Template={id:string;templateId:string;versionNo:number;name:string;status:string}; const input='min-h-10 rounded-xl border border-input bg-white px-3'; const message=(e:unknown)=>e?(e as Error).message:''
-export function TemplatesPage(){
- const {user}=useAuth(); const client=useQueryClient(); const[name,setName]=useState(''); const[note,setNote]=useState(''); const[versionId,setVersionId]=useState(''); const[dayOffset,setDayOffset]=useState('0'); const[slot,setSlot]=useState('BREAKFAST'); const[foodVersionId,setFoodVersionId]=useState(''); const[quantity,setQuantity]=useState('1'); const[unit,setUnit]=useState('g')
- const query=useQuery({queryKey:['templates'],queryFn:()=>apiClient<Template[]>('/meal-plan-templates')}); const foods=useQuery({queryKey:['template-foods'],queryFn:()=>apiClient<Array<Record<string,unknown>>>('/foods')})
- const create=useMutation({mutationFn:()=>apiClient<{id:string}>('/meal-plan-templates',{method:'POST',body:{name}}),onSuccess:d=>{setName('');setVersionId(d.id);void client.invalidateQueries({queryKey:['templates']})}}); const addItem=useMutation({mutationFn:()=>apiClient(`/meal-plan-templates/${versionId}/items`,{method:'POST',body:{dayOffset:Number(dayOffset),slot,foodVersionId,quantity:Number(quantity),unit}})}); const review=useMutation({mutationFn:({id,result}:{id:string;result:string})=>apiClient(`/meal-plan-templates/${id}/review`,{method:'POST',body:{result,note}}),onSuccess:()=>void client.invalidateQueries({queryKey:['templates']})})
- if(query.isLoading)return <LoadingState/>; if(query.error instanceof ApiError&&query.error.response.status===403)return <ForbiddenState/>; if(query.error)return <ErrorState message={message(query.error)} onRetry={()=>void query.refetch()}/>; const rows=query.data??[]; const mutationError=create.error||addItem.error||review.error
- return <section className="grid gap-5"><header className="portal-banner"><div><h1 className="text-2xl font-extrabold">Thực đơn mẫu</h1><p>Mẫu 0–29 ngày, 6 khung bữa.</p></div></header>{(user?.role==='DOCTOR'||user?.role==='HEAD_DOCTOR')&&<form className="feature-card flex flex-wrap gap-3" onSubmit={e=>{e.preventDefault();create.mutate()}}><label className="form-field flex-1">Tên thực đơn<input className={input} required value={name} onChange={e=>setName(e.target.value)}/></label><Button className="self-end" disabled={create.isPending}>Tạo bản nháp</Button></form>}{versionId&&<section className="feature-card grid gap-3"><h2 className="text-lg font-bold">Thêm món vào thực đơn mẫu</h2><div className="grid gap-3 sm:grid-cols-2"><label className="form-field">Ngày mẫu (0–29)<input className={input} type="number" min="0" max="29" value={dayOffset} onChange={e=>setDayOffset(e.target.value)}/></label><label className="form-field">Khung bữa<select className={input} value={slot} onChange={e=>setSlot(e.target.value)}>{['BREAKFAST','AM_SNACK','LUNCH','PM_SNACK','DINNER','EVENING_SNACK'].map(x=><option key={x}>{x}</option>)}</select></label><label className="form-field">Món<select className={input} value={foodVersionId} onChange={e=>setFoodVersionId(e.target.value)}><option value="">Chọn món</option>{(foods.data??[]).map(f=><option key={String(f.id)} value={String(f.id)}>{String(f.name)}</option>)}</select></label><label className="form-field">Số lượng<input className={input} type="number" min="0.001" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label><label className="form-field">Đơn vị<input className={input} value={unit} onChange={e=>setUnit(e.target.value)}/></label></div><Button onClick={()=>addItem.mutate()} disabled={!foodVersionId||addItem.isPending}>Thêm món</Button></section>}{user?.role==='HEAD_DOCTOR'&&<label className="form-field">Ghi chú duyệt<input className={input} value={note} onChange={e=>setNote(e.target.value)}/></label>}{mutationError&&<p className="form-error" role="alert">{message(mutationError)}</p>}{rows.length===0?<EmptyState message="Chưa có thực đơn mẫu."/>:<div className="grid gap-3 md:grid-cols-2">{rows.map(row=><article className="feature-card" key={row.id}><div className="flex items-start justify-between gap-3"><h2 className="font-bold">{row.name}</h2><StatusBadge label={`v${row.versionNo} · ${row.status}`} tone={row.status==='PUBLISHED'?'success':'warning'}/></div><p className="mt-2 text-sm text-quiet">Cấu hình từ ngày 0 đến ngày 29, theo 6 khung bữa.</p>{user?.role==='HEAD_DOCTOR'&&row.status==='IN_REVIEW'&&<div className="mt-3 flex gap-2"><Button onClick={()=>review.mutate({id:row.id,result:'PUBLISHED'})}>Duyệt</Button><Button variant="outline" onClick={()=>review.mutate({id:row.id,result:'REJECTED'})}>Từ chối</Button></div>}</article>)}</div>}</section>
+import { apiClient, ApiError } from '@/services/apiClient'
+
+interface TemplateItem {
+  id: string
+  templateVersionId: string
+  dayOffset: number
+  slot: string
+  foodVersionId: string
+  foodName: string
+  quantity: number
+  unit: string
+}
+
+interface Template {
+  id: string
+  templateId: string
+  versionNo: number
+  name: string
+  status: string
+  reviewNote?: string | null
+  items?: TemplateItem[]
+}
+
+const SLOT_LABELS: Record<string, string> = {
+  BREAKFAST: 'Bữa sáng',
+  AM_SNACK: 'Phụ sáng',
+  LUNCH: 'Bữa trưa',
+  PM_SNACK: 'Phụ chiều',
+  DINNER: 'Bữa tối',
+  EVENING_SNACK: 'Phụ tối',
+}
+
+const TEMPLATE_STATUS_LABELS: Record<string, string> = {
+  IN_REVIEW: 'Chờ duyệt',
+  PUBLISHED: 'Đã công bố',
+  REJECTED: 'Từ chối',
+  DRAFT: 'Bản nháp',
+}
+
+const fieldInput =
+  'min-h-11 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper'
+
+const message = (e: unknown) => (e ? (e as Error).message : '')
+
+export function TemplatesPage() {
+  const { user } = useAuth()
+  const toast = useToast()
+  const client = useQueryClient()
+
+  const [statusFilter, setStatusFilter] = useState('')
+  const [name, setName] = useState('')
+  const [note, setNote] = useState('')
+  const [versionId, setVersionId] = useState('')
+  const [dayNumber, setDayNumber] = useState('1')
+  const [slot, setSlot] = useState('BREAKFAST')
+  const [foodVersionId, setFoodVersionId] = useState('')
+  const [quantity, setQuantity] = useState('100')
+  const [unit, setUnit] = useState('g')
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const query = useQuery({
+    queryKey: ['templates', statusFilter],
+    queryFn: () =>
+      apiClient<Template[]>(
+        statusFilter ? `/meal-plan-templates?status=${encodeURIComponent(statusFilter)}` : '/meal-plan-templates',
+      ),
+  })
+
+  const foods = useQuery({
+    queryKey: ['template-foods'],
+    queryFn: () => apiClient<Array<Record<string, unknown>>>('/foods'),
+  })
+
+  const create = useMutation({
+    mutationFn: () => apiClient<{ id: string }>('/meal-plan-templates', { method: 'POST', body: { name: name.trim() } }),
+    onSuccess: d => {
+      setFormError(null)
+      setName('')
+      setVersionId(d.id)
+      toast('Đã tạo thực đơn mẫu mới. Bạn có thể thêm món ăn vào mẫu.')
+      void client.invalidateQueries({ queryKey: ['templates'] })
+    },
+    onError: err => setFormError(message(err)),
+  })
+
+  const addItem = useMutation({
+    mutationFn: () =>
+      apiClient(`/meal-plan-templates/${versionId}/items`, {
+        method: 'POST',
+        body: {
+          dayOffset: Math.max(0, Math.min(29, (Number(dayNumber) || 1) - 1)),
+          slot,
+          foodVersionId,
+          quantity: Number(quantity),
+          unit: unit.trim() || 'g',
+        },
+      }),
+    onSuccess: () => {
+      setFormError(null)
+      toast('Đã thêm món vào thực đơn mẫu.')
+      void client.invalidateQueries({ queryKey: ['templates'] })
+    },
+    onError: err => setFormError(message(err)),
+  })
+
+  const review = useMutation({
+    mutationFn: ({ id, result }: { id: string; result: string }) =>
+      apiClient(`/meal-plan-templates/${id}/review`, {
+        method: 'POST',
+        body: { result, note: note.trim() },
+      }),
+    onSuccess: (_d, vars) => {
+      setFormError(null)
+      toast(vars.result === 'PUBLISHED' ? 'Đã duyệt công bố thực đơn mẫu.' : 'Đã từ chối thực đơn mẫu.')
+      void client.invalidateQueries({ queryKey: ['templates'] })
+    },
+    onError: err => setFormError(message(err)),
+  })
+
+  if (query.isLoading) return <LoadingState />
+  if (query.error instanceof ApiError && query.error.response.status === 403) return <ForbiddenState />
+  if (query.error) return <ErrorState message={message(query.error)} onRetry={() => void query.refetch()} />
+
+  const rows = query.data ?? []
+  const editableTemplates = rows.filter(r => r.status === 'IN_REVIEW')
+  const mutationError = formError || message(create.error || addItem.error || review.error)
+
+  return (
+    <section className="grid gap-5">
+      <header className="portal-banner">
+        <div>
+          <h1 className="text-2xl font-extrabold text-ink">Thực đơn mẫu</h1>
+          <p className="text-sm text-quiet">Thiết lập lộ trình mẫu từ Ngày 1 đến Ngày 30, theo 6 khung bữa trong ngày.</p>
+        </div>
+        <select
+          aria-label="Lọc trạng thái thực đơn mẫu"
+          className="min-h-10 rounded-xl border border-input bg-cream px-3 text-sm font-semibold text-ink"
+          value={statusFilter}
+          onChange={e => setStatusFilter(e.target.value)}
+        >
+          <option value="">Chờ duyệt &amp; Đã công bố</option>
+          <option value="IN_REVIEW">Chờ duyệt</option>
+          <option value="PUBLISHED">Đã công bố</option>
+          <option value="REJECTED">Đã từ chối</option>
+        </select>
+      </header>
+
+      {(user?.role === 'DOCTOR' || user?.role === 'HEAD_DOCTOR') && (
+        <form
+          noValidate
+          className="feature-card flex flex-wrap items-end gap-3"
+          onSubmit={e => {
+            e.preventDefault()
+            if (!name.trim()) {
+              setFormError('Vui lòng nhập tên thực đơn mẫu.')
+              return
+            }
+            setFormError(null)
+            create.mutate()
+          }}
+        >
+          <div className="form-field flex-1 min-w-[240px]">
+            <label htmlFor="tpl-name">Tên thực đơn mẫu mới</label>
+            <input
+              id="tpl-name"
+              placeholder="Ví dụ: Thực đơn kiểm soát đường huyết 1800 kcal"
+              value={name}
+              onChange={e => setName(e.target.value)}
+            />
+          </div>
+          <Button type="submit" disabled={create.isPending}>Tạo bản nháp</Button>
+        </form>
+      )}
+
+      {(versionId || editableTemplates.length > 0) && (user?.role === 'DOCTOR' || user?.role === 'HEAD_DOCTOR') && (
+        <section className="feature-card grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-ink">Thêm món vào thực đơn mẫu</h2>
+            <select
+              aria-label="Chọn thực đơn mẫu cần thêm món"
+              className="min-h-10 rounded-xl border border-input bg-cream px-3 text-sm font-semibold text-ink"
+              value={versionId}
+              onChange={e => setVersionId(e.target.value)}
+            >
+              <option value="">-- Chọn mẫu đang chờ duyệt --</option>
+              {editableTemplates.map(t => (
+                <option key={t.id} value={t.id}>{t.name} (v{t.versionNo})</option>
+              ))}
+            </select>
+          </div>
+          {versionId && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="form-field">
+                  <label htmlFor="tpl-day">Ngày thứ (1–30)</label>
+                  <input
+                    id="tpl-day"
+                    type="number"
+                    min="1"
+                    max="30"
+                    value={dayNumber}
+                    onChange={e => setDayNumber(e.target.value)}
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="tpl-slot">Khung bữa</label>
+                  <select id="tpl-slot" className={fieldInput} value={slot} onChange={e => setSlot(e.target.value)}>
+                    {Object.entries(SLOT_LABELS).map(([k, label]) => (
+                      <option key={k} value={k}>{label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-field">
+                  <label htmlFor="tpl-food">Món ăn</label>
+                  <select id="tpl-food" className={fieldInput} value={foodVersionId} onChange={e => setFoodVersionId(e.target.value)}>
+                    <option value="">-- Chọn món --</option>
+                    {(foods.data ?? []).map(f => (
+                      <option key={String(f.id)} value={String(f.id)}>{String(f.name)}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-field">
+                  <label htmlFor="tpl-qty">Số lượng</label>
+                  <input id="tpl-qty" type="number" min="0.1" step="0.5" value={quantity} onChange={e => setQuantity(e.target.value)} />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="tpl-unit">Đơn vị</label>
+                  <input id="tpl-unit" value={unit} onChange={e => setUnit(e.target.value)} />
+                </div>
+              </div>
+              <div>
+                <Button type="button" onClick={() => addItem.mutate()} disabled={!foodVersionId || addItem.isPending}>
+                  Thêm món
+                </Button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {user?.role === 'HEAD_DOCTOR' && (
+        <div className="form-field rounded-2xl border border-line bg-paper p-4">
+          <label htmlFor="tpl-review-note">Ghi chú duyệt (bắt buộc khi từ chối)</label>
+          <input
+            id="tpl-review-note"
+            placeholder="Nhập nhận xét hoặc lý do từ chối thực đơn mẫu..."
+            value={note}
+            onChange={e => setNote(e.target.value)}
+          />
+        </div>
+      )}
+
+      {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
+
+      {rows.length === 0 ? (
+        <EmptyState message="Chưa có thực đơn mẫu phù hợp." />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {rows.map(row => {
+            const items = row.items ?? []
+            return (
+              <article className="feature-card grid gap-3" key={row.id}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-bold text-ink">{row.name}</h2>
+                    <p className="text-xs text-quiet">Phiên bản v{row.versionNo} · {items.length} món đã cấu hình</p>
+                  </div>
+                  <StatusBadge
+                    label={TEMPLATE_STATUS_LABELS[row.status] ?? row.status}
+                    tone={row.status === 'PUBLISHED' ? 'success' : row.status === 'REJECTED' ? 'danger' : 'warning'}
+                  />
+                </div>
+
+                {items.length === 0 ? (
+                  <p className="text-xs text-quiet">Chưa có món ăn nào trong thực đơn mẫu này.</p>
+                ) : (
+                  <ul className="grid gap-1.5 rounded-xl border border-line bg-cream-soft p-3 text-xs text-ink">
+                    {items.map(it => (
+                      <li key={it.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          <strong>Ngày {it.dayOffset + 1} · {SLOT_LABELS[it.slot] ?? it.slot}:</strong> {it.foodName}
+                        </span>
+                        <span className="font-semibold text-pine tabular-nums">
+                          {it.quantity} {it.unit}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {row.reviewNote && (
+                  <p className="text-xs text-quiet">Ghi chú duyệt: {row.reviewNote}</p>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  {row.status === 'IN_REVIEW' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-9 px-3 py-1.5 text-xs"
+                      onClick={() => setVersionId(row.id)}
+                    >
+                      Thêm món vào mẫu này
+                    </Button>
+                  )}
+                  {user?.role === 'HEAD_DOCTOR' && row.status === 'IN_REVIEW' && (
+                    <>
+                      <Button type="button" onClick={() => review.mutate({ id: row.id, result: 'PUBLISHED' })}>
+                        Duyệt
+                      </Button>
+                      <ConfirmDialog
+                        trigger={<Button type="button" variant="outline">Từ chối</Button>}
+                        title="Từ chối thực đơn mẫu?"
+                        description="Thực đơn mẫu sẽ chuyển sang trạng thái Từ chối kèm ghi chú của bạn."
+                        confirmLabel="Xác nhận từ chối"
+                        onConfirm={() => {
+                          if (!note.trim()) {
+                            setFormError('Vui lòng nhập lý do vào ô Ghi chú duyệt trước khi từ chối.')
+                            return
+                          }
+                          review.mutate({ id: row.id, result: 'REJECTED' })
+                        }}
+                      />
+                    </>
+                  )}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
 }

@@ -7,7 +7,17 @@ import { ApiError } from '@/services/apiClient'
 import { metricsApi } from './api'
 
 function shortDate(iso: string) {
-  return new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })
+  const dt = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso)
+  return dt.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })
+}
+
+function shortDateTime(iso: string) {
+  return new Date(iso).toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
 export function ProgressChartsPage() {
@@ -22,11 +32,11 @@ export function ProgressChartsPage() {
   if (query.isError) return <ErrorState message="Chưa tải được biểu đồ tiến độ." onRetry={() => void query.refetch()} />
 
   const data = query.data
-  const weightData = data.weightSeries.map(p => ({ date: shortDate(p.measuredAt), weightKg: p.weightKg, bmi: p.bmi }))
-  const bpData = data.bpSeries.map(p => ({ date: shortDate(p.measuredAt), systolic: p.systolic, diastolic: p.diastolic }))
-  const glucoseData = data.glucoseSeries.map(p => ({ date: shortDate(p.measuredAt), value: p.value }))
+  const weightData = data.weightSeries.map(p => ({ date: shortDateTime(p.measuredAt), weightKg: p.weightKg, bmi: p.bmi }))
+  const bpData = data.bpSeries.map(p => ({ date: shortDateTime(p.measuredAt), systolic: p.systolic, diastolic: p.diastolic }))
+  const glucoseData = data.glucoseSeries.map(p => ({ date: shortDateTime(p.measuredAt), value: p.value }))
   const nutritionData = data.nutritionSeries.map(p => ({
-    date: p.date.slice(5),
+    date: shortDate(p.date),
     actualKcal: p.actualKcal ?? 0,
     targetKcal: p.targetKcal ?? 0,
     waterMl: p.waterMl,
@@ -113,11 +123,13 @@ export function ProgressChartsPage() {
                 <BarChart data={nutritionData}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="date" />
-                  <YAxis />
+                  <YAxis yAxisId="left" domain={[0, (max: number) => Math.max(500, Math.ceil(max * 1.15))]} />
+                  <YAxis yAxisId="right" orientation="right" domain={[0, (max: number) => Math.max(500, Math.ceil(max * 1.15))]} />
                   <Tooltip />
                   <Legend />
-                  <Bar dataKey="actualKcal" name="Calo thực tế" fill="#1e5f54" />
-                  <Bar dataKey="targetKcal" name="Calo mục tiêu" fill="#a8b9af" />
+                  <Bar yAxisId="left" dataKey="actualKcal" name="Calo thực tế (kcal)" fill="#1e5f54" />
+                  <Bar yAxisId="left" dataKey="targetKcal" name="Calo mục tiêu (kcal)" fill="#a8b9af" />
+                  <Bar yAxisId="right" dataKey="waterMl" name="Nước uống (ml)" fill="#38bdf8" />
                 </BarChart>
               </ResponsiveContainer>
             </div>

@@ -22,6 +22,14 @@ type AssignmentMode = 'NEW' | 'TRANSFER'
 const CAPACITY_FULL_MESSAGE =
   'Bác sĩ đã đạt giới hạn tối đa 30 ca TRACKING theo BR-01; vui lòng chọn bác sĩ khác hoặc giữ ở WAITING_CAPACITY.'
 
+const ASSIGNMENT_STATUS_LABELS: Record<string, string> = {
+  TRACKING: 'Đang theo dõi',
+  PAUSED: 'Tạm dừng',
+  AUTO_SUSPENDED: 'Tự tạm ngưng',
+  WAITING_CAPACITY: 'Chờ suất',
+  ENDED: 'Đã kết thúc',
+}
+
 export function HeadDoctorAssignmentsPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -188,14 +196,13 @@ export function HeadDoctorAssignmentsPage() {
     <div className="space-y-6">
       <section className="rounded-3xl border border-line bg-paper p-6 shadow-xs">
         <p className="text-xs font-bold tracking-wide text-pine uppercase">
-          Phân công &amp; Điều chuyển (SCR-HD-02 • BR-01)
+          Phân công &amp; Điều chuyển
         </p>
         <h1 className="mt-1 text-2xl font-extrabold text-ink">
           Điều phối 30 ca theo dõi bác sĩ điều trị
         </h1>
         <p className="mt-1 text-sm text-quiet">
-          Mỗi bác sĩ chỉ phụ trách tối đa 30 suất TRACKING cùng lúc. Giao dịch phân công khóa hàng
-          bệnh nhân và bác sĩ để tránh vượt định mức khi thao tác đồng thời.
+          Mỗi bác sĩ chỉ phụ trách tối đa 30 suất theo dõi cùng lúc. Hệ thống tự động khóa xử lý đồng thời để tránh vượt định mức.
         </p>
         <Link className="button button-outline mt-3" to="/head-doctor/notifications">Hộp thông báo</Link>
       </section>
@@ -489,7 +496,7 @@ export function HeadDoctorAssignmentsPage() {
                     <td className="py-3 pr-4 text-ink">{item.doctorFullName}</td>
                     <td className="py-3 pr-4">
                       <StatusBadge
-                        label={item.status}
+                        label={ASSIGNMENT_STATUS_LABELS[item.status] ?? item.status}
                         tone={item.status === 'TRACKING' ? 'success' : 'warning'}
                       />
                     </td>

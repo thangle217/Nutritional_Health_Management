@@ -105,7 +105,7 @@ export function HeadDoctorIntakeQueuePage() {
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-line bg-paper p-6 shadow-xs">
         <div>
           <p className="text-xs font-bold tracking-wide text-pine uppercase">
-            Hàng đợi xác minh (SCR-HD-01B)
+            Hàng đợi xác minh
           </p>
           <h1 className="mt-1 text-2xl font-extrabold text-ink">
             Duyệt hồ sơ tiếp nhận bệnh nhân

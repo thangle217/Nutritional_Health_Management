@@ -1,11 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
-import { FileBarChart2, ShieldAlert } from 'lucide-react'
+import { FileBarChart2, ShieldAlert, SlidersHorizontal } from 'lucide-react'
 import { Link } from 'react-router'
+import { useAuth } from '@/app/authContext'
 import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { alertsApi } from './api'
 
 export function DoctorAlertWidget() {
+  const { user } = useAuth()
+  const isHeadDoctor = user?.role === 'HEAD_DOCTOR'
+  const base = isHeadDoctor ? '/head-doctor' : '/doctor'
+
   const { data, isPending, isError } = useQuery({
     queryKey: ['alerts-summary'],
     queryFn: alertsApi.summary,
@@ -14,8 +19,9 @@ export function DoctorAlertWidget() {
   return (
     <article className="feature-card grid gap-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-bold">
-          <ShieldAlert size={18} className="text-destructive" /> Cảnh báo &amp; Hiệu chỉnh 48h
+        <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
+          <ShieldAlert size={18} className="text-destructive" />
+          {isHeadDoctor ? 'Cảnh báo toàn khoa' : 'Cảnh báo & Hiệu chỉnh 48h'}
         </h2>
         {data && data.overdueSlaCount > 0 && <StatusBadge label={`${data.overdueSlaCount} quá hạn SLA`} tone="danger" />}
       </div>
@@ -47,9 +53,13 @@ export function DoctorAlertWidget() {
         </div>
       )}
       <div className="flex flex-wrap gap-2 pt-1">
-        <Button asChild><Link to="/doctor/alerts">Xử lý cảnh báo</Link></Button>
-        <Button asChild variant="outline"><Link to="/doctor/corrections">Hiệu chỉnh 48h</Link></Button>
-        <Button asChild variant="ghost"><Link to="/doctor/reports"><FileBarChart2 size={16} /> Báo cáo</Link></Button>
+        <Button asChild><Link to={`${base}/alerts`}>Xử lý cảnh báo</Link></Button>
+        {isHeadDoctor ? (
+          <Button asChild variant="outline"><Link to="/head-doctor/thresholds"><SlidersHorizontal size={16} /> Ngưỡng chỉ số</Link></Button>
+        ) : (
+          <Button asChild variant="outline"><Link to="/doctor/corrections">Hiệu chỉnh 48h</Link></Button>
+        )}
+        <Button asChild variant="ghost"><Link to={`${base}/reports`}><FileBarChart2 size={16} /> Báo cáo</Link></Button>
       </div>
     </article>
   )

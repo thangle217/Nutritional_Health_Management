@@ -1,9 +1,9 @@
 import { useRef } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { CalendarPlus, Send } from 'lucide-react'
+import { CalendarPlus, Paperclip, Send, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ALLOWED_ATTACHMENT_MIME_TYPES, MAX_ATTACHMENT_BYTES } from '@/features/intake/fileApi'
 import { ApiError } from '@/services/apiClient'
@@ -25,6 +25,7 @@ export function Composer({ threadId, clinician, onSent }: { threadId: string; cl
   const input = useRef<HTMLInputElement>(null)
   const requestId = useRef<string | null>(null)
   const cache = useQueryClient()
+  const selectedFile = useWatch({ control: form.control, name: 'file' })
   const send = useMutation({
     mutationFn: (draft: Draft) => {
       requestId.current ??= crypto.randomUUID()
@@ -45,10 +46,31 @@ export function Composer({ threadId, clinician, onSent }: { threadId: string; cl
       <label className="block text-sm font-semibold">Nội dung tin nhắn
         <textarea {...form.register('body')} rows={3} maxLength={4000} className="mt-1 block w-full rounded-xl border border-line bg-cream-soft p-3" />
       </label>
-      <label className="block text-sm">Đính kèm PDF, JPG hoặc PNG (tối đa 1 MB)
-        <input type="file" ref={input} accept="application/pdf,image/jpeg,image/png" className="mt-1 block max-w-full"
-          onChange={e => form.setValue('file', e.target.files?.[0] ?? null, { shouldValidate: true })} />
-      </label>
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <label className="button button-outline min-h-9 cursor-pointer px-3.5 py-1.5 text-xs">
+          <Paperclip size={14} aria-hidden="true" />
+          <span>Chọn tệp đính kèm (PDF, JPG, PNG ≤ 1 MB)</span>
+          <input type="file" ref={input} accept="application/pdf,image/jpeg,image/png" className="sr-only"
+            onChange={e => form.setValue('file', e.target.files?.[0] ?? null, { shouldValidate: true })} />
+        </label>
+        {selectedFile ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-cream-soft px-3 py-1 text-xs font-semibold text-ink">
+            <span>{selectedFile.name}</span>
+            <button
+              type="button"
+              aria-label="Bỏ chọn tệp"
+              onClick={() => {
+                form.setValue('file', null, { shouldValidate: true })
+                if (input.current) input.current.value = ''
+              }}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          </span>
+        ) : (
+          <span className="text-xs text-quiet">Chưa chọn tệp</span>
+        )}
+      </div>
       {clinician && <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" {...form.register('followUp')} /> <CalendarPlus size={16} aria-hidden="true" /> Đề nghị tái khám
       </label>}

@@ -46,18 +46,44 @@ export function HeadDoctorLayout() {
       {/* High-contrast Deep Pine Header (#123832 / #1B4D45) */}
       <div className="bg-ink px-4 pt-5 pb-9 text-paper sm:px-8">
         <div className="mx-auto max-w-7xl space-y-6">
-          <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            <div className="flex shrink-0 items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-full bg-paper font-extrabold text-ink">N</div>
-              <div>
-                <div className="text-base leading-tight font-bold">NutriCare</div>
-                <div className="text-xs font-semibold text-[#A7DFCE]">Khoa Dinh dưỡng • Cổng trưởng khoa</div>
+          <header className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex shrink-0 items-center gap-3">
+                <div className="grid size-10 place-items-center rounded-full bg-paper font-extrabold text-ink">N</div>
+                <div>
+                  <div className="text-base leading-tight font-bold">NutriCare</div>
+                  <div className="text-xs font-semibold text-[#A7DFCE]">Khoa Dinh dưỡng • Cổng trưởng khoa</div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="hidden text-right text-xs sm:block">
+                  <div className="font-bold text-white">{user?.fullName}</div>
+                  <div className="text-[#A7DFCE]">{formatVietnamDate(new Date())}</div>
+                </div>
+                <ChangePasswordDialog />
+                <ConfirmDialog
+                  trigger={
+                    <button
+                      type="button"
+                      disabled={pending}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/12 px-4 py-2 text-xs font-bold text-paper transition hover:bg-white/20"
+                    >
+                      <LogOut size={15} aria-hidden="true" />
+                      <span>Đăng xuất</span>
+                    </button>
+                  }
+                  title="Đăng xuất khỏi NutriCare?"
+                  description="Bạn cần đăng nhập lại để tiếp tục quản lý khoa."
+                  confirmLabel="Đăng xuất"
+                  onConfirm={() => void signOut()}
+                />
               </div>
             </div>
 
             <nav
               aria-label="Cổng trưởng khoa"
-              className="inline-flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/15 bg-white/10 p-1.5"
+              className="flex flex-wrap items-center gap-1 rounded-2xl border border-white/15 bg-white/10 p-1.5"
             >
               {headNav.map(({ to, label, Icon, end }) => (
                 <NavLink
@@ -65,7 +91,7 @@ export function HeadDoctorLayout() {
                   to={to}
                   end={end}
                   className={({ isActive }) =>
-                    `inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
+                    `inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
                       isActive ? 'bg-paper font-bold text-ink' : 'text-[#E6F4EE] hover:bg-white/10'
                     }`
                   }
@@ -75,38 +101,14 @@ export function HeadDoctorLayout() {
                 </NavLink>
               ))}
             </nav>
-
-            <div className="flex shrink-0 items-center gap-2.5">
-              <div className="hidden text-right text-xs sm:block">
-                <div className="font-bold text-white">{user?.fullName}</div>
-                <div className="text-[#A7DFCE]">{formatVietnamDate(new Date())}</div>
-              </div>
-              <ChangePasswordDialog />
-              <ConfirmDialog
-                trigger={
-                  <button
-                    type="button"
-                    disabled={pending}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/12 px-4 py-2 text-xs font-bold text-paper transition hover:bg-white/20"
-                  >
-                    <LogOut size={15} aria-hidden="true" />
-                    <span>Đăng xuất</span>
-                  </button>
-                }
-                title="Đăng xuất khỏi NutriCare?"
-                description="Bạn cần đăng nhập lại để tiếp tục quản lý khoa."
-                confirmLabel="Đăng xuất"
-                onConfirm={() => void signOut()}
-              />
-            </div>
           </header>
 
           {/* 4 KPI Summary Cards on #1B4D45 */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
-              <div className="text-xs font-semibold text-[#CBEAE0]">Định mức bác sĩ (BR-01)</div>
+              <div className="text-xs font-semibold text-[#CBEAE0]">Định mức bác sĩ</div>
               <div className="mt-1 text-2xl font-extrabold text-white tabular-nums">{DOCTOR_CASE_LIMIT} ca / BS</div>
-              <div className="mt-1 text-xs text-[#A7DFCE]">Giới hạn ca TRACKING hiệu lực</div>
+              <div className="mt-1 text-xs text-[#A7DFCE]">Giới hạn ca đang theo dõi hiệu lực</div>
             </div>
             <div className="rounded-2xl border border-white/15 bg-[#1B4D45] p-5">
               <div className="text-xs font-semibold text-[#CBEAE0]">Tiếp nhận bệnh nhân</div>

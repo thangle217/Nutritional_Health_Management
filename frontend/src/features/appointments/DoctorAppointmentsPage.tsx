@@ -30,13 +30,13 @@ export function DoctorAppointmentsPage() {
     <div className="space-y-6">
       <section className="rounded-3xl bg-ink px-6 py-7 text-paper sm:px-8">
         <p className="text-xs font-bold tracking-wider text-[#A7DFCE] uppercase">
-          Lịch hẹn khám (UC-APPT-01)
+          Lịch hẹn khám
         </p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
           Lịch khám được phân công phụ trách
         </h1>
         <p className="mt-1 text-sm text-[#d5efe6]">
-          Số điện thoại bệnh nhân chỉ hiển thị khi đã được xác minh OTP (UC-COMM-01).
+          Số điện thoại bệnh nhân chỉ hiển thị khi đã được xác minh OTP.
         </p>
       </section>
 

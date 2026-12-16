@@ -240,7 +240,7 @@ export function PatientIntakePage() {
     <div className="space-y-6">
       <section className="rounded-3xl bg-ink px-6 py-7 text-paper sm:px-8">
         <p className="text-xs font-bold tracking-wider text-[#A7DFCE] uppercase">
-          Tiếp nhận bệnh nhân (UC-PROF-04)
+          Tiếp nhận bệnh nhân
         </p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
           Hồ sơ yêu cầu tiếp nhận điều trị

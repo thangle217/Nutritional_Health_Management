@@ -100,8 +100,8 @@ export function PatientTrackingPauseSection() {
           <div>
             <h2 className="text-lg font-bold text-ink">Gửi đơn xin tạm dừng theo dõi</h2>
             <p className="mt-1 text-sm text-quiet">
-              Trong thời gian tạm dừng đã được duyệt (APPROVED), ca theo dõi không chiếm suất 30 của
-              bác sĩ và không bị tính thiếu nhật ký (BR-06).
+              Trong thời gian tạm dừng đã được duyệt, ca theo dõi không chiếm suất của
+              bác sĩ và không bị tính thiếu nhật ký.
             </p>
           </div>
         </div>

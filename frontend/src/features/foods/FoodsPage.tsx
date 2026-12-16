@@ -1,37 +1,436 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, ShieldAlert } from 'lucide-react'
-import { useState } from 'react'
-import { apiClient, ApiError } from '@/services/apiClient'
 import { useAuth } from '@/app/authContext'
+import { StatusBadge } from '@/components/StatusBadge'
+import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
-import { StatusBadge } from '@/components/StatusBadge'
+import { apiClient, ApiError } from '@/services/apiClient'
 
 type Food = Record<string, unknown>
 type Group = { id: string; name: string; active: boolean }
-const input = 'min-h-10 rounded-xl border border-input bg-white px-3'
-const message = (error: unknown) => error ? (error as Error).message : ''
+
+const fieldInput =
+  'min-h-11 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper'
+
+const REVIEW_STATUS_LABELS: Record<string, string> = {
+  PUBLISHED: 'Đã công bố',
+  IN_REVIEW: 'Chờ duyệt',
+  REJECTED: 'Từ chối',
+}
+
+const FOOD_STATUS_LABELS: Record<string, string> = {
+  AVAILABLE: 'Đang dùng',
+  RESTRICTED: 'Hạn chế',
+  SUSPENDED: 'Đình chỉ',
+  DRAFT: 'Nháp',
+}
+
+const message = (error: unknown) => (error ? (error as Error).message : '')
 
 export function FoodsPage() {
-  const { user } = useAuth(); const role = user?.role; const client = useQueryClient()
-  const [q, setQ] = useState(''); const [statusFilter, setStatusFilter] = useState(role === 'HEAD_DOCTOR' || role === 'DOCTOR' ? 'IN_REVIEW' : 'PUBLISHED')
-  const [groupName, setGroupName] = useState(''); const [foodName, setFoodName] = useState(''); const [selectedGroup, setSelectedGroup] = useState(''); const [note, setNote] = useState('')
-  const groups = useQuery({ queryKey: ['food-groups'], queryFn: () => apiClient<Group[]>(role === 'ADMIN' ? '/admin/food-groups' : '/food-groups') })
-  const foods = useQuery({ queryKey: ['foods', q, statusFilter], queryFn: () => apiClient<Food[]>(`/foods?status=${statusFilter}${q ? `&q=${encodeURIComponent(q)}` : ''}`) })
-  const groupMutation = useMutation({ mutationFn: () => apiClient('/admin/food-groups', { method: 'POST', body: { name: groupName } }), onSuccess: () => { setGroupName(''); void client.invalidateQueries({ queryKey: ['food-groups'] }) } })
-  const foodMutation = useMutation({ mutationFn: () => apiClient('/foods', { method: 'POST', body: { foodGroupId: selectedGroup, name: foodName, preparation: '', baseUnit: 'g', baseQuantity: 100, kcal: 0, proteinG: 0, carbG: 0, fatG: 0, fiberG: 0, sugarG: 0, sodiumMg: 0, cholesterolMg: 0, glycemicIndex: null } }), onSuccess: () => { setFoodName(''); void client.invalidateQueries({ queryKey: ['foods'] }) } })
-  const review = useMutation({ mutationFn: ({ id, result }: { id: string; result: string }) => apiClient(`/head-doctor/food-versions/${id}/review`, { method: 'POST', body: { result, note } }), onSuccess: () => void client.invalidateQueries({ queryKey: ['foods'] }) })
-  const changeStatus = useMutation({ mutationFn: ({ id, value }: { id: string; value: string }) => apiClient(`/head-doctor/foods/${id}/status`, { method: 'PATCH', body: { status: value, reason: value === 'RESTRICTED' ? note : null } }), onSuccess: () => void client.invalidateQueries({ queryKey: ['foods'] }) })
+  const { user } = useAuth()
+  const role = user?.role
+  const toast = useToast()
+  const client = useQueryClient()
+
+  const [q, setQ] = useState('')
+  const [statusFilter, setStatusFilter] = useState(role === 'HEAD_DOCTOR' ? 'IN_REVIEW' : 'PUBLISHED')
+  const [groupName, setGroupName] = useState('')
+  const [foodName, setFoodName] = useState('')
+  const [selectedGroup, setSelectedGroup] = useState('')
+  const [baseUnit, setBaseUnit] = useState<'G' | 'ML'>('G')
+  const [baseQuantity, setBaseQuantity] = useState('100')
+  const [kcal, setKcal] = useState('120')
+  const [proteinG, setProteinG] = useState('5')
+  const [carbG, setCarbG] = useState('20')
+  const [fatG, setFatG] = useState('2')
+  const [sodiumMg, setSodiumMg] = useState('45')
+  const [note, setNote] = useState('')
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const groups = useQuery({
+    queryKey: ['food-groups', role],
+    queryFn: () => apiClient<Group[]>(role === 'ADMIN' ? '/admin/food-groups' : '/food-groups'),
+  })
+
+  const foods = useQuery({
+    queryKey: ['foods', q, statusFilter],
+    queryFn: () =>
+      apiClient<Food[]>(`/foods?status=${statusFilter}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+  })
+
+  const groupMutation = useMutation({
+    mutationFn: (name: string) => apiClient('/admin/food-groups', { method: 'POST', body: { name } }),
+    onSuccess: () => {
+      setFormError(null)
+      setGroupName('')
+      toast('Đã thêm nhóm thực phẩm mới.')
+      void client.invalidateQueries({ queryKey: ['food-groups'] })
+    },
+    onError: (err) => setFormError(message(err)),
+  })
+
+  const disableGroupMutation = useMutation({
+    mutationFn: (id: string) => apiClient(`/admin/food-groups/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      toast('Đã ẩn nhóm thực phẩm.')
+      void client.invalidateQueries({ queryKey: ['food-groups'] })
+    },
+    onError: (err) => setFormError(message(err)),
+  })
+
+  const foodMutation = useMutation({
+    mutationFn: () =>
+      apiClient('/foods', {
+        method: 'POST',
+        body: {
+          foodGroupId: selectedGroup,
+          name: foodName.trim(),
+          preparation: '',
+          baseUnit,
+          baseQuantity: Math.max(1, Number(baseQuantity) || 100),
+          kcal: Math.max(0, Number(kcal) || 0),
+          proteinG: Math.max(0, Number(proteinG) || 0),
+          carbG: Math.max(0, Number(carbG) || 0),
+          fatG: Math.max(0, Number(fatG) || 0),
+          fiberG: 0,
+          sugarG: 0,
+          sodiumMg: Math.max(0, Number(sodiumMg) || 0),
+          cholesterolMg: 0,
+          glycemicIndex: null,
+        },
+      }),
+    onSuccess: () => {
+      setFormError(null)
+      setFoodName('')
+      setStatusFilter('IN_REVIEW')
+      toast('Đã gửi đề xuất món ăn chờ Trưởng khoa duyệt.')
+      void client.invalidateQueries({ queryKey: ['foods'] })
+    },
+    onError: (err) => setFormError(message(err)),
+  })
+
+  const review = useMutation({
+    mutationFn: ({ id, result }: { id: string; result: string }) =>
+      apiClient(`/head-doctor/food-versions/${id}/review`, { method: 'POST', body: { result, note } }),
+    onSuccess: (_data, vars) => {
+      setFormError(null)
+      toast(vars.result === 'PUBLISHED' ? 'Đã duyệt công bố món ăn.' : 'Đã từ chối món ăn.')
+      void client.invalidateQueries({ queryKey: ['foods'] })
+    },
+    onError: (err) => setFormError(message(err)),
+  })
+
+  const changeStatus = useMutation({
+    mutationFn: ({ id, value }: { id: string; value: string }) =>
+      apiClient(`/head-doctor/foods/${id}/status`, {
+        method: 'PATCH',
+        body: { status: value, reason: value === 'RESTRICTED' ? note.trim() : null },
+      }),
+    onSuccess: (_data, vars) => {
+      setFormError(null)
+      toast(`Đã chuyển trạng thái món sang ${FOOD_STATUS_LABELS[vars.value] ?? vars.value}.`)
+      void client.invalidateQueries({ queryKey: ['foods'] })
+    },
+    onError: (err) => setFormError(message(err)),
+  })
+
   if (foods.isLoading || groups.isLoading) return <LoadingState />
   if (foods.error instanceof ApiError && foods.error.response.status === 403) return <ForbiddenState />
   if (foods.error) return <ErrorState message={message(foods.error)} onRetry={() => void foods.refetch()} />
-  const rows = foods.data ?? []; const mutationError = groupMutation.error || foodMutation.error || review.error || changeStatus.error
-  return <section className="grid gap-5"><header className="portal-banner"><Search aria-hidden="true" /><div className="grid flex-1 gap-1"><h1 className="text-2xl font-extrabold">Danh mục món ăn</h1><p>Tra cứu và quản trị món theo vai trò.</p></div><input className={input} placeholder="Tìm theo tên món" value={q} onChange={e => setQ(e.target.value)} aria-label="Tìm món ăn" /></header>
-    {role !== 'PATIENT' && <label className="form-field">Trạng thái món<select className={input} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="PUBLISHED">PUBLISHED</option><option value="IN_REVIEW">IN_REVIEW</option><option value="REJECTED">REJECTED</option></select></label>}
-    {role === 'ADMIN' && <form className="feature-card flex flex-wrap gap-3" onSubmit={e => { e.preventDefault(); groupMutation.mutate() }}><label className="form-field flex-1">Nhóm thực phẩm mới<input className={input} required value={groupName} onChange={e => setGroupName(e.target.value)} /></label><Button className="self-end">Thêm nhóm</Button></form>}
-    {(role === 'DOCTOR' || role === 'HEAD_DOCTOR') && <form className="feature-card flex flex-wrap gap-3" onSubmit={e => { e.preventDefault(); foodMutation.mutate() }}><label className="form-field flex-1">Đề xuất món mới<input className={input} required value={foodName} onChange={e => setFoodName(e.target.value)} /></label><label className="form-field">Nhóm<select className={input} required value={selectedGroup} onChange={e => setSelectedGroup(e.target.value)}><option value="">Chọn nhóm</option>{(groups.data ?? []).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label><Button className="self-end">Gửi duyệt</Button></form>}
-    {role === 'HEAD_DOCTOR' && <label className="form-field">Ghi chú duyệt / lý do hạn chế<input className={input} value={note} onChange={e => setNote(e.target.value)} /></label>}
-    {mutationError && <p className="form-error" role="alert">{message(mutationError)}</p>}<p className="text-sm text-quiet"><ShieldAlert className="mr-1 inline" size={16} />Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa.</p>
-    {rows.length === 0 ? <EmptyState message="Chưa có món phù hợp." /> : <div className="grid gap-3 md:grid-cols-2">{rows.map(row => <article className="feature-card" key={String(row.id)}><div className="flex items-start justify-between gap-3"><h2 className="font-bold">{String(row.name)}</h2><StatusBadge label={`${String(row.status)} · ${String(row.foodStatus)}`} tone={row.status === 'PUBLISHED' ? 'success' : 'muted'} /></div><p className="mt-3 text-sm text-quiet">{String(row.kcal)} kcal · P {String(row.proteinG)}g · C {String(row.carbG)}g · L {String(row.fatG)}g · Natri {String(row.sodiumMg)} mg</p>{role === 'HEAD_DOCTOR' && <div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => review.mutate({ id: String(row.id), result: 'PUBLISHED' })}>Duyệt công bố</Button><Button variant="outline" onClick={() => review.mutate({ id: String(row.id), result: 'REJECTED' })}>Từ chối</Button>{['AVAILABLE', 'RESTRICTED', 'SUSPENDED'].map(value => <Button variant="ghost" key={value} onClick={() => changeStatus.mutate({ id: String(row.foodId), value })}>{value}</Button>)}</div>}</article>)}</div>}
-  </section>
+
+  const rows = foods.data ?? []
+  const groupList = groups.data ?? []
+  const mutationError =
+    formError ||
+    message(groupMutation.error || disableGroupMutation.error || foodMutation.error || review.error || changeStatus.error)
+
+  return (
+    <section className="grid gap-5">
+      <header className="portal-banner">
+        <Search aria-hidden="true" className="text-pine" />
+        <div className="grid flex-1 gap-1">
+          <h1 className="text-2xl font-extrabold text-ink">
+            {role === 'ADMIN' ? 'Quản lý nhóm thực phẩm & món ăn' : 'Danh mục món ăn'}
+          </h1>
+          <p className="text-sm text-quiet">Tra cứu và quản trị món ăn, giá trị dinh dưỡng theo vai trò.</p>
+        </div>
+        <input
+          className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
+          placeholder="Tìm theo tên món..."
+          value={q}
+          onChange={e => setQ(e.target.value)}
+          aria-label="Tìm món ăn"
+        />
+      </header>
+
+      {role === 'ADMIN' && (
+        <div className="grid gap-4 rounded-2xl border border-line bg-paper p-5">
+          <form
+            noValidate
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={e => {
+              e.preventDefault()
+              if (!groupName.trim()) {
+                setFormError('Vui lòng nhập tên nhóm thực phẩm mới.')
+                return
+              }
+              setFormError(null)
+              groupMutation.mutate(groupName.trim())
+            }}
+          >
+            <div className="form-field flex-1 min-w-[220px]">
+              <label htmlFor="admin-group-name">Nhóm thực phẩm mới</label>
+              <input
+                id="admin-group-name"
+                placeholder="Ví dụ: Rau lá xanh"
+                value={groupName}
+                onChange={e => setGroupName(e.target.value)}
+              />
+            </div>
+            <Button type="submit" disabled={groupMutation.isPending}>
+              Thêm nhóm
+            </Button>
+          </form>
+
+          <div>
+            <h2 className="mb-2 text-sm font-bold text-ink">Danh sách nhóm thực phẩm ({groupList.length})</h2>
+            {groupList.length === 0 ? (
+              <EmptyState message="Chưa có nhóm thực phẩm nào." />
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {groupList.map(g => (
+                  <div
+                    key={g.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-cream-soft px-3.5 py-2.5 text-sm"
+                  >
+                    <span className="font-semibold text-ink">{g.name}</span>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge label={g.active ? 'Đang dùng' : 'Đã ẩn'} tone={g.active ? 'success' : 'muted'} />
+                      {g.active && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="min-h-8 px-2.5 py-1 text-xs"
+                          disabled={disableGroupMutation.isPending}
+                          onClick={() => disableGroupMutation.mutate(g.id)}
+                        >
+                          Ẩn
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {(role === 'DOCTOR' || role === 'HEAD_DOCTOR') && (
+        <form
+          noValidate
+          className="feature-card grid gap-4"
+          onSubmit={e => {
+            e.preventDefault()
+            if (!foodName.trim()) {
+              setFormError('Vui lòng nhập tên món ăn cần đề xuất.')
+              return
+            }
+            if (!selectedGroup) {
+              setFormError('Vui lòng chọn nhóm thực phẩm.')
+              return
+            }
+            setFormError(null)
+            foodMutation.mutate()
+          }}
+        >
+          <h2 className="text-lg font-bold text-ink">Đề xuất món ăn mới</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="form-field sm:col-span-2">
+              <label htmlFor="new-food-name">Tên món ăn</label>
+              <input
+                id="new-food-name"
+                placeholder="Ví dụ: Cháo yến mạch bí đỏ"
+                value={foodName}
+                onChange={e => setFoodName(e.target.value)}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="new-food-group">Nhóm thực phẩm</label>
+              <select
+                id="new-food-group"
+                className={fieldInput}
+                value={selectedGroup}
+                onChange={e => setSelectedGroup(e.target.value)}
+              >
+                <option value="">-- Chọn nhóm --</option>
+                {groupList.map(g => (
+                  <option key={g.id} value={g.id}>{g.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="form-field">
+                <label htmlFor="new-food-qty">Khối lượng gốc</label>
+                <input
+                  id="new-food-qty"
+                  type="number"
+                  min="1"
+                  value={baseQuantity}
+                  onChange={e => setBaseQuantity(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="new-food-unit">Đơn vị</label>
+                <select
+                  id="new-food-unit"
+                  className={fieldInput}
+                  value={baseUnit}
+                  onChange={e => setBaseUnit(e.target.value as 'G' | 'ML')}
+                >
+                  <option value="G">g</option>
+                  <option value="ML">ml</option>
+                </select>
+              </div>
+            </div>
+            <div className="form-field">
+              <label htmlFor="new-food-kcal">Năng lượng (kcal)</label>
+              <input id="new-food-kcal" type="number" min="0" value={kcal} onChange={e => setKcal(e.target.value)} />
+            </div>
+            <div className="form-field">
+              <label htmlFor="new-food-pro">Đạm (g)</label>
+              <input id="new-food-pro" type="number" min="0" step="0.1" value={proteinG} onChange={e => setProteinG(e.target.value)} />
+            </div>
+            <div className="form-field">
+              <label htmlFor="new-food-carb">Tinh bột (g)</label>
+              <input id="new-food-carb" type="number" min="0" step="0.1" value={carbG} onChange={e => setCarbG(e.target.value)} />
+            </div>
+            <div className="form-field">
+              <label htmlFor="new-food-fat">Chất béo (g) / Natri (mg)</label>
+              <div className="grid grid-cols-2 gap-2">
+                <input aria-label="Chất béo (g)" type="number" min="0" step="0.1" value={fatG} onChange={e => setFatG(e.target.value)} placeholder="Béo (g)" />
+                <input aria-label="Natri (mg)" type="number" min="0" step="1" value={sodiumMg} onChange={e => setSodiumMg(e.target.value)} placeholder="Natri (mg)" />
+              </div>
+            </div>
+          </div>
+          <div>
+            <Button type="submit" disabled={foodMutation.isPending}>Gửi duyệt món</Button>
+          </div>
+        </form>
+      )}
+
+      <div className="flex flex-wrap items-end gap-4 rounded-2xl border border-line bg-paper p-4">
+        {role !== 'PATIENT' && (
+          <div className="form-field min-w-[200px]">
+            <label htmlFor="food-status-filter">Trạng thái duyệt</label>
+            <select
+              id="food-status-filter"
+              className={fieldInput}
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value)}
+            >
+              <option value="PUBLISHED">Đã công bố</option>
+              <option value="IN_REVIEW">Chờ duyệt</option>
+              <option value="REJECTED">Từ chối</option>
+            </select>
+          </div>
+        )}
+        {role === 'HEAD_DOCTOR' && (
+          <div className="form-field flex-1 min-w-[240px]">
+            <label htmlFor="hd-food-note">Ghi chú duyệt / Lý do hạn chế món</label>
+            <input
+              id="hd-food-note"
+              placeholder="Nhập ghi chú khi từ chối hoặc chuyển trạng thái hạn chế..."
+              value={note}
+              onChange={e => setNote(e.target.value)}
+            />
+          </div>
+        )}
+      </div>
+
+      {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
+
+      <p className="text-sm text-quiet">
+        <ShieldAlert className="mr-1 inline" size={16} />
+        Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa.
+      </p>
+
+      {rows.length === 0 ? (
+        <EmptyState message="Chưa có món ăn phù hợp bộ lọc." />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {rows.map(row => {
+            const verStatus = String(row.status)
+            const foodStatus = String(row.foodStatus)
+            const badgeText = `${REVIEW_STATUS_LABELS[verStatus] ?? verStatus} · ${FOOD_STATUS_LABELS[foodStatus] ?? foodStatus}`
+            return (
+              <article className="feature-card grid gap-2" key={String(row.id)}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-bold text-ink">{String(row.name)}</h2>
+                    <p className="text-xs text-quiet">
+                      Định mức: {String(row.baseQuantity)} {String(row.baseUnit).toLowerCase()}
+                    </p>
+                  </div>
+                  <StatusBadge
+                    label={badgeText}
+                    tone={verStatus === 'PUBLISHED' && foodStatus === 'AVAILABLE' ? 'success' : foodStatus === 'SUSPENDED' ? 'danger' : 'muted'}
+                  />
+                </div>
+                <p className="text-sm text-quiet">
+                  {Number(row.kcal)} kcal · Đạm {Number(row.proteinG)}g · Tinh bột {Number(row.carbG)}g · Béo {Number(row.fatG)}g · Natri {Number(row.sodiumMg)} mg
+                </p>
+                {role === 'HEAD_DOCTOR' && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {verStatus === 'IN_REVIEW' && (
+                      <>
+                        <Button type="button" onClick={() => review.mutate({ id: String(row.id), result: 'PUBLISHED' })}>
+                          Duyệt công bố
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            if (!note.trim()) {
+                              setFormError('Vui lòng nhập ghi chú lý do khi từ chối món ăn.')
+                              return
+                            }
+                            review.mutate({ id: String(row.id), result: 'REJECTED' })
+                          }}
+                        >
+                          Từ chối
+                        </Button>
+                      </>
+                    )}
+                    {verStatus === 'PUBLISHED' && (
+                      (['AVAILABLE', 'RESTRICTED', 'SUSPENDED'] as const).map(value => (
+                        <Button
+                          key={value}
+                          type="button"
+                          variant={foodStatus === value ? 'primary' : 'outline'}
+                          className="min-h-9 px-3 py-1.5 text-xs"
+                          onClick={() => {
+                            if (value === 'RESTRICTED' && !note.trim()) {
+                              setFormError('Vui lòng nhập lý do hạn chế món vào ô Ghi chú duyệt.')
+                              return
+                            }
+                            changeStatus.mutate({ id: String(row.foodId), value })
+                          }}
+                        >
+                          {FOOD_STATUS_LABELS[value]}
+                        </Button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
 }
