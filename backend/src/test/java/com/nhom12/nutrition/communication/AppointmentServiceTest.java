@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.nhom12.nutrition.auth.AppUser;
 import com.nhom12.nutrition.auth.AppUserRepository;
 import com.nhom12.nutrition.auth.Role;
+import com.nhom12.nutrition.doctor.RowLockService;
 import com.nhom12.nutrition.communication.dto.AppointmentResponse;
 import com.nhom12.nutrition.communication.dto.CreateAppointmentRequest;
 import com.nhom12.nutrition.communication.dto.ManageAppointmentRequest;
@@ -50,6 +51,8 @@ class AppointmentServiceTest {
     @Mock
     private AuditEventRecorder auditEventRecorder;
 
+    @Mock
+    private RowLockService locks;
     private AppointmentService appointmentService;
 
     private final UUID patientId = UUID.randomUUID();
@@ -65,7 +68,7 @@ class AppointmentServiceTest {
                 clinicianRepository,
                 patientRepository,
                 appUserRepository,
-                auditEventRecorder
+                auditEventRecorder, locks
         );
     }
 
@@ -101,12 +104,12 @@ class AppointmentServiceTest {
                 patientId, null, patientId, AppointmentRequestType.CONSULTATION, null, null, "Tư vấn");
         ReflectionTestUtils.setField(requested, "id", apptId);
 
-        when(appointmentRepository.findById(apptId)).thenReturn(Optional.of(requested));
-        when(clinicianRepository.existsById(doctorId)).thenReturn(true);
+        when(appointmentRepository.findForUpdate(apptId)).thenReturn(Optional.of(requested));
+        when(locks.lockActiveClinician(doctorId)).thenReturn(true);
         when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Instant proposedStart = Instant.parse("2026-12-12T03:00:00Z");
-        Instant proposedEnd = Instant.parse("2026-12-12T03:30:00Z");
+        Instant proposedStart = Instant.now().plusSeconds(86400);
+        Instant proposedEnd = proposedStart.plusSeconds(1800);
 
         AppointmentResponse proposed = appointmentService.manageAppointment(
                 apptId,
@@ -177,7 +180,7 @@ class AppointmentServiceTest {
         UUID apptId = UUID.randomUUID();
         Appointment appt = Appointment.requested(
                 otherPatientId, null, otherPatientId, AppointmentRequestType.INITIAL_EXAM, null, null, null);
-        when(appointmentRepository.findById(apptId)).thenReturn(Optional.of(appt));
+        when(appointmentRepository.findForUpdate(apptId)).thenReturn(Optional.of(appt));
 
         assertThatThrownBy(() -> appointmentService.cancelMyAppointment(apptId, patientId))
                 .isInstanceOf(AccessDeniedException.class);
