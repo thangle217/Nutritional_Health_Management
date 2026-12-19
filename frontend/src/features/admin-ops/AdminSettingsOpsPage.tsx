@@ -91,10 +91,13 @@ export function AdminSettingsOpsPage() {
           <h2 className="text-lg font-bold text-ink">Danh sách tham số cấu hình</h2>
           {settingsQuery.data.length === 0 ? <EmptyState message="Chưa có tham số hệ thống." /> : (
             settingsQuery.data.map(s => (
-              <div key={s.settingKey} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3">
-                <div>
-                  <p className="font-bold text-ink">{s.settingKey} <span className="text-xs text-quiet">(v{s.versionNo})</span></p>
-                  <p className="text-xs text-quiet">{s.description ?? '—'}</p>
+              <div key={s.settingKey} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3">
+                <div className="min-w-0 [overflow-wrap:anywhere]">
+                  <p className="font-bold text-ink">
+                    {s.settingKey === 'assignment.max_active_patients' ? 'Số ca tối đa mỗi bác sĩ được theo dõi' : s.settingKey}{' '}
+                    <span className="text-xs text-quiet">(v{s.versionNo})</span>
+                  </p>
+                  {s.settingKey !== 'assignment.max_active_patients' && s.description && <p className="text-xs text-quiet">{s.description}</p>}
                   <code className="text-xs text-pine">{JSON.stringify(s.valueJson)}</code>
                 </div>
                 <Button variant="outline" onClick={() => { setSelectedKey(s.settingKey); setValueText(JSON.stringify(s.valueJson, null, 2)) }}>
@@ -156,8 +159,8 @@ export function AdminSettingsOpsPage() {
         {opsQuery.data.length === 0 ? <EmptyState message="Chưa có lượt chạy tác vụ nào." /> : (
           <div className="grid gap-2">
             {opsQuery.data.map(op => (
-              <div key={op.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-sm">
-                <div>
+              <div key={op.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-sm">
+                <div className="min-w-0 [overflow-wrap:anywhere]">
                   <p className="font-bold text-ink">#{op.id} — {TASK_LABELS[op.taskCode] ?? op.taskCode}</p>
                   <p className="text-xs text-quiet">Bắt đầu: {new Date(op.startedAt).toLocaleString('vi-VN')}</p>
                 </div>

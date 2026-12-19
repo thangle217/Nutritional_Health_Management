@@ -66,6 +66,7 @@ export function AuditLogsPage() {
 
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-paper p-4">
         <input
+          aria-label="Lý do hỗ trợ kỹ thuật"
           placeholder="Nhập lý do hỗ trợ kỹ thuật để mở khóa xem thông tin lâm sàng..."
           value={reasonDraft}
           onChange={(e) => setReasonDraft(e.target.value)}
