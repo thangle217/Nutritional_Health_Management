@@ -87,11 +87,12 @@
   }
 
   .brand {
-    @apply inline-flex min-h-11 items-center gap-2.5 rounded-xl text-lg font-extrabold tracking-tight text-ink sm:text-xl;
+    @apply inline-flex min-h-11 items-center gap-1.5 rounded-lg text-xl leading-none font-bold text-ink sm:text-2xl;
+    letter-spacing: -.055em;
   }
 
   .brand-icon {
-    @apply grid size-10 place-items-center rounded-full bg-pine text-paper shadow-sm;
+    @apply size-8 shrink-0;
   }
 
   .button {
@@ -140,7 +141,7 @@
   }
 
   .feature-card {
-    @apply rounded-2xl border border-line bg-paper p-6 transition-all hover:border-pine;
+    @apply rounded-xl border border-line bg-paper p-4 sm:p-5;
   }
 
   .feature-icon {

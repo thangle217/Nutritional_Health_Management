@@ -185,15 +185,11 @@ export function HeadDoctorAppointmentsPage() {
     <div className="space-y-6">
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-line bg-paper p-6 shadow-xs">
         <div>
-          <p className="text-xs font-bold tracking-wide text-pine uppercase">
-            Điều phối Lịch khám
-          </p>
           <h1 className="mt-1 text-2xl font-extrabold text-ink">
             Xác nhận &amp; Quản lý lịch khám bệnh nhân
           </h1>
           <p className="mt-1 text-sm text-quiet">
-            Xác nhận lịch hẹn chính thức, đề xuất khung giờ thay thế hoặc từ chối kèm
-            lý do.
+            Xem yêu cầu, xác nhận lịch hoặc đề xuất giờ khác cho bệnh nhân.
           </p>
         </div>
 
@@ -343,7 +339,7 @@ export function HeadDoctorAppointmentsPage() {
                         onClick={() => handleAction(item, 'CONFIRMED')}
                       >
                         <CheckCircle2 size={15} aria-hidden="true" />
-                        <span>Xác nhận (CONFIRMED)</span>
+                        <span>Xác nhận lịch</span>
                       </Button>
 
                       <Button

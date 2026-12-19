@@ -2,9 +2,9 @@ import type { StatusTone } from '@/components/shared/StatusBadge'
 import type { AppointmentRequestType, AppointmentStatus } from './types'
 
 export const appointmentStatusMeta: Record<AppointmentStatus, { label: string; tone: StatusTone }> = {
-  REQUESTED: { label: 'Đã nhận yêu cầu (chưa chốt)', tone: 'info' },
-  NEEDS_INFORMATION: { label: 'Đề xuất giờ / Cần bổ sung', tone: 'warning' },
-  CONFIRMED: { label: 'Lịch hẹn chính thức', tone: 'success' },
+  REQUESTED: { label: 'Chờ xác nhận', tone: 'info' },
+  NEEDS_INFORMATION: { label: 'Cần phản hồi', tone: 'warning' },
+  CONFIRMED: { label: 'Đã xác nhận', tone: 'success' },
   COMPLETED: { label: 'Đã hoàn tất', tone: 'muted' },
   DECLINED: { label: 'Từ chối', tone: 'danger' },
   CANCELLED: { label: 'Đã hủy', tone: 'muted' },

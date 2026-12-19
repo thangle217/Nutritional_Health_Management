@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
+import { Link } from 'react-router'
+import { ArrowUpRight } from 'lucide-react'
+import { HealthIllustration } from '@/components/shared/HealthIllustration'
+import type { HealthArt } from '@/components/shared/HealthIllustration'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
-import { BathroomScaleSVG, BloodPressureMonitorSVG, GlucometerSVG } from '@/components/VitalWidgets'
+import { formatVietnamDateTime } from '@/features/intake/status'
 import { ApiError } from '@/services/apiClient'
 import { metricsApi } from './api'
 import type { VitalKind, VitalMeasurementView } from './api'
@@ -27,43 +31,39 @@ const vitalSchema = z.object({
   }
 })
 
-const GLUCOSE_CONTEXT_LABELS: Record<string, string> = {
+const contextLabels: Record<string, string> = {
+  RESTING: 'Khi nghỉ',
   FASTING: 'Lúc đói',
   POST_MEAL_2H: 'Sau ăn 2 giờ',
   RANDOM: 'Bất kỳ',
-}
-
-const ALL_CONTEXT_LABELS: Record<string, string> = {
-  RESTING: 'Nghỉ ngơi',
   MORNING: 'Buổi sáng',
   EVENING: 'Buổi tối',
-  FASTING: 'Lúc đói',
-  POST_MEAL_2H: 'Sau ăn 2 giờ',
-  RANDOM: 'Bất kỳ',
 }
 
-const UNIT_LABELS: Record<string, string> = {
-  MMHG: 'mmHg',
-  MMOL_L: 'mmol/L',
-  MG_DL: 'mg/dL',
-  KG: 'kg',
+const assessmentLabels = {
+  RED: 'Cảnh báo đỏ',
+  WITHIN_CONFIG: 'Trong ngưỡng theo dõi',
+  REVIEW_REQUIRED: 'Cần xem xét',
+  NOT_APPLICABLE: 'Chưa đánh giá',
 }
 
-const ASSESSMENT_LABELS: Record<string, string> = {
-  RED: 'Cảnh báo Đỏ',
-  WITHIN_CONFIG: 'Trong ngưỡng',
-  REVIEW_REQUIRED: 'Chưa có ngưỡng',
-  NOT_APPLICABLE: 'Theo dõi',
-}
+const vitalCards = {
+  BP: { title: 'Huyết áp', unitLabel: 'Huyết áp (mmHg)', art: 'pressure' },
+  GLUCOSE: { title: 'Đường huyết', unitLabel: 'Đường huyết', art: 'glucose' },
+  WEIGHT: { title: 'Cân nặng', unitLabel: 'Cân nặng (kg)', art: 'weight' },
+} satisfies Record<VitalKind, { title: string; unitLabel: string; art: HealthArt }>
+const vitalKinds: VitalKind[] = ['BP', 'GLUCOSE', 'WEIGHT']
 
-function toMmolL(value: number, unit: string) {
-  return unit === 'MG_DL' ? Number((value / 18).toFixed(1)) : value
+function measurementLabel(measurement: VitalMeasurementView) {
+  if (measurement.kind === 'BP') return `${measurement.value1}/${measurement.value2} mmHg`
+  if (measurement.kind === 'WEIGHT') return `${measurement.value1} kg`
+  return `${measurement.value1} ${measurement.unit === 'MG_DL' ? 'mg/dL' : 'mmol/L'}`
 }
 
 export function MetricsPage() {
   const [kind, setKind] = useState<VitalKind>('BP')
-  const [value1, setValue1] = useState('120')
-  const [value2, setValue2] = useState('80')
+  const [value1, setValue1] = useState('')
+  const [value2, setValue2] = useState('')
   const [unit, setUnit] = useState('MMHG')
   const [contextCode, setContextCode] = useState('RESTING')
   const [heightCm, setHeightCm] = useState('')
@@ -76,11 +76,6 @@ export function MetricsPage() {
   const query = useQuery({
     queryKey: ['health-metrics'],
     queryFn: () => metricsApi.list(),
-  })
-
-  const progressQuery = useQuery({
-    queryKey: ['patient-progress', 30],
-    queryFn: () => metricsApi.myProgress(30),
   })
 
   const createMutation = useMutation({
@@ -106,6 +101,9 @@ export function MetricsPage() {
     onSuccess: (created) => {
       setFormError(null)
       setReplacesId(null)
+      setValue1('')
+      setValue2('')
+      setHeightCm('')
       toast(created.assessment?.state === 'RED'
         ? 'Đã lưu chỉ số. Hệ thống ghi nhận Cảnh báo Đỏ theo ngưỡng cấu hình và đã thông báo bác sĩ.'
         : 'Đã ghi nhận chỉ số sức khỏe.')
@@ -115,79 +113,31 @@ export function MetricsPage() {
     onError: (err) => setFormError(err instanceof ApiError ? err.message : (err instanceof Error ? err.message : 'Không thể lưu chỉ số.')),
   })
 
-  function switchKind(next: VitalKind) {
+  function switchKind(next: VitalKind, previous?: VitalMeasurementView) {
     setKind(next)
+    setReplacesId(previous?.id ?? null)
     setFormError(null)
-    if (next === 'BP') {
-      setUnit('MMHG')
-      setContextCode('RESTING')
-      setValue1('120')
-      setValue2('80')
-    } else if (next === 'GLUCOSE') {
-      setUnit('MMOL_L')
-      setContextCode('FASTING')
-      setValue1('5.4')
-      setValue2('')
-    } else {
-      setUnit('KG')
-      setContextCode('MORNING')
-      setValue1('62')
-      setValue2('')
-    }
-  }
-
-  function startReplace(m: VitalMeasurementView) {
-    setKind(m.kind)
-    setFormError(null)
-    setReplacesId(m.id)
-    setUnit(m.unit)
-    setContextCode(m.contextCode)
-    setValue1(String(m.value1))
-    setValue2(m.value2 != null ? String(m.value2) : '')
-    setHeightCm(m.recordedHeightCm != null ? String(m.recordedHeightCm) : '')
+    setUnit(previous?.unit ?? (next === 'BP' ? 'MMHG' : next === 'GLUCOSE' ? 'MMOL_L' : 'KG'))
+    const defaultContext = next === 'BP' ? 'RESTING' : next === 'GLUCOSE' ? 'FASTING' : 'MORNING'
+    setContextCode(previous?.contextCode && previous.contextCode in contextLabels ? previous.contextCode : defaultContext)
+    setValue1(previous ? String(previous.value1) : '')
+    setValue2(previous?.value2 != null ? String(previous.value2) : '')
+    setHeightCm(previous?.recordedHeightCm ? String(previous.recordedHeightCm) : '')
   }
 
   if (query.isPending) return <LoadingState />
   if (query.error instanceof ApiError && query.error.response.status === 403) return <ForbiddenState home="/patient" />
   if (query.isError) return <ErrorState message="Chưa tải được lịch sử chỉ số sức khỏe." onRetry={() => void query.refetch()} />
 
-  const num1 = Number(value1) || 0
-  const num2 = Number(value2) || 0
-
-  const weightMeasurements = query.data.filter(m => m.kind === 'WEIGHT')
-  const progressWeights = progressQuery.data?.weightSeries ?? []
-  const weightHistory = progressWeights.length > 0
-    ? [...progressWeights].reverse().map(p => Number(p.weightKg))
-    : weightMeasurements.map(m => Number(m.value1))
-  const [latestWeight, previousWeight] = weightHistory
-  const weightDeltaKg = latestWeight != null && previousWeight != null
-    ? Number((latestWeight - previousWeight).toFixed(1))
-    : 0
-
-  const enteredHeightCm = heightCm.trim() ? Number(heightCm) : null
-  const latestRecordedHeightCm = weightMeasurements.find(m => m.recordedHeightCm != null && m.recordedHeightCm > 0)?.recordedHeightCm ?? null
-  const latestProgressBmi = [...progressWeights].reverse().find(p => p.bmi != null)?.bmi ?? null
-  const latestRecordedBmi = weightMeasurements.find(m => m.bmi != null)?.bmi ?? null
-  const heightForCalc = enteredHeightCm && enteredHeightCm > 0 ? enteredHeightCm : latestRecordedHeightCm
-  const resolvedBmi = heightForCalc && num1 > 0
-    ? Number((num1 / Math.pow(heightForCalc / 100, 2)).toFixed(1))
-    : (latestProgressBmi ?? latestRecordedBmi)
-
-  const progressGlucose = progressQuery.data?.glucoseSeries ?? []
-  const glucoseHistory = progressGlucose.length > 0
-    ? [...progressGlucose].reverse().map(p => toMmolL(Number(p.value), p.unit))
-    : query.data.filter(m => m.kind === 'GLUCOSE').map(m => toMmolL(Number(m.value1), m.unit))
-  const glucoseDisplayValue = toMmolL(num1, unit)
-  const glucoseContextLabel = GLUCOSE_CONTEXT_LABELS[contextCode] ?? contextCode
+  const latest = query.data.find(measurement => measurement.kind === kind)
+  const replacedIds = new Set(query.data.flatMap(measurement => measurement.replacesId ? [measurement.replacesId] : []))
 
   return (
     <section className="grid gap-6">
-      <div className="rounded-2xl border border-line bg-paper p-5">
+      <header className="border-b border-line pb-4">
         <h1 className="text-2xl font-extrabold text-ink">Ghi nhận chỉ số sức khỏe</h1>
-        <p className="mt-1 text-sm text-quiet">
-          Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa. Mọi bản ghi thay thế đều giữ nguyên dữ liệu gốc.
-        </p>
-      </div>
+        <p className="mt-1 text-sm text-quiet">Chọn chỉ số và nhập kết quả bạn vừa đo.</p>
+      </header>
 
       <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
         <form
@@ -197,18 +147,20 @@ export function MetricsPage() {
             createMutation.mutate()
           }}
         >
-          <div className="flex flex-wrap gap-2">
-            {(['BP', 'GLUCOSE', 'WEIGHT'] as VitalKind[]).map(k => (
-              <Button key={k} type="button" variant={kind === k ? 'primary' : 'outline'} onClick={() => switchKind(k)}>
-                {k === 'BP' ? 'Huyết áp (mmHg)' : k === 'GLUCOSE' ? 'Đường huyết' : 'Cân nặng (kg)'}
-              </Button>
+          <div className="health-vital-selector" role="group" aria-label="Chọn chỉ số sức khỏe">
+            {vitalKinds.map(k => (
+              <button key={k} type="button" aria-pressed={kind === k}
+                onClick={() => { if (kind !== k) switchKind(k) }}>
+                <HealthIllustration kind={vitalCards[k].art} />
+                <span>{vitalCards[k].unitLabel}</span>
+              </button>
             ))}
           </div>
 
           {replacesId && (
             <div className="flex items-center justify-between rounded-xl bg-accent px-3 py-2 text-sm text-ink">
               <span>Đang nhập bản ghi thay thế (giữ nguyên bản ghi cũ).</span>
-              <Button type="button" variant="ghost" onClick={() => setReplacesId(null)}>Hủy thay thế</Button>
+              <Button type="button" variant="ghost" onClick={() => switchKind(kind)}>Hủy thay thế</Button>
             </div>
           )}
 
@@ -217,15 +169,15 @@ export function MetricsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="form-field">
               <label htmlFor="vital-v1">
-                {kind === 'BP' ? 'Tâm thu (Systolic - mmHg)' : kind === 'GLUCOSE' ? 'Giá trị đường huyết' : 'Cân nặng (kg)'}
+                {kind === 'BP' ? 'Tâm thu (mmHg)' : kind === 'GLUCOSE' ? 'Giá trị đường huyết' : 'Cân nặng (kg)'}
               </label>
-              <input id="vital-v1" type="number" step="0.1" value={value1} onChange={(e) => { setValue1(e.target.value); if (formError) setFormError(null) }} />
+              <input id="vital-v1" type="number" step="0.1" value={value1} onChange={(e) => { setValue1(e.target.value); setFormError(null) }} />
             </div>
 
             {kind === 'BP' && (
               <div className="form-field">
-                <label htmlFor="vital-v2">Tâm trương (Diastolic - mmHg)</label>
-                <input id="vital-v2" type="number" step="0.1" value={value2} onChange={(e) => { setValue2(e.target.value); if (formError) setFormError(null) }} />
+                <label htmlFor="vital-v2">Tâm trương (mmHg)</label>
+                <input id="vital-v2" type="number" step="0.1" value={value2} onChange={(e) => { setValue2(e.target.value); setFormError(null) }} />
               </div>
             )}
 
@@ -261,7 +213,7 @@ export function MetricsPage() {
               >
                 {kind === 'BP' && (
                   <>
-                    <option value="RESTING">Nghỉ ngơi</option>
+                    <option value="RESTING">Khi nghỉ</option>
                     <option value="MORNING">Buổi sáng</option>
                     <option value="EVENING">Buổi tối</option>
                   </>
@@ -288,92 +240,68 @@ export function MetricsPage() {
           </div>
         </form>
 
-        <aside className="flex flex-col items-stretch justify-center gap-2 rounded-2xl border border-line bg-paper p-5">
-          {kind === 'BP' && (
-            <BloodPressureMonitorSVG
-              sys={num1}
-              dia={num2}
-              statusLabel={num1 >= 140 || num2 >= 90 ? 'Cần chú ý' : 'Trong ngưỡng'}
-              tone={num1 >= 140 || num2 >= 90 ? 'danger' : 'success'}
-            />
-          )}
-          {kind === 'GLUCOSE' && (
-            <GlucometerSVG
-              value={glucoseDisplayValue}
-              context={glucoseContextLabel}
-              history={glucoseHistory}
-            />
-          )}
-          {kind === 'WEIGHT' && (
-            resolvedBmi != null ? (
-              <BathroomScaleSVG
-                weightKg={num1}
-                bmi={resolvedBmi}
-                deltaKg={weightDeltaKg}
-                history={weightHistory}
-              />
-            ) : (
-              <div className="vital-dark-card" role="group" aria-label={`Cân nặng ${num1} kg, chưa có BMI`}>
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-paper">Cân nặng &amp; BMI</span>
-                  <StatusBadge label="BMI --" tone="muted" />
-                </div>
-                <div className="vital-float-pill">
-                  <div className="text-xs font-semibold text-quiet">Cân nặng (WT)</div>
-                  <div className="mt-1 text-2xl font-extrabold tracking-tight text-ink tabular-nums">
-                    {num1.toFixed(1)} <span className="text-sm font-bold text-quiet">kg</span>
-                  </div>
-                  <p className="mt-2 text-xs text-quiet">Nhập chiều cao (cm) để tự động tính chỉ số BMI.</p>
-                </div>
-              </div>
-            )
-          )}
-          <p className="text-center text-xs text-muted-foreground">
-            Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa
-          </p>
+        <aside className="health-vital-card" data-art={vitalCards[kind].art}>
+          <div className="health-vital-card__description">
+            <h2 className="text-lg font-bold">Lần đo gần nhất</h2>
+            {latest ? (
+              <>
+                <p className="health-vital-card__number">{measurementLabel(latest)}</p>
+                {latest.bmi != null && <p className="health-vital-card__label">BMI {latest.bmi.toFixed(1)}</p>}
+                <p className="health-vital-card__label">{formatVietnamDateTime(latest.measuredAt)}{contextLabels[latest.contextCode] ? ` · ${contextLabels[latest.contextCode]}` : ''}</p>
+              </>
+            ) : <p className="health-vital-card__label">Chưa có lần đo nào cho chỉ số này.</p>}
+          </div>
+          <HealthIllustration className="health-vital-card__art" kind={vitalCards[kind].art} />
+          {latest?.assessment?.state === 'RED' && <p className="health-vital-card__hint">Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa</p>}
+          {kind === 'WEIGHT' && <p className="health-vital-card__hint">Nhập chiều cao (cm) để tự động tính chỉ số BMI.</p>}
         </aside>
       </div>
 
-      <div className="grid gap-3">
-        <h2 className="text-lg font-bold text-ink">Lịch sử chỉ số gần đây</h2>
+      <section className="health-sheet" aria-labelledby="health-sheet-title">
+        <header className="health-sheet__heading">
+          <div>
+            <h2 id="health-sheet-title" className="text-lg font-bold">Lịch sử chỉ số gần đây</h2>
+            <Link className="text-link inline-flex min-h-11 items-center gap-1.5" to="/patient/progress">
+              Xem biểu đồ tiến độ <ArrowUpRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+          <HealthIllustration kind="report" />
+        </header>
         {query.data.length === 0 ? (
-          <EmptyState message="Chưa có bản ghi chỉ số nào." />
-        ) : (() => {
-          const replacedIds = new Set(query.data.map(item => item.replacesId).filter((id): id is string => Boolean(id)))
-          return query.data.map(m => (
-            <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-paper p-4">
+          <div className="health-sheet__rows py-3"><EmptyState message="Chưa có bản ghi chỉ số nào." /></div>
+        ) : (
+          <ul className="health-sheet__rows">
+            {query.data.map(m => (
+            <li key={m.id} className="health-sheet__row">
               <div>
                 <p className="font-bold text-ink">
-                  {m.kind === 'BP' ? `Huyết áp ${m.value1}/${m.value2} mmHg`
-                    : m.kind === 'GLUCOSE' ? `Đường huyết ${m.value1} ${UNIT_LABELS[m.unit] ?? m.unit}`
-                    : `Cân nặng ${m.value1} kg${m.bmi ? ` (BMI ${m.bmi})` : ''}`}
+                  {vitalCards[m.kind].title} {measurementLabel(m)}
                 </p>
-                <p className="text-xs text-quiet">
-                  Bối cảnh: {ALL_CONTEXT_LABELS[m.contextCode] ?? m.contextCode} • Đo lúc: {new Date(m.measuredAt).toLocaleString('vi-VN')}
-                </p>
+                <p className="text-sm text-quiet">{formatVietnamDateTime(m.measuredAt)}{contextLabels[m.contextCode] ? ` · ${contextLabels[m.contextCode]}` : ''}</p>
                 {m.assessment?.state === 'RED' && (
                   <p className="mt-1 text-xs text-muted-foreground">
                     Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa
                   </p>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="health-sheet__actions">
                 {m.replacesId && <StatusBadge label="Bản thay thế" tone="info" />}
                 {replacedIds.has(m.id) && <StatusBadge label="Đã thay thế" tone="muted" />}
                 {m.assessment && (
                   <StatusBadge
-                    label={ASSESSMENT_LABELS[m.assessment.state] ?? m.assessment.state}
+                    label={assessmentLabels[m.assessment.state]}
                     tone={m.assessment.state === 'RED' ? 'danger' : m.assessment.state === 'WITHIN_CONFIG' ? 'success' : 'muted'}
                   />
                 )}
-                <Button variant="ghost" onClick={() => startReplace(m)}>
+                <Button variant="outline" onClick={() => { switchKind(m.kind, m); document.getElementById('vital-v1')?.focus() }}>
                   Thay thế
                 </Button>
               </div>
-            </div>
-          ))
-        })()}
-      </div>
+            </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </section>
   )
 }

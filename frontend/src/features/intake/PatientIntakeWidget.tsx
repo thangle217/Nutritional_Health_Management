@@ -19,7 +19,7 @@ export function PatientIntakeWidget() {
     <article className="flex flex-col justify-between gap-4 rounded-3xl border border-line bg-paper p-6 shadow-xs">
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2 text-xs font-bold tracking-wide text-pine uppercase">
+          <div className="inline-flex items-center gap-2 text-sm font-bold text-pine">
             <ClipboardList size={16} aria-hidden="true" />
             <span>Hồ sơ tiếp nhận</span>
           </div>

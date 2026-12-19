@@ -13,7 +13,6 @@ import {
   Unlock,
   UserCog,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -380,20 +379,11 @@ export function AdminUsersPage() {
     statusMutation.isPending || roleMutation.isPending || resetPasswordMutation.isPending
 
   return (
-    <div className="space-y-6 nc-fade-up">
+    <div className="min-w-0 space-y-6">
       {/* Header */}
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-line bg-paper p-6 shadow-xs">
+      <section className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-bold tracking-wider text-pine uppercase">
-            Quản trị tài khoản &amp; Phân quyền
-          </p>
-          <h1 className="mt-1 flex items-center gap-2 text-2xl font-extrabold text-ink">
-            <Users size={24} className="text-pine" aria-hidden="true" />
-            Quản lý Tài khoản Người dùng
-          </h1>
-          <p className="mt-1 text-sm text-quiet">
-            Cấp tài khoản nhân sự, khóa/mở khóa, đổi vai trò đồng bộ và ghi nhận đầy đủ vào nhật ký kiểm toán.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Quản lý tài khoản</h1>
         </div>
 
         <Button

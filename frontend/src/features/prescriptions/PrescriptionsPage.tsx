@@ -4,10 +4,13 @@ import { CalendarDays, ShieldAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { HealthIllustration } from '@/components/shared/HealthIllustration'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
+import { getActiveAssignments } from '@/features/assignments/api'
+import { todayVietnamIso } from '@/features/journals/api'
 import { apiClient, ApiError } from '@/services/apiClient'
 import { isValidPrescription } from './validation'
 
@@ -156,8 +159,14 @@ function DoctorPrescriptionEditor() {
   const [formError, setFormError] = useState<string | null>(null)
 
   const patientsQuery = useQuery({
-    queryKey: ['my-tracked-patients'],
-    queryFn: () => apiClient<{ content: DoctorPatientSummary[] }>('/doctors/me/patients?size=100'),
+    queryKey: ['prescription-patients', user?.role, user?.userId],
+    queryFn: async () => {
+      if (user?.role !== 'HEAD_DOCTOR') {
+        return apiClient<{ content: DoctorPatientSummary[] }>('/doctors/me/patients?size=100')
+      }
+      const assignments = await getActiveAssignments()
+      return { content: assignments.map(({ patientFullName, ...assignment }) => ({ ...assignment, fullName: patientFullName })) }
+    },
     refetchOnMount: 'always',
   })
 
@@ -648,65 +657,88 @@ function DoctorPrescriptionEditor() {
   )
 }
 
-export function PrescriptionsPage() {
-  const { user } = useAuth()
-  const patient = user?.role === 'PATIENT'
+const calendarNumber = new Intl.NumberFormat('vi-VN')
+
+function PatientPrescriptionCalendar() {
+  const [dayId, setDayId] = useState('')
   const query = useQuery({
     queryKey: ['prescription-calendar'],
     queryFn: () => apiClient<CalendarDayRow[]>('/prescriptions/my-calendar'),
-    enabled: Boolean(user) && patient,
   })
-  if (!patient) return <DoctorPrescriptionEditor />
   if (query.isLoading) return <LoadingState />
   if (query.error instanceof ApiError && query.error.response.status === 403) return <ForbiddenState />
   if (query.error) return <ErrorState message={(query.error as Error).message} onRetry={() => void query.refetch()} />
   const rows = query.data ?? []
+  const today = todayVietnamIso()
+  const selected = rows.find(row => row.dayId === dayId)
+    ?? rows.find(row => row.planDate === today)
+    ?? rows.find(row => row.displayState === 'ACTIVE' || row.displayState === 'PENDING_START')
+    ?? rows.at(-1)
   return (
     <section className="grid gap-5">
-      <header className="portal-banner">
-        <CalendarDays aria-hidden="true" className="text-pine" />
-        <div className="flex-1">
-          <h1 className="text-2xl font-extrabold text-ink">Thực đơn cá nhân</h1>
-          <p className="text-sm text-quiet">Xem lịch ăn uống và mục tiêu dinh dưỡng đã được bác sĩ ban hành.</p>
+      <header className="health-report-hero health-report-hero--meal">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Thực đơn cá nhân</h1>
+          <p className="mt-1 text-sm">Bữa ăn và mục tiêu dinh dưỡng theo ngày trong phiếu của bác sĩ.</p>
+          <Link className="health-report-hero__link" to="/patient/foods">Tra cứu món ăn</Link>
         </div>
+        <HealthIllustration kind="meal" />
       </header>
-      {rows.length === 0 ? (
+      {!selected ? (
         <EmptyState message="Chưa có phiếu chỉ định được ban hành." />
       ) : (
-        <div className="grid gap-3">
-          {rows.map(row => {
-            const dayItems = row.items ?? []
-            return (
-              <article className="feature-card grid gap-2" key={`${row.planDate}-${row.dayId}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-bold text-ink">Ngày {formatDateVi(row.planDate)}</h2>
-                  <StatusBadge
-                    label={STATUS_LABELS[row.displayState] ?? row.displayState}
-                    tone={row.displayState === 'ACTIVE' ? 'success' : row.displayState === 'PENDING_START' ? 'info' : 'muted'}
-                  />
-                </div>
-                <p className="text-sm text-quiet">
-                  Mục tiêu {Number(row.targetKcal)} kcal · Đạm {Number(row.proteinPercent)}% · Tinh bột {Number(row.carbPercent)}% · Chất béo {Number(row.fatPercent)}% · Nước {row.waterMl} ml
-                </p>
-                {dayItems.length > 0 && (
-                  <ul className="mt-1 grid gap-1.5 rounded-xl border border-line bg-cream-soft p-3 text-sm text-ink">
-                    {dayItems.map(it => (
-                      <li key={it.id} className="flex flex-wrap items-center justify-between gap-2">
-                        <span>
-                          <strong>{SLOT_LABELS[it.slot] ?? it.slot}:</strong> {it.foodName}
-                        </span>
-                        <span className="font-semibold text-pine tabular-nums">
-                          {Number(it.quantity)} {it.unit}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </article>
-            )
-          })}
-        </div>
+        <article className="feature-card grid gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="grid min-w-0 gap-1 text-sm font-semibold">
+              Ngày áp dụng
+              <select className={fieldInput} value={selected.dayId} onChange={event => setDayId(event.target.value)}>
+                {rows.map(row => <option key={row.dayId} value={row.dayId}>{formatDateVi(row.planDate)}</option>)}
+              </select>
+            </label>
+            <StatusBadge label={STATUS_LABELS[selected.displayState] ?? selected.displayState}
+              tone={selected.displayState === 'ACTIVE' ? 'success' : selected.displayState === 'PENDING_START' ? 'info' : 'muted'} />
+          </div>
+          <dl className="health-plan-targets">
+            <div>
+              <HealthIllustration kind="energy" /><dt>Mục tiêu năng lượng</dt><dd>{calendarNumber.format(selected.targetKcal)} kcal</dd>
+            </div>
+            <div>
+              <HealthIllustration kind="water" /><dt>Mục tiêu nước</dt><dd>{calendarNumber.format(selected.waterMl)} ml</dd>
+            </div>
+          </dl>
+          <section className="health-plan-macros">
+            <h2 className="font-bold">Tỷ lệ các chất dinh dưỡng</h2>
+            <div className="health-plan-macros__bar" aria-hidden="true">
+              <span style={{ width: `${selected.proteinPercent}%` }} />
+              <span style={{ width: `${selected.carbPercent}%` }} />
+              <span style={{ width: `${selected.fatPercent}%` }} />
+            </div>
+            <dl>
+              <div><dt>Đạm</dt><dd>{selected.proteinPercent}%</dd></div>
+              <div><dt>Tinh bột</dt><dd>{selected.carbPercent}%</dd></div>
+              <div><dt>Chất béo</dt><dd>{selected.fatPercent}%</dd></div>
+            </dl>
+          </section>
+          {selected.items && selected.items.length > 0 && (
+            <section className="grid gap-2">
+              <h2 className="font-bold">Món theo bữa</h2>
+              <ul className="divide-y divide-line rounded-xl border border-line bg-cream-soft px-3">
+                {selected.items.map(item => (
+                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span><strong>{SLOT_LABELS[item.slot] ?? item.slot}:</strong> {item.foodName}</span>
+                    <span className="font-semibold text-pine tabular-nums">{calendarNumber.format(item.quantity)} {item.unit.toLowerCase()}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </article>
       )}
     </section>
   )
+}
+
+export function PrescriptionsPage() {
+  const { user } = useAuth()
+  return user?.role === 'PATIENT' ? <PatientPrescriptionCalendar /> : <DoctorPrescriptionEditor />
 }

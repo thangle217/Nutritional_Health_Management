@@ -79,7 +79,7 @@ export function DoctorTrackingPausesPage() {
       setErrorsById(prev => ({ ...prev, [vars.id]: '' }))
       toast(
         vars.decision === 'APPROVED'
-          ? 'Đã duyệt tạm dừng theo dõi và giải phóng suất theo dõi.'
+          ? 'Đã duyệt tạm dừng theo dõi.'
           : 'Đã từ chối đơn tạm dừng.',
       )
       await refreshAll()
@@ -112,8 +112,8 @@ export function DoctorTrackingPausesPage() {
     onSuccess: async res => {
       toast(
         res.status === 'TRACKING'
-          ? `Đã phục hồi ca về Đang theo dõi (Suất #${res.activeSlot ?? '—'}).`
-          : 'Bác sĩ đã đủ 30/30 suất nên ca được chuyển sang Chờ suất.',
+          ? 'Bệnh nhân đã được tiếp tục theo dõi.'
+          : 'Bác sĩ đã đủ 30 ca đang theo dõi. Bệnh nhân tiếp tục chờ suất.',
       )
       await refreshAll()
     },
@@ -189,15 +189,9 @@ export function DoctorTrackingPausesPage() {
     <div className="space-y-6">
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-line bg-paper p-6 shadow-xs">
         <div>
-          <p className="text-xs font-bold tracking-wide text-pine uppercase">
-            Tạm dừng &amp; Phục hồi
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold text-ink">
-            Quản lý đơn tạm dừng theo dõi
-          </h1>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Tạm dừng theo dõi</h1>
           <p className="mt-1 text-sm text-quiet">
-            Duyệt yêu cầu tạm dừng của bệnh nhân, tạo tạm dừng khẩn cấp hoặc phục hồi ca đang tạm
-            dừng về trạng thái theo dõi.
+            Xem xét yêu cầu tạm dừng và tiếp tục theo dõi khi cần.
           </p>
         </div>
 
@@ -411,7 +405,7 @@ export function DoctorTrackingPausesPage() {
             </h2>
 
             {resumablePatients.length === 0 ? (
-              <EmptyState message="Không có ca nào đang tạm dừng hoặc chờ suất." />
+              <EmptyState message="Không có bệnh nhân đang tạm dừng hoặc chờ suất theo dõi." />
             ) : (
               <div className="grid gap-3">
                 {resumablePatients.map(p => (
@@ -437,7 +431,7 @@ export function DoctorTrackingPausesPage() {
                         </Button>
                       }
                       title="Phục hồi ca theo dõi?"
-                      description="Nếu bạn đang dưới 30 ca theo dõi, ca sẽ được cấp suất trống nhỏ nhất; nếu đủ 30/30, ca chuyển sang Chờ suất."
+                      description="Bệnh nhân tiếp tục được theo dõi nếu còn suất trống. Khi đã đủ 30 ca, bệnh nhân sẽ chờ suất."
                       confirmLabel="Phục hồi"
                       onConfirm={() => resumeMutation.mutate(p.assignmentId)}
                     />

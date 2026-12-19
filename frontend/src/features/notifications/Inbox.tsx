@@ -1,3 +1,4 @@
+import { HealthIllustration } from '@/components/shared/HealthIllustration'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, Check } from 'lucide-react'
@@ -78,17 +79,21 @@ export function Inbox() {
   })
   const error = query.error ?? mark.error
   if (error instanceof ApiError && error.response.status === 403) return <ForbiddenState home={user && roleHome[user.role] || '/'} />
-  return <section className="space-y-4 rounded-3xl border border-line bg-paper p-6">
-    <h1 className="flex items-center gap-2 text-2xl font-bold text-ink"><Bell aria-hidden="true" /> Hộp thông báo</h1>
+  return <section className="space-y-4">
+    <header className="border-b border-line pb-4">
+      <h1 className="health-page-title text-2xl font-bold text-ink">{user?.role === 'PATIENT' && <HealthIllustration kind="bell" />} Hộp thông báo</h1>
+    </header>
     {query.isLoading && <LoadingState />}
     {error && <ErrorState message={error.message} onRetry={() => { mark.reset(); void query.refetch() }} />}
     {query.data?.content.length === 0 && <EmptyState message="Bạn chưa có thông báo." />}
-    <ul className="divide-y divide-line">{query.data?.content.map(n => <li key={n.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+    {query.data && query.data.content.length > 0 && (
+      <ul className="divide-y divide-line rounded-xl border border-line bg-paper px-4 sm:px-5">{query.data.content.map(n => <li key={n.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
       <div><p className="font-semibold">{labels[n.kind] ?? 'Thông báo mới'}</p>
         <time className="text-sm text-quiet" dateTime={n.createdAt}>{formatVietnamDateTime(n.createdAt)}</time></div>
-      {n.readAt ? <span className="flex items-center gap-1 text-sm text-quiet"><Check size={15} /> Đã đọc</span>
+      {n.readAt ? <span className="flex items-center gap-1 text-sm text-quiet"><Check size={15} aria-hidden="true" /> Đã đọc</span>
         : <Button type="button" variant="outline" disabled={mark.isPending} onClick={() => mark.mutate(n.id)}>Đánh dấu đã đọc</Button>}
     </li>)}</ul>
+    )}
     {(page > 0 || query.data?.hasNext) && <nav className="flex gap-2" aria-label="Trang thông báo">
       <Button type="button" variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>Trang trước</Button>
       <Button type="button" variant="outline" disabled={!query.data?.hasNext} onClick={() => setPage(page + 1)}>Trang sau</Button>

@@ -42,7 +42,7 @@ export function Composer({ threadId, clinician, onSent }: { threadId: string; cl
   const errors = form.formState.errors
   return <form className="space-y-3 border-t border-line pt-4" onChange={() => { requestId.current = null; send.reset() }}
     onSubmit={form.handleSubmit(draft => send.mutate(draft))}>
-    <fieldset disabled={send.isPending} className="space-y-3">
+    <fieldset disabled={send.isPending} className="min-w-0 space-y-3">
       <label className="block text-sm font-semibold">Nội dung tin nhắn
         <textarea {...form.register('body')} rows={3} maxLength={4000} className="mt-1 block w-full rounded-xl border border-line bg-cream-soft p-3" />
       </label>

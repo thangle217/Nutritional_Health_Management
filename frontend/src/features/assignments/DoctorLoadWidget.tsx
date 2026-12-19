@@ -22,7 +22,7 @@ export function DoctorLoadWidget() {
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 text-xs font-bold tracking-wide text-pine uppercase">
             <Users size={16} aria-hidden="true" />
-            <span>Tải ca theo dõi</span>
+            <span>Số ca theo dõi</span>
           </div>
           {data && (
             <StatusBadge
@@ -61,7 +61,7 @@ export function DoctorLoadWidget() {
       </div>
 
       <p className="text-xs text-quiet">
-        Ca đang tạm dừng hoặc chờ suất không chiếm định mức 30 ca đang theo dõi.
+        Ca tạm dừng và ca chờ suất không tính vào giới hạn 30 ca đang theo dõi.
       </p>
     </article>
   )

@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { BookOpen, Calendar, ClipboardList, Heart, LayoutDashboard, LogOut, MessageCircle, TrendingUp, User, Utensils } from 'lucide-react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { Bell, BookOpen, Calendar, ClipboardList, Ellipsis, Heart, LayoutDashboard, LogOut, MessageCircle, TrendingUp, User, Utensils } from 'lucide-react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { Brand } from '@/components/Brand'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { WorkspaceMenu } from '@/components/shared/WorkspaceNavigation'
+import { WorkspaceOutlet } from '@/components/shared/WorkspaceOutlet'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { ApiError, logout } from '@/services/apiClient'
@@ -19,11 +21,19 @@ const dockLinks = [
   { to: '/patient/appointments', label: 'Lịch hẹn', shortLabel: 'Lịch hẹn', Icon: Calendar, end: false, fullOnly: false },
   { to: '/patient/chat', label: 'Tin nhắn', shortLabel: 'Tin nhắn', Icon: MessageCircle, end: false, fullOnly: true },
   { to: '/patient/profile', label: 'Hồ sơ', shortLabel: 'Hồ sơ', Icon: User, end: false, fullOnly: false },
+  { to: '/patient/notifications', label: 'Thông báo', shortLabel: 'Thông báo', Icon: Bell, end: false, fullOnly: false },
+  { to: '/patient/declarations', label: 'Bệnh lý và dị ứng', shortLabel: 'Khai báo', Icon: ClipboardList, end: false, fullOnly: true },
+  { to: '/patient/corrections', label: 'Sửa nhật ký đã gửi', shortLabel: 'Sửa nhật ký', Icon: BookOpen, end: false, fullOnly: true },
+  { to: '/patient/foods', label: 'Tra cứu món ăn', shortLabel: 'Tra cứu món', Icon: Utensils, end: false, fullOnly: true },
 ]
+
+const fullPrimary = ['/patient', '/patient/journal', '/patient/metrics', '/patient/appointments']
+const limitedPrimary = ['/patient', '/patient/intake', '/patient/appointments', '/patient/profile']
 
 export function PatientLayout() {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const toast = useToast()
   const [pending, setPending] = useState(false)
   const full = user?.portalAccess === 'FULL'
@@ -41,9 +51,14 @@ export function PatientLayout() {
   }
 
   const visibleDock = dockLinks.filter((item) => full || !item.fullOnly)
+  const mobilePaths = full ? fullPrimary : limitedPrimary
+  const desktopPaths = full ? [...fullPrimary, '/patient/prescription'] : limitedPrimary
+  const primaryMobile = mobilePaths.flatMap((path) => visibleDock.filter(({ to }) => to === path))
+  const primaryDesktop = desktopPaths.flatMap((path) => visibleDock.filter(({ to }) => to === path))
+  const showAccess = !full || pathname.replace(/\/$/, '') === '/patient'
 
   return (
-    <div className="page-frame portal-frame">
+    <div className="page-frame portal-frame nc-patient-portal">
       <a className="skip-link" href="#main-content">
         Đến nội dung
       </a>
@@ -53,29 +68,20 @@ export function PatientLayout() {
         <div className="shell flex items-center justify-between gap-3">
           <Brand to="/patient" />
 
-          <nav aria-label="Cổng bệnh nhân" className="patient-dock hidden max-w-[60vw] overflow-x-auto md:inline-flex">
-            {visibleDock.map(({ to, label, Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                title={label}
-                aria-label={label}
-                className={({ isActive }) => `patient-dock-item shrink-0 ${isActive ? 'active' : ''}`}
-              >
-                <Icon size={19} aria-hidden="true" />
-              </NavLink>
+          <nav aria-label="Cổng bệnh nhân" className="nc-patient-desktop">
+            {primaryDesktop.map(({ to, label, end }) => (
+              <NavLink key={to} to={to} end={end}>{label}</NavLink>
             ))}
+            <WorkspaceMenu label="Thêm" links={visibleDock.filter(({ to }) => !desktopPaths.includes(to))} />
           </nav>
 
           <div className="flex items-center gap-2.5">
             <div className="hidden text-right text-sm sm:block">
-              <p className="font-bold text-ink">{user?.fullName}</p>
-              <p className="text-xs font-semibold text-pine">Cổng bệnh nhân</p>
+              <p className="nc-patient-name font-bold">{user?.fullName}</p>
             </div>
             <ConfirmDialog
               trigger={
-                <Button type="button" variant="outline" disabled={pending}>
+                <Button type="button" variant="outline" disabled={pending} aria-label="Đăng xuất">
                   <LogOut size={16} aria-hidden="true" />
                   <span className="hidden sm:inline">Đăng xuất</span>
                 </Button>
@@ -89,48 +95,42 @@ export function PatientLayout() {
         </div>
       </header>
 
-      {/* Mobile Bottom Tab Bar with horizontal scroll so no item is dropped */}
-      <nav
-        aria-label="Điều hướng di động"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around gap-1 overflow-x-auto border-t border-white/10 bg-ink px-2 py-1.5 md:hidden"
-      >
-        {visibleDock.map(({ to, shortLabel, Icon, end }) => (
+      <nav aria-label="Điều hướng di động" className="nc-patient-mobile">
+        {primaryMobile.map(({ to, shortLabel, Icon, end }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
-            className={({ isActive }) => `mobile-bottom-item shrink-0 min-w-[3.75rem] ${isActive ? 'active' : ''}`}
+            className={({ isActive }) => `mobile-bottom-item ${isActive ? 'active' : ''}`}
           >
             <Icon size={17} aria-hidden="true" className="shrink-0" />
             <span className="mt-0.5 text-[10px] leading-tight font-bold whitespace-nowrap">{shortLabel}</span>
           </NavLink>
         ))}
+        <WorkspaceMenu label="Thêm" icon={Ellipsis} links={visibleDock.filter(({ to }) => !mobilePaths.includes(to))} />
       </nav>
 
       <main className="shell portal-main py-6" id="main-content">
-        <div className="portal-banner">
+        {showAccess && <div className="workspace-access">
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge label={full ? 'Cổng đầy đủ' : 'Cổng hạn chế'} tone={full ? 'success' : 'info'} />
             <p className="text-sm text-[#2A3F3A]">
               {full
-                ? 'Bạn đã được phân công bác sĩ theo dõi và mở toàn bộ tính năng điều trị.'
-                : 'Bạn sẽ có quyền truy cập đầy đủ sau khi hoàn tất xác minh và được phân công bác sĩ.'}
+                ? 'Bạn đã có bác sĩ theo dõi.'
+                : 'Hoàn tất tiếp nhận và chờ phân công bác sĩ để dùng các công cụ theo dõi.'}
             </p>
           </div>
           {!full && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button asChild variant="outline" className="min-h-9 px-3.5 py-1.5 text-xs">
-                <Link to="/onboarding">Hồ sơ ban đầu</Link>
+              <Button asChild variant="outline">
+                <Link to={user?.phoneVerified ? '/patient/intake' : '/verify-phone'}>
+                  {user?.phoneVerified ? 'Xem tiếp nhận' : 'Xác minh số điện thoại'}
+                </Link>
               </Button>
-              {!user?.phoneVerified && (
-                <Button asChild className="min-h-9 px-3.5 py-1.5 text-xs">
-                  <Link to="/verify-phone">Xác minh SĐT</Link>
-                </Button>
-              )}
             </div>
           )}
-        </div>
-        <Outlet />
+        </div>}
+        <WorkspaceOutlet links={visibleDock} />
       </main>
     </div>
   )

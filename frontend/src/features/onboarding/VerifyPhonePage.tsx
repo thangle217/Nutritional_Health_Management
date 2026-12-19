@@ -115,20 +115,10 @@ export function VerifyPhonePage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 nc-fade-up">
-      <section className="rounded-3xl bg-ink px-6 py-7 text-paper sm:px-8">
-        <p className="text-xs font-bold tracking-wider text-mint-glow uppercase">
-          Xác minh số điện thoại (UC-AUTH-04 · SCR-PUB-05B)
-        </p>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-          Xác minh số điện thoại qua SMS OTP
-        </h1>
-        <p className="mt-2 text-sm text-[#d5efe6]">
-          Số điện thoại đã xác minh là điều kiện bắt buộc để gửi Yêu cầu tiếp nhận hồ sơ và Đặt lịch khám trực tiếp tại cơ sở.
-        </p>
-      </section>
-
-      <section className="rounded-3xl border border-line bg-paper p-6 shadow-xs sm:p-8">
+    <div className="mx-auto max-w-2xl">
+      <section className="feature-card">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Xác minh số điện thoại</h1>
+        <p className="mb-4 mt-2 text-sm text-quiet">Bạn cần xác minh số điện thoại để gửi hồ sơ tiếp nhận hoặc đặt lịch khám.</p>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-cream-soft px-4 py-3.5">
           <div className="flex items-center gap-3">
             <span className="feature-icon">

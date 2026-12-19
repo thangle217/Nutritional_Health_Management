@@ -94,13 +94,13 @@ it('hides create form when an open intake exists and supports supplement and wit
 
   expect(await screen.findByText(/Trưởng khoa yêu cầu bổ sung thông tin/)).toBeInTheDocument()
   expect(screen.getByText(/Vui lòng đính kèm giấy ra viện/)).toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: 'Tạo yêu cầu tiếp nhận mới' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Yêu cầu tiếp nhận mới' })).not.toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Rút hồ sơ' }))
   await user.click(await screen.findByRole('button', { name: 'Xác nhận rút' }))
 
   await waitFor(() => {
-    expect(screen.getByRole('heading', { name: 'Tạo yêu cầu tiếp nhận mới' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Yêu cầu tiếp nhận mới' })).toBeInTheDocument()
   })
 })
 

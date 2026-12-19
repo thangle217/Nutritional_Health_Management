@@ -1,0 +1,58 @@
+.nc-public-header {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  border-bottom: 1px solid #ded5c4;
+  background: #faf6ee;
+}
+
+.nc-public-header__inner {
+  display: flex;
+  min-height: 4.625rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+}
+
+.nc-public-header.public-header { padding-block: 0; }
+
+.nc-public-header__sections {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2rem);
+}
+
+.nc-public-header__sections a,
+.nc-public-account__login {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: #123832;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.nc-public-header__sections a:hover,
+.nc-public-account__login:hover {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.nc-public-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem 1rem;
+}
+
+@media (max-width: 57rem) {
+  .nc-public-header__sections { display: none; }
+}
+
+@media (max-width: 28rem) {
+  .nc-public-header__inner { min-height: 4.125rem; gap: .25rem; }
+  .nc-public-header .brand { gap: .25rem; font-size: 1.1rem; }
+  .nc-public-header .brand-icon { width: 1.75rem; height: 1.75rem; }
+  .nc-public-account { gap: .45rem; }
+  .nc-public-account > a { padding-inline: .45rem; font-size: .8125rem; }
+}

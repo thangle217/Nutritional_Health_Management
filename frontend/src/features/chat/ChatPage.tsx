@@ -1,7 +1,8 @@
+import { HealthIllustration } from '@/components/shared/HealthIllustration'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
-import { AlertTriangle, Calendar, FileText, MessageCircle, Paperclip, Phone } from 'lucide-react'
+import { AlertTriangle, Calendar, FileText, Paperclip, Phone } from 'lucide-react'
 import { useAuth } from '@/app/authContext'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { Button } from '@/components/ui/button'
@@ -49,7 +50,7 @@ function ThreadPanel({ thread, userId, patient }: { thread: ChatThread; userId: 
   const query = useQuery({ queryKey: ['messages', thread.id, userId, page],
     queryFn: () => listMessages(thread.id, page), refetchInterval: 5000 })
   if (query.error) return <LoadError error={query.error} retry={() => void query.refetch()} />
-  return <section className="min-w-0 space-y-4 rounded-3xl border border-line bg-paper p-5">
+  return <section className="min-w-0 space-y-4 rounded-xl border border-line bg-paper p-4 sm:p-5">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-xl font-bold text-ink">{thread.peerName}</h2>
       {thread.callPhone && <a className="button button-outline" href={'tel:' + thread.callPhone}>
@@ -79,14 +80,14 @@ export function ChatPage() {
     queryFn: () => listThreads(page, patientId), refetchInterval: 5000 })
   const selected = query.data?.content.find(t => t.id === id) ?? query.data?.content[0]
   return <section className="space-y-4">
-    <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-ink p-6 text-paper">
-      <h1 className="flex items-center gap-3 text-2xl font-bold"><MessageCircle aria-hidden="true" /> Hội thoại tư vấn</h1>
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4 text-ink">
+      <h1 className="health-page-title text-2xl font-bold">{user?.role === 'PATIENT' && <HealthIllustration kind="chat" />} Hội thoại tư vấn</h1>
       <InboxLink />
     </header>
     {query.isLoading && <LoadingState />}
     {query.error ? <LoadError error={query.error} retry={() => void query.refetch()} /> :
       query.data && (selected && user ? <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <nav aria-label="Danh sách hội thoại" className="grid gap-2 rounded-3xl border border-line bg-paper p-4">
+        <nav aria-label="Danh sách hội thoại" className="grid gap-2 rounded-xl border border-line bg-paper p-3">
           {query.data.content.map(t => <button type="button" key={t.id} aria-pressed={selected.id === t.id}
             className="rounded-xl p-3 text-left text-ink aria-pressed:bg-cream" onClick={() => setId(t.id)}>
             <strong className="block">{t.peerName}</strong><span className="text-sm">{t.active ? 'Đang phụ trách' : 'Lịch sử chỉ đọc'}</span>
@@ -96,5 +97,5 @@ export function ChatPage() {
         </nav>
         <ThreadPanel key={selected.id} thread={selected} userId={user.userId} patient={user.role === 'PATIENT'} />
       </div> : <EmptyState message="Chưa có hội thoại cho phân công này." />)}
-  </section>
+    </section>
 }

@@ -1,3 +1,4 @@
+import { HealthIllustration } from '@/components/shared/HealthIllustration'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/app/authContext'
@@ -68,14 +69,15 @@ export function CorrectionRequestsPage() {
 
   return (
     <section className="grid gap-6">
-      <div className="rounded-2xl border border-line bg-paper p-5">
-        <h1 className="text-2xl font-extrabold">
-          {isPatient ? 'Yêu cầu hiệu chỉnh nhật ký sau 48 giờ' : 'Duyệt hiệu chỉnh nhật ký sau 48 giờ'}
+      <header className="border-b border-line pb-4">
+        <h1 className="health-page-title text-2xl font-extrabold">
+          {isPatient && <HealthIllustration kind="report" />}
+          {isPatient ? 'Yêu cầu hiệu chỉnh nhật ký' : 'Duyệt hiệu chỉnh nhật ký'}
         </h1>
         <p className="mt-1 text-sm text-quiet">
-          Áp dụng khi nhật ký đã vượt quá cửa sổ 48 giờ tự chỉnh sửa theo giờ Việt Nam.
+          Dùng cho nhật ký đã hết hạn tự chỉnh sửa 48 giờ.
         </p>
-      </div>
+      </header>
 
       {errorMsg && <p className="form-error" role="alert">{errorMsg}</p>}
 
@@ -91,8 +93,9 @@ export function CorrectionRequestsPage() {
             createMutation.mutate()
           }}
         >
-          <h2 className="text-lg font-bold">Tạo yêu cầu hiệu chỉnh mới</h2>
+          <h2 className="text-lg font-bold">Yêu cầu mới</h2>
           <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm font-semibold">Ngày nhật ký
             <input
               type="date"
               aria-label="Ngày nhật ký cần hiệu chỉnh"
@@ -100,19 +103,24 @@ export function CorrectionRequestsPage() {
               onChange={(e) => setJournalDate(e.target.value)}
               className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
             />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">Lý do
             <input
-              placeholder="Lý do cần hiệu chỉnh sau 48h..."
               value={patientReason}
               onChange={(e) => setPatientReason(e.target.value)}
               className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
             />
+            </label>
           </div>
-          <input
-            placeholder="Nội dung đề xuất chỉnh sửa (món ăn / lượng nước / kcal)..."
+          <label className="grid gap-1 text-sm font-semibold">Nội dung cần sửa
+          <textarea
+            rows={2}
+            placeholder="Ví dụ: thêm 250 ml nước vào bữa trưa"
             value={proposedNote}
             onChange={(e) => setProposedNote(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
+            className="rounded-lg border border-input bg-cream p-3 text-sm font-normal text-ink transition-colors focus:border-pine focus:bg-paper"
           />
+          </label>
           <div>
             <Button type="submit" disabled={createMutation.isPending}>Gửi bác sĩ duyệt</Button>
           </div>
@@ -138,12 +146,14 @@ export function CorrectionRequestsPage() {
               {item.response && <p className="text-sm text-ink">Phản hồi bác sĩ: {item.response}</p>}
               {!isPatient && item.status === 'OPEN' && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    placeholder="Nhập phản hồi duyệt/từ chối..."
-                    value={reviewResponses[item.id] ?? ''}
-                    onChange={(e) => setReviewResponses(prev => ({ ...prev, [item.id]: e.target.value }))}
-                    className="min-h-10 flex-1 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
-                  />
+                  <label className="grid min-w-48 flex-1 gap-1 text-sm font-semibold">
+                    Phản hồi cho bệnh nhân
+                    <textarea rows={2}
+                      value={reviewResponses[item.id] ?? ''}
+                      onChange={(e) => setReviewResponses(prev => ({ ...prev, [item.id]: e.target.value }))}
+                      className="rounded-lg border border-input bg-cream p-3 text-sm font-normal text-ink transition-colors focus:border-pine focus:bg-paper"
+                    />
+                  </label>
                   <Button
                     disabled={reviewMutation.isPending}
                     onClick={() => reviewMutation.mutate({

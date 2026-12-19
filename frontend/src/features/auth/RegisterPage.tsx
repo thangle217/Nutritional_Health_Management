@@ -20,7 +20,7 @@ export function RegisterPage() {
   const [failure, setFailure] = useState<unknown>(null)
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) })
 
-  return <AuthCard title="Tạo tài khoản bệnh nhân" description="Sau khi đăng ký, bạn sẽ nhận mã xác minh qua email.">
+  return <AuthCard title="Đăng ký" description="Tạo tài khoản bệnh nhân. Mã xác minh sẽ được gửi qua email.">
     <form noValidate onSubmit={handleSubmit(async body => {
       setFailure(null)
       try {
@@ -30,11 +30,11 @@ export function RegisterPage() {
     })}>
       <FormField label="Họ và tên" autoComplete="name" {...register('fullName')} error={errors.fullName?.message} />
       <FormField label="Email" type="email" autoComplete="email" {...register('email')} error={errors.email?.message} />
-      <FormField label="Số điện thoại (gồm mã quốc gia)" type="tel" autoComplete="tel" {...register('phone')} error={errors.phone?.message} />
-      <FormField label="Mật khẩu" type="password" autoComplete="new-password" {...register('password')} error={errors.password?.message} />
+      <FormField label="Số điện thoại" type="tel" autoComplete="tel" hint="Gồm mã quốc gia, ví dụ +84901234567." {...register('phone')} error={errors.phone?.message} />
+      <FormField label="Mật khẩu" type="password" autoComplete="new-password" hint="Ít nhất 8 ký tự." {...register('password')} error={errors.password?.message} />
       <FormFailure error={failure} />
       <Button className="w-full" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Đang đăng ký…' : 'Đăng ký'}</Button>
     </form>
-    <p className="mt-5 text-sm">Đã có tài khoản? <Link className="text-link" to="/login">Đăng nhập</Link></p>
+    <p className="nc-auth-secondary">Đã có tài khoản? <Link className="text-link" to="/login">Đăng nhập</Link></p>
   </AuthCard>
 }

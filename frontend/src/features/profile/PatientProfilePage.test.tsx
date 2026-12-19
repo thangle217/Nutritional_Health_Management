@@ -95,7 +95,7 @@ it('loads profile, updates basic information, and shows read-only clinical decla
     </QueryClientProvider>,
   )
 
-  expect(await screen.findByDisplayValue('BN-000001')).toBeVisible()
+  expect(await screen.findByText('BN-000001')).toBeVisible()
   expect(screen.getByTestId('profile-bmi-value')).toHaveTextContent('25.78 kg/m²')
 
   const addressInput = screen.getByLabelText('Địa chỉ')

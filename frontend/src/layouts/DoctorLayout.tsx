@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { Activity, AlertTriangle, BarChart3, Calendar, ClipboardList, FileText, LayoutDashboard, LogOut, MessageCircle, PauseCircle, SlidersHorizontal, Users } from 'lucide-react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { Activity, AlertTriangle, BarChart3, Bell, Calendar, ClipboardList, FileText, LayoutDashboard, LogOut, MessageCircle, PauseCircle, SlidersHorizontal } from 'lucide-react'
+import { useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
+import { Brand } from '@/components/Brand'
 import { ChangePasswordDialog } from '@/components/shared/ChangePasswordDialog'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { WorkspaceOutlet } from '@/components/shared/WorkspaceOutlet'
+import { StaffNavigation } from '@/components/shared/WorkspaceNavigation'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { ApiError, logout } from '@/services/apiClient'
-import { DOCTOR_CASE_LIMIT } from '@/utils/format'
 
 const doctorNav = [
   { to: '/doctor', label: 'Tổng quan theo dõi', Icon: LayoutDashboard, end: true },
@@ -15,11 +17,12 @@ const doctorNav = [
   { to: '/doctor/prescriptions', label: 'Phiếu thực đơn', Icon: FileText, end: false },
   { to: '/doctor/templates', label: 'Thực đơn mẫu', Icon: Activity, end: false },
   { to: '/doctor/foods', label: 'Kho món ăn', Icon: Activity, end: false },
-  { to: '/doctor/corrections', label: 'Hiệu chỉnh 48h', Icon: SlidersHorizontal, end: false },
+  { to: '/doctor/corrections', label: 'Sửa nhật ký', Icon: SlidersHorizontal, end: false },
   { to: '/doctor/alerts', label: 'Cảnh báo chỉ số', Icon: AlertTriangle, end: false },
   { to: '/doctor/tracking-pauses', label: 'Tạm dừng theo dõi', Icon: PauseCircle, end: false },
   { to: '/doctor/appointments', label: 'Lịch hẹn khám', Icon: Calendar, end: false },
   { to: '/doctor/chat', label: 'Hội thoại bệnh nhân', Icon: MessageCircle, end: false },
+  { to: '/doctor/notifications', label: 'Thông báo', Icon: Bell, end: false },
   { to: '/doctor/reports', label: 'Báo cáo', Icon: BarChart3, end: false },
 ]
 
@@ -46,21 +49,15 @@ export function DoctorLayout() {
       <a className="skip-link" href="#main-content">
         Đến nội dung
       </a>
-      <div className="mx-auto grid max-w-7xl overflow-hidden rounded-3xl border border-input bg-cream shadow-xl lg:grid-cols-12">
+      <div className="mx-auto grid min-h-[760px] max-w-7xl rounded-2xl border border-line bg-cream lg:grid-cols-[14.5rem_minmax(0,1fr)]">
         {/* Two-tone Sidebar (#1E5F54 upper / #123832 lower) */}
-        <aside className="flex min-w-0 flex-col lg:col-span-3">
-          <div className="space-y-3 bg-pine p-4 text-paper sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="grid size-9 place-items-center rounded-full bg-paper text-sm font-extrabold text-ink">
-                  N
-                </span>
-                <span className="text-lg font-extrabold tracking-tight">NutriCare BS</span>
-              </div>
+        <aside className="nc-doctor-sidebar flex min-w-0 flex-col">
+          <div className="space-y-2 bg-pine p-4 text-paper sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="nc-staff-brand"><Brand to="/doctor" /></div>
               <div className="flex items-center gap-1.5 lg:hidden">
                 <ChangePasswordDialog
-                  label="Đổi MK"
-                  triggerClassName="inline-flex min-h-9 items-center gap-1 rounded-full border border-white/25 bg-white/12 px-3 py-1.5 text-xs font-bold text-paper transition hover:bg-white/25"
+                  triggerClassName="nc-account-action"
                 />
                 <ConfirmDialog
                   trigger={
@@ -68,10 +65,10 @@ export function DoctorLayout() {
                       type="button"
                       variant="outline"
                       disabled={pending}
-                      className="min-h-9 rounded-full border-white/25 bg-white/15 px-3 py-1.5 text-xs text-paper hover:bg-white/25"
+                      className="nc-account-action"
                     >
                       <LogOut size={14} aria-hidden="true" />
-                      <span>Thoát</span>
+                      <span>Đăng xuất</span>
                     </Button>
                   }
                   title="Đăng xuất khỏi NutriCare?"
@@ -81,47 +78,23 @@ export function DoctorLayout() {
                 />
               </div>
             </div>
-            <div className="rounded-2xl border border-white/15 bg-white/10 p-3">
-              <div className="text-xs font-semibold text-[#D5EFE6]">Bác sĩ phụ trách</div>
-              <div className="mt-0.5 truncate text-sm font-bold text-white">{user?.fullName ?? 'Cổng bác sĩ'}</div>
-              <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[#A7DFCE]">
-                <Users size={13} aria-hidden="true" />
-                <span>Định mức tối đa: {DOCTOR_CASE_LIMIT} ca</span>
-              </div>
-            </div>
+            <p className="break-words text-sm font-semibold text-paper">{user?.fullName}</p>
           </div>
 
-          <div className="flex flex-1 flex-col justify-between gap-4 bg-ink p-4 text-paper">
-            <nav aria-label="Cổng bác sĩ" className="flex gap-1.5 overflow-x-auto lg:flex-col lg:overflow-x-visible">
-              {doctorNav.map(({ to, label, Icon, end }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={end}
-                  className={({ isActive }) =>
-                    `flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap transition lg:w-full ${
-                      isActive ? 'bg-pine text-white shadow-xs' : 'text-[#D5EFE6] hover:bg-white/10'
-                    }`
-                  }
-                >
-                  <Icon size={16} aria-hidden="true" />
-                  <span>{label}</span>
-                </NavLink>
-              ))}
-            </nav>
+          <div className="flex flex-1 flex-col justify-between gap-4 bg-ink p-3 text-paper">
+            <StaffNavigation label="Cổng bác sĩ" links={doctorNav} vertical />
 
-            <div className="hidden flex-col gap-2 border-t border-white/10 pt-3 lg:flex">
-              <span className="text-xs font-semibold text-[#A7DFCE]">Cổng bác sĩ • Tối đa {DOCTOR_CASE_LIMIT} ca</span>
+            <div className="hidden flex-col gap-2.5 border-t border-white/10 pt-4 lg:flex">
               <div className="flex flex-wrap items-center gap-2">
                 <ChangePasswordDialog
-                  triggerClassName="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-paper transition hover:bg-white/20"
+                  triggerClassName="nc-account-action"
                 />
                 <ConfirmDialog
                   trigger={
                     <button
                       type="button"
                       disabled={pending}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-bold text-paper transition hover:bg-white/20"
+                      className="nc-account-action"
                     >
                       <LogOut size={14} aria-hidden="true" />
                       <span>Đăng xuất</span>
@@ -137,8 +110,8 @@ export function DoctorLayout() {
           </div>
         </aside>
 
-        <main className="min-w-0 p-5 sm:p-8 lg:col-span-9" id="main-content">
-          <Outlet />
+        <main className="min-w-0 p-4 sm:p-7" id="main-content">
+          <WorkspaceOutlet links={doctorNav} />
         </main>
       </div>
     </div>

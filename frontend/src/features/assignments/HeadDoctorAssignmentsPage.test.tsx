@@ -45,7 +45,7 @@ function jsonResponse(data: unknown, status = 200) {
 const doctorId = '22222222-2222-4222-8222-222222222222'
 const patientId = '11111111-1111-4111-8111-111111111111'
 
-it('displays doctor loads and exact BR-01 error message on 409 DOCTOR_CAPACITY_FULL', async () => {
+it('displays doctor loads and a clear message when a doctor has reached the 30-case limit', async () => {
   const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input)
     if (url.endsWith('/head-doctor/doctors-load')) {
@@ -100,7 +100,7 @@ it('displays doctor loads and exact BR-01 error message on 409 DOCTOR_CAPACITY_F
 
   await waitFor(() => {
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Bác sĩ đã đạt giới hạn tối đa 30 ca TRACKING theo BR-01; vui lòng chọn bác sĩ khác hoặc giữ ở WAITING_CAPACITY.',
+      'Bác sĩ đã đủ 30 ca đang theo dõi. Hãy chọn bác sĩ khác hoặc để bệnh nhân chờ suất.',
     )
   })
 })

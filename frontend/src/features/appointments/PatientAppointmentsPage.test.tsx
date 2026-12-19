@@ -122,10 +122,10 @@ it('keeps REQUESTED out of official schedule and lets patient accept proposed sl
   renderPage({ phoneVerified: true })
 
   expect(
-    await screen.findByText('Chưa có lịch hẹn nào được xác nhận chính thức (CONFIRMED).'),
+    await screen.findByText('Chưa có lịch nào được xác nhận.'),
   ).toBeInTheDocument()
   expect(
-    screen.getByText('Đã nhận yêu cầu (chưa tính là lịch hẹn chính thức).'),
+    screen.getByText('Chờ xác nhận'),
   ).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Đồng ý khung giờ mới' }))

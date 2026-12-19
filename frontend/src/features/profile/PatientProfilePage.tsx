@@ -1,10 +1,10 @@
+import { HealthIllustration } from '@/components/shared/HealthIllustration'
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ClipboardList,
   KeyRound,
-  MailCheck,
   PhoneCall,
   Save,
   Scale,
@@ -219,21 +219,16 @@ export function PatientProfilePage() {
   const bmiMeta = bmiClassification(liveBmi)
 
   return (
-    <div className="space-y-6 nc-fade-up">
-      {/* Header Summary */}
-      <section className="rounded-3xl bg-ink px-6 py-7 text-paper sm:px-8">
+    <div className="space-y-5">
+      <header className="border-b border-line pb-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <p className="text-xs font-bold tracking-wider text-mint-glow uppercase">
-              Hồ sơ cá nhân
-            </p>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              {current.fullName}
-            </h1>
-            <p className="text-sm text-[#d5efe6]">
-              Mã bệnh nhân: <strong className="text-paper">{current.formattedPatientCode ?? '—'}</strong>
-              {' · '}
-              Ngày tham gia: <strong className="text-paper">{formatVietnamDate(current.joinedOn)}</strong>
+            <h1 className="health-page-title text-2xl font-extrabold text-ink"><HealthIllustration kind="profile" /> Hồ sơ cá nhân</h1>
+            <p className="font-semibold text-ink">{current.fullName}</p>
+            <p className="text-sm text-quiet">
+              Mã bệnh nhân <strong className="text-ink">{current.formattedPatientCode ?? '—'}</strong>
+              {' · Tham gia ngày '}
+              <strong className="text-ink">{formatVietnamDate(current.joinedOn)}</strong>
             </p>
           </div>
 
@@ -243,15 +238,15 @@ export function PatientProfilePage() {
               tone={current.emailVerified ? 'success' : 'warning'}
             />
             <StatusBadge
-              label={current.phoneVerified ? 'SĐT đã xác minh' : 'SĐT chưa xác minh'}
+              label={current.phoneVerified ? 'Điện thoại đã xác minh' : 'Điện thoại chưa xác minh'}
               tone={current.phoneVerified ? 'success' : 'warning'}
             />
-            <Button asChild variant="outline" className="min-h-9 border-white/25 bg-white/10 px-4 py-1.5 text-xs text-paper hover:bg-white/20 hover:text-paper">
-              <Link to="/onboarding">Mở bảng hỏi ban đầu</Link>
+            <Button asChild variant="outline">
+              <Link to="/onboarding">Bảng hỏi ban đầu</Link>
             </Button>
           </div>
         </div>
-      </section>
+      </header>
 
       {!current.phoneVerified && (
         <div
@@ -263,12 +258,12 @@ export function PatientProfilePage() {
             <div>
               <p className="font-bold">Số điện thoại ({current.phone}) chưa được xác minh</p>
               <p className="mt-0.5">
-                Xác minh SĐT qua SMS OTP để mở quyền nộp hồ sơ tiếp nhận và đặt lịch khám trực tiếp.
+                Xác minh để nộp hồ sơ tiếp nhận và đặt lịch khám.
               </p>
             </div>
           </div>
           <Button asChild variant="outline" className="min-h-9 px-4 py-1.5 text-xs">
-            <Link to="/verify-phone?next=%2Fpatient%2Fprofile">Xác minh SĐT ngay</Link>
+              <Link to="/verify-phone?next=%2Fpatient%2Fprofile">Xác minh số điện thoại</Link>
           </Button>
         </div>
       )}
@@ -277,11 +272,21 @@ export function PatientProfilePage() {
       <div
         role="tablist"
         aria-label="Phân mục hồ sơ cá nhân"
-        className="inline-flex flex-wrap gap-2 rounded-2xl border border-line bg-paper p-1.5"
+        className="inline-flex flex-wrap gap-1 rounded-xl border border-line bg-paper p-1"
+        onKeyDown={event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+          event.preventDefault()
+          const next = event.key === 'Home' || (event.key !== 'End' && activeTab === 'declarations') ? 'basic' : 'declarations'
+          setActiveTab(next)
+          event.currentTarget.querySelector<HTMLButtonElement>(`#profile-tab-${next}`)?.focus()
+        }}
       >
         <button
           type="button"
           role="tab"
+          id="profile-tab-basic"
+          aria-controls="profile-panel"
+          tabIndex={activeTab === 'basic' ? 0 : -1}
           aria-selected={activeTab === 'basic'}
           onClick={() => setActiveTab('basic')}
           className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${
@@ -294,6 +299,9 @@ export function PatientProfilePage() {
         <button
           type="button"
           role="tab"
+          id="profile-tab-declarations"
+          aria-controls="profile-panel"
+          tabIndex={activeTab === 'declarations' ? 0 : -1}
           aria-selected={activeTab === 'declarations'}
           onClick={() => setActiveTab('declarations')}
           className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${
@@ -306,13 +314,10 @@ export function PatientProfilePage() {
       </div>
 
       {activeTab === 'basic' ? (
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div role="tabpanel" id="profile-panel" aria-labelledby="profile-tab-basic" className="grid gap-5 lg:grid-cols-12">
           {/* Basic Profile Form */}
           <section className="rounded-3xl border border-line bg-paper p-6 shadow-xs sm:p-8 lg:col-span-8">
-            <h2 className="text-lg font-bold text-ink">Thông tin cá nhân &amp; Chỉ số cơ sở</h2>
-            <p className="mt-1 text-sm text-quiet">
-              Mã bệnh nhân và ngày tham gia được hệ thống giữ cố định. Bạn có thể cập nhật thông tin liên hệ, mục tiêu và chiều cao/cân nặng nền.
-            </p>
+            <h2 className="text-lg font-bold text-ink">Thông tin cá nhân</h2>
 
             {profileError && (
               <div role="alert" className="form-error mt-4">
@@ -325,28 +330,6 @@ export function PatientProfilePage() {
               className="mt-5 grid gap-4 sm:grid-cols-2"
               onSubmit={profileForm.handleSubmit(values => updateMutation.mutate(values))}
             >
-              <div className="form-field">
-                <label htmlFor="profile-code">Mã bệnh nhân</label>
-                <input
-                  id="profile-code"
-                  type="text"
-                  readOnly
-                  value={current.formattedPatientCode ?? '—'}
-                  className="cursor-not-allowed opacity-75"
-                />
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="profile-joined">Ngày tham gia</label>
-                <input
-                  id="profile-joined"
-                  type="text"
-                  readOnly
-                  value={formatVietnamDate(current.joinedOn)}
-                  className="cursor-not-allowed opacity-75"
-                />
-              </div>
-
               <div className="form-field">
                 <label htmlFor="profile-email">Email tài khoản</label>
                 <input
@@ -518,22 +501,15 @@ export function PatientProfilePage() {
                   {liveBmi != null ? `${liveBmi.toFixed(2)} kg/m²` : '—'}
                 </p>
               </div>
-              <div className="flex items-center justify-between text-xs text-[#d5efe6]">
-                <span className="inline-flex items-center gap-1.5">
-                  <MailCheck size={14} aria-hidden="true" />
-                  Email: {current.emailVerified ? 'Đã xác minh' : 'Chưa xác minh'}
-                </span>
-                <span>SĐT: {current.phoneVerified ? 'Đã xác minh' : 'Chưa xác minh'}</span>
-              </div>
             </section>
 
-            <section className="rounded-3xl border border-line bg-paper p-6 shadow-xs">
-              <div className="flex items-center gap-2">
+            <details className="rounded-xl border border-line bg-paper p-5">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-bold text-ink">
                 <KeyRound size={18} className="text-pine" aria-hidden="true" />
-                <h2 className="text-base font-bold text-ink">Đổi mật khẩu</h2>
-              </div>
-              <p className="mt-1 text-xs text-quiet">
-                Sau khi đổi mật khẩu, toàn bộ phiên đăng nhập cũ sẽ được thu hồi để bảo mật tài khoản.
+                Đổi mật khẩu
+              </summary>
+              <p className="mt-1 text-sm text-quiet">
+                Bạn sẽ cần đăng nhập lại sau khi đổi mật khẩu.
               </p>
 
               {passwordError && (
@@ -593,16 +569,16 @@ export function PatientProfilePage() {
                   {passwordMutation.isPending ? 'Đang cập nhật…' : 'Cập nhật mật khẩu'}
                 </Button>
               </form>
-            </section>
+            </details>
           </div>
         </div>
       ) : (
-        <section className="rounded-3xl border border-line bg-paper p-6 shadow-xs sm:p-8">
+        <section role="tabpanel" id="profile-panel" aria-labelledby="profile-tab-declarations" className="rounded-xl border border-line bg-paper p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-ink">Khai báo Bệnh lý &amp; Dị ứng</h2>
               <p className="mt-1 text-sm text-quiet">
-                Trạng thái xác nhận lâm sàng do bác sĩ phụ trách duyệt. Bệnh nhân không tự chuyển trạng thái xác nhận.
+                Bác sĩ phụ trách xác nhận các khai báo của bạn.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

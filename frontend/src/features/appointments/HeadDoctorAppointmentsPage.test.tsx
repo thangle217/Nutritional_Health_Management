@@ -113,7 +113,7 @@ it('validates NEEDS_INFORMATION response and confirms appointment', async () => 
   await user.type(screen.getByLabelText('Bắt đầu xác nhận / đề xuất'), '2026-12-15T09:00')
   await user.type(screen.getByLabelText('Kết thúc'), '2026-12-15T09:30')
   await user.selectOptions(screen.getByLabelText('Bác sĩ phụ trách'), doctorId)
-  await user.click(screen.getByRole('button', { name: 'Xác nhận (CONFIRMED)' }))
+  await user.click(screen.getByRole('button', { name: 'Xác nhận lịch' }))
 
   await waitFor(() => {
     expect(screen.getByText('Không có lịch khám nào trong trạng thái đã chọn.')).toBeInTheDocument()

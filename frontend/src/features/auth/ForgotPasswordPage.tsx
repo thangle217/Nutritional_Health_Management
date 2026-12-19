@@ -22,7 +22,10 @@ export function ForgotPasswordPage() {
     defaultValues: { email: '', code: '', newPassword: '' },
   })
 
-  return <AuthCard title="Đặt lại mật khẩu" description="Nhập email dùng để đăng nhập NutriCare.">
+  return <AuthCard
+    title="Đặt lại mật khẩu"
+    description={sent ? 'Nhập mã 6 chữ số trong email rồi chọn mật khẩu mới.' : 'Nhập email bạn đã dùng để đăng ký tài khoản.'}
+  >
     <form noValidate onSubmit={handleSubmit(async data => {
       setFailure(null)
       try {
@@ -46,12 +49,12 @@ export function ForgotPasswordPage() {
     })}>
       <FormField label="Email" type="email" autoComplete="email" readOnly={sent} {...register('email')} error={errors.email?.message} />
       {sent && <>
-        <FormField label="Mã xác minh" inputMode="numeric" autoComplete="one-time-code" maxLength={6} {...register('code')} error={errors.code?.message} />
-        <FormField label="Mật khẩu mới" type="password" autoComplete="new-password" {...register('newPassword')} error={errors.newPassword?.message} />
+        <FormField label="Mã xác minh" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus {...register('code')} error={errors.code?.message} />
+        <FormField label="Mật khẩu mới" type="password" autoComplete="new-password" hint="Ít nhất 8 ký tự." {...register('newPassword')} error={errors.newPassword?.message} />
       </>}
       <FormFailure error={failure} />
       <Button className="w-full" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Đang xử lý…' : sent ? 'Đặt lại mật khẩu' : 'Gửi mã xác minh'}</Button>
     </form>
-    <p className="mt-5"><Link className="text-link" to="/login">Về đăng nhập</Link></p>
+    <p className="nc-auth-secondary"><Link className="text-link" to="/login">Về trang đăng nhập</Link></p>
   </AuthCard>
 }

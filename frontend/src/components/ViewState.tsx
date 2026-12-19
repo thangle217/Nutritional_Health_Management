@@ -19,3 +19,14 @@ export function ForbiddenState({ home = '/' }: { home?: string }) {
   return <div className="view-state" role="alert"><ShieldAlert aria-hidden="true" /><h1 className="text-xl font-bold">Bạn không có quyền truy cập</h1>
     <Button asChild variant="outline"><Link to={home}>Về trang chính</Link></Button></div>
 }
+
+export function NotFoundState({ home = '/' }: { home?: string }) {
+  return (
+    <section className="view-state">
+      <h1 className="text-xl font-bold">Không tìm thấy trang</h1>
+      <Button asChild variant="outline">
+        <Link to={home}>{home === '/' ? 'Về trang chủ' : 'Về tổng quan'}</Link>
+      </Button>
+    </section>
+  )
+}

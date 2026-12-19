@@ -32,18 +32,19 @@ export function LoginPage() {
     return <Navigate replace to={match ? from : home} />
   }
 
-  return <AuthCard title="Đăng nhập" description="Truy cập cổng NutriCare của bạn.">
+  return <AuthCard title="Đăng nhập">
     <form noValidate onSubmit={handleSubmit(async data => {
       setFailure(null)
       try { await login(data) } catch (error) { setFailure(error) }
     })}>
       <FormField label="Email" type="email" autoComplete="username" {...register('email')} error={errors.email?.message} />
       <FormField label="Mật khẩu" type="password" autoComplete="current-password" {...register('password')} error={errors.password?.message} />
+      <Link className="text-link nc-auth-recovery" to="/forgot-password">Quên mật khẩu?</Link>
       <FormFailure error={failure} />
       {failure instanceof ApiError && failure.response.code === 'EMAIL_NOT_VERIFIED' &&
         <Button type="button" variant="outline" onClick={() => navigate('/verify-email', { state: { email: getValues('email') } })}>Xác minh email</Button>}
       <Button className="w-full" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Đang đăng nhập…' : 'Đăng nhập'}</Button>
     </form>
-    <div className="auth-links"><Link className="text-link" to="/forgot-password">Quên mật khẩu?</Link><Link className="text-link" to="/register">Tạo tài khoản</Link></div>
+    <p className="nc-auth-secondary">Chưa có tài khoản? <Link className="text-link" to="/register">Đăng ký</Link></p>
   </AuthCard>
 }
