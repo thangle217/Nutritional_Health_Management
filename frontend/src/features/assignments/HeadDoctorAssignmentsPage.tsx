@@ -20,7 +20,7 @@ import {
 type AssignmentMode = 'NEW' | 'TRANSFER'
 
 const CAPACITY_FULL_MESSAGE =
-  'Bác sĩ đã đạt giới hạn tối đa 30 ca TRACKING theo BR-01; vui lòng chọn bác sĩ khác hoặc giữ ở WAITING_CAPACITY.'
+  'Bác sĩ đã đủ 30 ca đang theo dõi. Hãy chọn bác sĩ khác hoặc để bệnh nhân chờ suất.'
 
 const ASSIGNMENT_STATUS_LABELS: Record<string, string> = {
   TRACKING: 'Đang theo dõi',
@@ -76,8 +76,8 @@ export function HeadDoctorAssignmentsPage() {
       setSelectedDoctorId('')
       toast(
         res.transferred
-          ? `Đã điều chuyển bệnh nhân sang bác sĩ mới (Slot #${res.activeSlot ?? '—'}).`
-          : `Đã phân công bác sĩ thành công (Slot #${res.activeSlot ?? '—'}).`,
+          ? 'Đã điều chuyển bệnh nhân sang bác sĩ mới.'
+          : 'Đã phân công bác sĩ.',
       )
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['doctors-load'] }),
@@ -112,8 +112,8 @@ export function HeadDoctorAssignmentsPage() {
     onSuccess: async res => {
       toast(
         res.status === 'TRACKING'
-          ? `Đã phục hồi ca về TRACKING (Slot #${res.activeSlot ?? '—'}).`
-          : 'Bác sĩ đã đủ 30/30 suất nên ca chuyển sang WAITING_CAPACITY.',
+          ? 'Bệnh nhân đã được tiếp tục theo dõi.'
+          : 'Bác sĩ đã đủ 30 ca đang theo dõi. Bệnh nhân tiếp tục chờ suất.',
       )
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['doctors-load'] }),
@@ -197,14 +197,9 @@ export function HeadDoctorAssignmentsPage() {
   return (
     <div className="space-y-6">
       <section className="rounded-3xl border border-line bg-paper p-6 shadow-xs">
-        <p className="text-xs font-bold tracking-wide text-pine uppercase">
-          Phân công &amp; Điều chuyển
-        </p>
-        <h1 className="mt-1 text-2xl font-extrabold text-ink">
-          Điều phối 30 ca theo dõi bác sĩ điều trị
-        </h1>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Phân công bác sĩ</h1>
         <p className="mt-1 text-sm text-quiet">
-          Mỗi bác sĩ chỉ phụ trách tối đa 30 suất theo dõi cùng lúc. Hệ thống tự động khóa xử lý đồng thời để tránh vượt định mức.
+          Phân công hoặc điều chuyển bệnh nhân. Mỗi bác sĩ có thể theo dõi tối đa 30 ca cùng lúc.
         </p>
         <Link className="button button-outline mt-3" to="/head-doctor/notifications">Hộp thông báo</Link>
       </section>
@@ -430,7 +425,7 @@ export function HeadDoctorAssignmentsPage() {
                     description={
                       mode === 'TRANSFER'
                         ? 'Ca cũ sẽ chuyển sang ENDED, bác sĩ cũ nhận 403 với hồ sơ/chat và hệ thống tạo Conversation mới với bác sĩ tiếp nhận.'
-                        : 'Hệ thống sẽ cấp suất TRACKING (1..30) và mở hội thoại tư vấn cho bệnh nhân.'
+                        : 'Bệnh nhân được phân công bác sĩ và có thể mở hội thoại tư vấn.'
                     }
                     confirmLabel="Xác nhận"
                     onConfirm={handleConfirmAssign}
@@ -524,7 +519,7 @@ export function HeadDoctorAssignmentsPage() {
                               </Button>
                             }
                             title="Phục hồi ca theo dõi?"
-                            description="Nếu bác sĩ đang dưới 30 ca TRACKING, hệ thống sẽ cấp lại slot trống; nếu đã đủ 30/30, ca giữ trạng thái WAITING_CAPACITY."
+                            description="Bệnh nhân tiếp tục được theo dõi khi bác sĩ còn suất trống. Nếu đã đủ 30 ca, bệnh nhân sẽ tiếp tục chờ."
                             confirmLabel="Phục hồi"
                             onConfirm={() => resumeMutation.mutate(item.assignmentId)}
                           />

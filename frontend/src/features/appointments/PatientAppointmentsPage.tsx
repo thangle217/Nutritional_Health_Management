@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { HealthIllustration } from '@/components/shared/HealthIllustration'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarCheck2, Check, PauseCircle, Phone, PhoneCall, Stethoscope, X } from 'lucide-react'
+import { ArrowUpRight, CalendarCheck2, CalendarDays, Check, PauseCircle, Phone, PhoneCall, Search, UserRound, X } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { CatalogPhoto } from '@/components/shared/CatalogPhoto'
+import { doctorPhoto } from '@/components/shared/catalogPhotos'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
@@ -20,16 +23,43 @@ import {
 } from './api'
 import { appointmentStatusMeta, requestTypeLabel, toIsoOrNull } from './status'
 import type { AppointmentRequestType, SpecialistDirectoryItemResponse } from './types'
+import './patient-appointments.css'
 
 type PatientTab = 'APPOINTMENTS' | 'PAUSES'
+
+function doctorSearchText(value: string) {
+  return value.toLocaleLowerCase('vi-VN').normalize('NFD').replace(/\p{Diacritic}/gu, '').replaceAll('đ', 'd')
+}
+
+function DoctorPortrait({ doctorId }: { doctorId: string | null }) {
+  return (
+    <CatalogPhoto src={doctorPhoto(doctorId)} fallback={
+      <span className="doctor-portrait-empty"><UserRound size={36} aria-hidden="true" /></span>
+    } />
+  )
+}
+
+const clinicDate = new Intl.DateTimeFormat('vi-VN', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh',
+})
+
+function appointmentTime(start: string | null, end: string | null) {
+  if (!start || !end) return formatVietnamDateTime(start)
+  const from = new Date(start)
+  const to = new Date(end)
+  return from <= to ? clinicDate.formatRange(from, to) : formatVietnamDateTime(start)
+}
 
 export function PatientAppointmentsPage() {
   const { user } = useAuth()
   const toast = useToast()
   const queryClient = useQueryClient()
   const { hash } = useLocation()
+  const bookingHeading = useRef<HTMLHeadingElement>(null)
+  const doctorSearchInput = useRef<HTMLInputElement>(null)
 
   const [activeTab, setActiveTab] = useState<PatientTab>('APPOINTMENTS')
+  const [doctorSearch, setDoctorSearch] = useState('')
   const [specialtyFilter, setSpecialtyFilter] = useState('')
   const [selectedSpecialist, setSelectedSpecialist] =
     useState<SpecialistDirectoryItemResponse | null>(null)
@@ -68,7 +98,7 @@ export function PatientAppointmentsPage() {
       setPreferredEnd('')
       setPatientReason('')
       setSelectedSpecialist(null)
-      toast('Đã nhận yêu cầu đặt lịch (chưa tính là lịch hẹn chính thức tới khi được xác nhận).')
+      toast('Đã gửi yêu cầu. Bạn có thể theo dõi phản hồi ở mục Yêu cầu và lịch sử.')
       await refreshAppointments()
     },
     onError: error => {
@@ -144,9 +174,11 @@ export function PatientAppointmentsPage() {
   const specialties = Array.from(
     new Set(specialists.map(s => s.specialty).filter((s): s is string => Boolean(s))),
   )
-  const filteredSpecialists = specialtyFilter
-    ? specialists.filter(s => s.specialty === specialtyFilter)
-    : specialists
+  const searchTerm = doctorSearchText(doctorSearch.trim())
+  const filteredSpecialists = specialists.filter(doctor =>
+    (!specialtyFilter || doctor.specialty === specialtyFilter)
+    && (!searchTerm || doctorSearchText(`${doctor.fullName} ${doctor.specialty ?? ''}`).includes(searchTerm)),
+  )
 
   const appointments = appointmentsQuery.data ?? []
   const confirmedAppointments = appointments.filter(a => a.status === 'CONFIRMED')
@@ -154,51 +186,41 @@ export function PatientAppointmentsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-ink px-6 py-7 text-paper sm:px-8">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
         <div>
-          <p className="text-xs font-bold tracking-wider text-[#A7DFCE] uppercase">
-            Lịch khám &amp; Tạm dừng
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Lịch hẹn chuyên gia &amp; Tạm dừng theo dõi
-          </h1>
-          <p className="mt-1 text-sm text-[#d5efe6]">
-            Chọn chuyên gia dinh dưỡng, đề xuất khung giờ khám phù hợp hoặc gửi đơn xin tạm dừng
-            theo dõi khi cần thiết.
-          </p>
+          <h1 className="health-page-title text-2xl font-extrabold text-ink"><HealthIllustration kind="report" /> Lịch hẹn</h1>
+          <p className="mt-1 text-sm text-quiet">Xem lịch đã xác nhận và gửi yêu cầu khám mới.</p>
         </div>
 
-        <div className="flex gap-2" role="tablist" aria-label="Chức năng lịch hẹn và tạm dừng">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Chọn mục lịch hẹn">
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === 'APPOINTMENTS'}
+            aria-pressed={activeTab === 'APPOINTMENTS'}
             onClick={() => setActiveTab('APPOINTMENTS')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition ${
               activeTab === 'APPOINTMENTS'
-                ? 'bg-paper text-ink'
-                : 'border border-white/20 bg-white/10 text-paper hover:bg-white/20'
+                ? 'border-pine bg-pine text-paper'
+                : 'border-line bg-paper text-ink hover:bg-cream-soft'
             }`}
           >
             <CalendarCheck2 size={15} aria-hidden="true" />
-            <span>Lịch khám &amp; Tái khám</span>
+            <span>Lịch khám</span>
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === 'PAUSES'}
+            aria-pressed={activeTab === 'PAUSES'}
             onClick={() => setActiveTab('PAUSES')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition ${
               activeTab === 'PAUSES'
-                ? 'bg-paper text-ink'
-                : 'border border-white/20 bg-white/10 text-paper hover:bg-white/20'
+                ? 'border-pine bg-pine text-paper'
+                : 'border-line bg-paper text-ink hover:bg-cream-soft'
             }`}
           >
             <PauseCircle size={15} aria-hidden="true" />
-            <span>Xin tạm dừng theo dõi</span>
+            <span>Tạm dừng theo dõi</span>
           </button>
         </div>
-      </section>
+      </header>
 
       {activeTab === 'PAUSES' ? (
         <PatientTrackingPauseSection />
@@ -219,172 +241,19 @@ export function PatientAppointmentsPage() {
                 </div>
               </div>
               <Button asChild variant="outline" className="min-h-9 px-4 py-1.5 text-xs">
-                <Link to="/verify-phone">Đi xác minh SĐT</Link>
+                <Link to="/verify-phone">Xác minh số điện thoại</Link>
               </Button>
             </div>
           )}
 
-          {/* Bước 1: Khám phá chuyên gia & lọc chuyên khoa */}
-          <section className="space-y-4 rounded-3xl border border-line bg-paper p-6 shadow-xs sm:p-8">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
-                  <Stethoscope size={18} className="text-pine" aria-hidden="true" />
-                  <span>Đội ngũ bác sĩ &amp; chuyên gia dinh dưỡng</span>
-                </h2>
-                <p className="mt-0.5 text-xs text-quiet">
-                  Lọc theo chuyên khoa và chọn bác sĩ để điền gợi ý vào biểu mẫu đặt lịch.
-                </p>
-              </div>
-              {specialties.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <label htmlFor="specialty-filter" className="text-xs font-semibold text-quiet">
-                    Chuyên khoa:
-                  </label>
-                  <select
-                    id="specialty-filter"
-                    value={specialtyFilter}
-                    onChange={e => setSpecialtyFilter(e.target.value)}
-                    className="min-h-10 rounded-xl border border-input bg-cream px-3 text-xs font-semibold text-ink"
-                  >
-                    <option value="">Tất cả chuyên khoa</option>
-                    {specialties.map(sp => (
-                      <option key={sp} value={sp}>
-                        {sp}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-            </div>
-
-            {filteredSpecialists.length === 0 ? (
-              <EmptyState message="Chưa có thông tin bác sĩ phù hợp bộ lọc." />
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {filteredSpecialists.map(doc => {
-                  const chosen = selectedSpecialist?.doctorId === doc.doctorId
-                  return (
-                    <article
-                      key={doc.doctorId}
-                      className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition ${
-                        chosen ? 'border-pine bg-mint-soft' : 'border-line bg-cream-soft'
-                      }`}
-                    >
-                      <div className="space-y-1 text-sm">
-                        <p className="text-xs font-bold text-pine uppercase">
-                          {doc.academicTitle || (doc.role === 'HEAD_DOCTOR' ? 'Trưởng khoa' : 'Bác sĩ')}
-                        </p>
-                        <h3 className="text-base font-bold text-ink">{doc.fullName}</h3>
-                        <p className="text-xs text-quiet">{doc.specialty || 'Dinh dưỡng lâm sàng'}</p>
-                        {doc.experience && (
-                          <p className="text-xs text-ink">Kinh nghiệm: {doc.experience}</p>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                        {doc.workContact && (
-                          <a
-                            href={`tel:${doc.workContact}`}
-                            className="inline-flex items-center gap-1 text-xs font-bold text-pine underline-offset-4 hover:underline"
-                          >
-                            <Phone size={13} aria-hidden="true" />
-                            <span>{doc.workContact}</span>
-                          </a>
-                        )}
-                        <Button
-                          type="button"
-                          variant={chosen ? 'primary' : 'outline'}
-                          className="min-h-9 px-3.5 py-1.5 text-xs"
-                          onClick={() => setSelectedSpecialist(chosen ? null : doc)}
-                        >
-                          {chosen ? 'Đã chọn đặt lịch' : 'Chọn đặt lịch'}
-                        </Button>
-                      </div>
-                    </article>
-                  )
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Bước 2: Biểu mẫu đặt lịch */}
-          <section className="space-y-4 rounded-3xl border border-line bg-paper p-6 shadow-xs sm:p-8">
-            <h2 className="text-lg font-bold text-ink">Gửi yêu cầu đặt lịch khám</h2>
-
-            {selectedSpecialist && (
-              <p className="rounded-xl border border-line bg-mint-soft px-4 py-2.5 text-xs font-semibold text-ink">
-                Đang gợi ý khám cùng: <span className="font-bold">{selectedSpecialist.fullName}</span>
-              </p>
-            )}
-
-            {formError && (
-              <div role="alert" className="form-error">
-                {formError}
-              </div>
-            )}
-
-            <form className="grid gap-4" onSubmit={handleBookingSubmit}>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="form-field">
-                  <label htmlFor="appt-type">Loại lịch khám</label>
-                  <select
-                    id="appt-type"
-                    value={requestType}
-                    onChange={e => setRequestType(e.target.value as AppointmentRequestType)}
-                    className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink"
-                  >
-                    <option value="INITIAL_EXAM">Khám lần đầu</option>
-                    <option value="FOLLOW_UP">Tái khám</option>
-                    <option value="CONSULTATION">Tư vấn dinh dưỡng</option>
-                  </select>
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="appt-pref-start">Khung giờ mong muốn (từ)</label>
-                  <input
-                    id="appt-pref-start"
-                    type="datetime-local"
-                    value={preferredStart}
-                    onChange={e => setPreferredStart(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="appt-pref-end">Đến</label>
-                  <input
-                    id="appt-pref-end"
-                    type="datetime-local"
-                    value={preferredEnd}
-                    onChange={e => setPreferredEnd(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="appt-reason">Lý do khám / Triệu chứng cần tư vấn</label>
-                <textarea
-                  id="appt-reason"
-                  rows={2}
-                  value={patientReason}
-                  onChange={e => setPatientReason(e.target.value)}
-                  placeholder="Mô tả ngắn nhu cầu khám hoặc tái khám…"
-                  className="w-full rounded-xl border border-input bg-cream px-4 py-2.5 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
-                />
-              </div>
-
-              <div className="flex justify-end">
-                <Button type="submit" disabled={!phoneVerified || createMutation.isPending}>
-                  {createMutation.isPending ? 'Đang gửi…' : 'Gửi yêu cầu đặt lịch'}
-                </Button>
-              </div>
-            </form>
-          </section>
-
           {/* Lịch hẹn chính thức (CHỈ CONFIRMED) */}
-          <section className="space-y-4 rounded-3xl border border-line bg-paper p-6 shadow-xs sm:p-8">
-            <h2 className="text-lg font-bold text-ink">Lịch hẹn chính thức</h2>
+          <section className="appointment-panel">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-ink">Lịch đã xác nhận</h2>
+              {phoneVerified && <Button asChild><a href="#find-doctor">Đặt lịch khám</a></Button>}
+            </div>
             {confirmedAppointments.length === 0 ? (
-              <EmptyState message="Chưa có lịch hẹn nào được xác nhận chính thức (CONFIRMED)." />
+              <p className="text-sm text-quiet">Chưa có lịch nào được xác nhận.</p>
             ) : (
               <div className="grid gap-3">
                 {confirmedAppointments.map(appt => (
@@ -392,21 +261,19 @@ export function PatientAppointmentsPage() {
                     id={'appt-' + appt.id}
                     tabIndex={-1}
                     key={appt.id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#b7dfce] bg-[#e6f4ee] p-4 text-sm text-[#14533c]"
+                    className="appointment-confirmed"
                   >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusBadge label="Lịch hẹn chính thức" tone="success" />
-                        <span className="font-bold">{requestTypeLabel[appt.requestType]}</span>
+                    <div className="appointment-confirmed__summary">
+                      <span className="appointment-avatar"><DoctorPortrait doctorId={appt.confirmedDoctorId} /></span>
+                      <div className="min-w-0 space-y-1">
+                        <p className="font-semibold">{appt.confirmedDoctorName || requestTypeLabel[appt.requestType]}</p>
+                        {appt.confirmedDoctorName && <p className="text-sm text-quiet">{requestTypeLabel[appt.requestType]}</p>}
+                        <p className="appointment-confirmed__time">
+                          <CalendarDays size={15} aria-hidden="true" />
+                          {appointmentTime(appt.confirmedStart, appt.confirmedEnd)}
+                        </p>
+                        {appt.response && <p className="text-sm text-quiet">{appt.response}</p>}
                       </div>
-                      <p className="font-semibold">
-                        Thời gian: {formatVietnamDateTime(appt.confirmedStart)} →{' '}
-                        {formatVietnamDateTime(appt.confirmedEnd)}
-                      </p>
-                      <p>
-                        Bác sĩ phụ trách: <span className="font-bold">{appt.confirmedDoctorName || '—'}</span>
-                      </p>
-                      {appt.response && <p className="text-xs">Ghi chú: {appt.response}</p>}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -442,9 +309,185 @@ export function PatientAppointmentsPage() {
             )}
           </section>
 
+          {/* Bước 1: Khám phá chuyên gia & lọc chuyên khoa */}
+          <section id="find-doctor" className="appointment-panel scroll-mt-32" aria-labelledby="find-doctor-title" tabIndex={-1}>
+            <div className="appointment-directory-header">
+              <div>
+                <h2 id="find-doctor-title" className="text-xl font-bold tracking-tight text-ink">Chọn bác sĩ</h2>
+                <p className="mt-1 text-sm text-quiet">
+                  Phòng khám sẽ xác nhận người phụ trách sau khi nhận yêu cầu.
+                </p>
+              </div>
+            </div>
+            <div className="appointment-filters">
+              <label className="grid min-w-0 gap-1 text-sm font-semibold text-ink">
+                Tìm bác sĩ
+                <span className="appointment-search">
+                  <Search size={17} aria-hidden="true" />
+                  <input type="search" ref={doctorSearchInput} value={doctorSearch} onChange={(event) => setDoctorSearch(event.target.value)}
+                    className="scroll-mt-40" placeholder="Tên hoặc chuyên khoa" />
+                </span>
+              </label>
+              {specialties.length > 0 && (
+                <div className="grid min-w-0 gap-1">
+                  <label htmlFor="specialty-filter" className="text-sm font-semibold text-quiet">
+                    Chuyên khoa
+                  </label>
+                  <select
+                    id="specialty-filter"
+                    value={specialtyFilter}
+                    onChange={e => setSpecialtyFilter(e.target.value)}
+                    className="min-h-11 w-full min-w-0 rounded-lg border border-input bg-paper px-3 text-sm text-ink"
+                  >
+                    <option value="">Tất cả chuyên khoa</option>
+                    {specialties.map(sp => (
+                      <option key={sp} value={sp}>
+                        {sp}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {filteredSpecialists.length === 0 ? (
+              <EmptyState message="Chưa có thông tin bác sĩ phù hợp bộ lọc." />
+            ) : (
+              <div className="doctor-directory">
+                {filteredSpecialists.map(doc => {
+                  const chosen = selectedSpecialist?.doctorId === doc.doctorId
+                  return (
+                    <article
+                      key={doc.doctorId}
+                      className="doctor-card"
+                      data-selected={chosen || undefined}
+                    >
+                      <div className="doctor-card__portrait">
+                        <DoctorPortrait doctorId={doc.doctorId} />
+                        {doctorPhoto(doc.doctorId) && <small>Ảnh minh họa</small>}
+                      </div>
+                      <div className="doctor-card__detail">
+                        <h3>{doc.fullName}</h3>
+                        {doc.specialty && <p>{doc.specialty}</p>}
+                        {doc.experience && (
+                          <p>{doc.experience} kinh nghiệm</p>
+                        )}
+                        {doc.workContact && (
+                          <a
+                            href={`tel:${doc.workContact}`}
+                            className="doctor-card__contact"
+                          >
+                            <Phone size={15} aria-hidden="true" />
+                            <span>{doc.workContact}</span>
+                          </a>
+                        )}
+                        <Button
+                          type="button"
+                          variant={chosen ? 'primary' : 'outline'}
+                          className="doctor-card__select"
+                          aria-pressed={chosen}
+                          onClick={() => {
+                            setSelectedSpecialist(chosen ? null : doc)
+                            if (!chosen) bookingHeading.current?.focus()
+                          }}
+                        >
+                          {chosen ? 'Bỏ chọn bác sĩ' : 'Chọn bác sĩ'}
+                          {!chosen && <ArrowUpRight size={16} aria-hidden="true" />}
+                        </Button>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Bước 2: Biểu mẫu đặt lịch */}
+          <section className="appointment-panel">
+            <h2 ref={bookingHeading} tabIndex={-1} className="scroll-mt-32 text-lg font-bold text-ink">Yêu cầu đặt lịch</h2>
+
+            {selectedSpecialist && (
+              <div className="appointment-selected">
+                <div className="appointment-selected__profile">
+                  <span className="appointment-avatar"><DoctorPortrait doctorId={selectedSpecialist.doctorId} /></span>
+                  <div>
+                    <p className="text-sm text-quiet">Bác sĩ mong muốn</p>
+                    <p className="font-semibold text-ink">{selectedSpecialist.fullName}</p>
+                    {selectedSpecialist.specialty && <p className="text-sm text-quiet">{selectedSpecialist.specialty}</p>}
+                  </div>
+                </div>
+                <Button type="button" variant="outline" onClick={() => doctorSearchInput.current?.focus()}>
+                  Đổi bác sĩ
+                </Button>
+              </div>
+            )}
+
+            {formError && (
+              <div role="alert" className="form-error">
+                {formError}
+              </div>
+            )}
+
+            <form className="grid gap-4" onSubmit={handleBookingSubmit}>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="form-field">
+                  <label htmlFor="appt-type">Loại lịch khám</label>
+                  <select
+                    id="appt-type"
+                    value={requestType}
+                    onChange={e => setRequestType(e.target.value as AppointmentRequestType)}
+                    className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink"
+                  >
+                    <option value="INITIAL_EXAM">Khám lần đầu</option>
+                    <option value="FOLLOW_UP">Tái khám</option>
+                    <option value="CONSULTATION">Tư vấn dinh dưỡng</option>
+                  </select>
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="appt-pref-start">Bắt đầu mong muốn (tùy chọn)</label>
+                  <input
+                    id="appt-pref-start"
+                    type="datetime-local"
+                    value={preferredStart}
+                    onChange={e => setPreferredStart(e.target.value)}
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="appt-pref-end">Kết thúc mong muốn (tùy chọn)</label>
+                  <input
+                    id="appt-pref-end"
+                    type="datetime-local"
+                    value={preferredEnd}
+                    onChange={e => setPreferredEnd(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="appt-reason">Lý do khám (tùy chọn)</label>
+                <textarea
+                  id="appt-reason"
+                  rows={2}
+                  value={patientReason}
+                  onChange={e => setPatientReason(e.target.value)}
+                  placeholder="Mô tả ngắn nhu cầu khám hoặc tái khám…"
+                  className="w-full rounded-xl border border-input bg-cream px-4 py-2.5 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button type="submit" disabled={!phoneVerified || createMutation.isPending}>
+                  {createMutation.isPending ? 'Đang gửi…' : 'Gửi yêu cầu đặt lịch'}
+                </Button>
+              </div>
+            </form>
+          </section>
+
           {/* Yêu cầu chờ duyệt, đề xuất giờ thay thế & lịch sử */}
-          <section className="space-y-4 rounded-3xl border border-line bg-paper p-6 shadow-xs sm:p-8">
-            <h2 className="text-lg font-bold text-ink">Yêu cầu đang xử lý &amp; Lịch sử</h2>
+          <section className="space-y-4 rounded-xl border border-line bg-paper p-4 sm:p-6">
+            <h2 className="text-lg font-bold text-ink">Yêu cầu và lịch sử</h2>
             {otherAppointments.length === 0 ? (
               <EmptyState message="Không có yêu cầu đặt lịch nào khác." />
             ) : (
@@ -470,12 +513,6 @@ export function PatientAppointmentsPage() {
                         <StatusBadge label={meta.label} tone={meta.tone} />
                       </div>
 
-                      {appt.status === 'REQUESTED' && (
-                        <p className="text-xs font-semibold text-pine">
-                          Đã nhận yêu cầu (chưa tính là lịch hẹn chính thức).
-                        </p>
-                      )}
-
                       {appt.preferredStart && (
                         <p className="text-xs text-quiet">
                           Khung giờ mong muốn: {formatVietnamDateTime(appt.preferredStart)}
@@ -500,8 +537,7 @@ export function PatientAppointmentsPage() {
                           <div>
                             <p className="font-bold">Khung giờ mới được đề xuất:</p>
                             <p>
-                              {formatVietnamDateTime(appt.confirmedStart)} →{' '}
-                              {formatVietnamDateTime(appt.confirmedEnd)}
+                              {appointmentTime(appt.confirmedStart, appt.confirmedEnd)}
                               {appt.confirmedDoctorName ? ` • ${appt.confirmedDoctorName}` : ''}
                             </p>
                           </div>

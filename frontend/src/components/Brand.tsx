@@ -1,6 +1,10 @@
-import { Leaf } from 'lucide-react'
 import { Link } from 'react-router'
 
 export function Brand({ to = '/' }: { to?: string }) {
-  return <Link className="brand" to={to}><span className="brand-icon"><Leaf size={20} aria-hidden="true" /></span><span>NutriCare</span></Link>
+  return (
+    <Link className="brand" to={to}>
+      <img src={`${import.meta.env.BASE_URL}nutricare-mark.svg`} alt="" width="32" height="32" className="brand-icon" />
+      <span>NutriCare</span>
+    </Link>
+  )
 }

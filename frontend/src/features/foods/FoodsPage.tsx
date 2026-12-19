@@ -7,6 +7,7 @@ import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { apiClient, ApiError } from '@/services/apiClient'
+import { PatientFoodCatalog } from './PatientFoodCatalog'
 
 type Food = Record<string, unknown>
 type Group = { id: string; name: string; active: boolean }
@@ -30,6 +31,11 @@ const FOOD_STATUS_LABELS: Record<string, string> = {
 const message = (error: unknown) => (error ? (error as Error).message : '')
 
 export function FoodsPage() {
+  const { user } = useAuth()
+  return user?.role === 'PATIENT' ? <PatientFoodCatalog /> : <StaffFoodsPage />
+}
+
+function StaffFoodsPage() {
   const { user } = useAuth()
   const role = user?.role
   const toast = useToast()

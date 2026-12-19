@@ -1,0 +1,143 @@
+.appointment-panel {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+  padding: clamp(1rem, 2.4vw, 1.6rem);
+  border: 1px solid #ded6c5;
+  border-radius: 1.05rem;
+  background: #faf6ee;
+}
+
+.appointment-directory-header { color: #123832; }
+#find-doctor { border-color: #b8caad; background: #e3ecda; }
+.appointment-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, .43fr);
+  align-items: end;
+  gap: .75rem;
+}
+.appointment-search {
+  display: flex;
+  min-height: 2.75rem;
+  min-width: 0;
+  align-items: center;
+  gap: .55rem;
+  padding: .45rem .75rem;
+  border: 1px solid #d8d2c0;
+  border-radius: .55rem;
+  background: #faf6ee;
+  color: #31534a;
+}
+.appointment-search input { width: 100%; min-width: 0; font-weight: 400; }
+.appointment-search:focus-within { outline: 2px solid #1e5f54; outline-offset: 2px; }
+.appointment-search input:focus { outline: none; }
+.appointment-search svg { flex: none; }
+
+.doctor-directory {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .85rem;
+}
+.doctor-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #d6dfd1;
+  border-radius: .9rem;
+  background: #f8f8ee;
+}
+.doctor-card[data-selected] { border-color: #1e5f54; background: #edf3e9; }
+.doctor-card__portrait {
+  position: relative;
+  display: grid;
+  aspect-ratio: 1.3;
+  overflow: hidden;
+  background: #e5ecdf;
+}
+.doctor-card__portrait img,
+.appointment-avatar img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: center 24%;
+}
+.doctor-card__portrait small {
+  position: absolute;
+  right: .5rem;
+  bottom: .5rem;
+  padding: .2rem .45rem;
+  border-radius: .35rem;
+  background: #faf6ee;
+  color: #35534a;
+  font-size: .67rem;
+}
+.doctor-portrait-empty { display: grid; width: 100%; height: 100%; place-items: center; color: #406256; }
+.doctor-card__detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: .35rem;
+  padding: .8rem;
+  color: #123832;
+}
+.doctor-card__detail h3 { font-size: 1.04rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.doctor-card__detail p { color: #455e55; font-size: .83rem; line-height: 1.45; }
+.doctor-card__contact {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  align-self: flex-start;
+  gap: .3rem;
+  color: #1e5f54;
+  font-size: .81rem;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.doctor-card__contact svg { flex: none; }
+.doctor-card__select { width: 100%; margin-top: auto; padding-inline: .5rem; }
+
+.appointment-confirmed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  padding: .9rem;
+  border: 1px solid #cfddce;
+  border-radius: .8rem;
+  background: #edf3e9;
+  color: #123832;
+}
+.appointment-confirmed__summary, .appointment-selected, .appointment-selected__profile { display: flex; min-width: 0; align-items: center; gap: .75rem; }
+.appointment-confirmed__time { display: flex; align-items: center; gap: .35rem; font-size: .85rem; font-weight: 650; }
+.appointment-confirmed__time svg { flex: none; }
+.appointment-avatar {
+  position: relative;
+  display: grid;
+  width: 3.6rem;
+  aspect-ratio: 1;
+  flex: none;
+  overflow: hidden;
+  border-radius: .65rem;
+  background: #e2eadc;
+}
+.appointment-avatar .doctor-portrait-empty svg { width: 1.6rem; height: 1.6rem; }
+.appointment-selected { justify-content: space-between; flex-wrap: wrap; padding: .75rem; border: 1px solid #cfddce; border-radius: .75rem; background: #edf3e9; }
+
+@media (max-width: 39rem) {
+  .appointment-filters { grid-template-columns: minmax(0, 1fr); }
+  .doctor-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .doctor-card__detail { padding: .6rem; }
+  .doctor-card__select, .doctor-card__contact { font-size: .76rem; }
+  .doctor-card__portrait { aspect-ratio: 1.2; }
+  .doctor-card__portrait small { right: .3rem; bottom: .3rem; font-size: .625rem; }
+}
+
+@media (max-width: 22.5rem) {
+  .doctor-directory { grid-template-columns: minmax(0, 1fr); }
+  .doctor-card__portrait { aspect-ratio: 1.3; }
+}

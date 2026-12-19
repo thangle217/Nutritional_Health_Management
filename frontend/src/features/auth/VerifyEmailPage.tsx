@@ -32,7 +32,7 @@ export function VerifyEmailPage() {
     } catch (error) { setFailure(error) } finally { setResending(false) }
   }
 
-  return <AuthCard title="Xác minh email" description="Nhập mã 6 chữ số để kích hoạt tài khoản NutriCare.">
+  return <AuthCard title="Xác minh email" description="Nhập mã 6 chữ số đã gửi đến email đăng ký.">
     <form noValidate onSubmit={handleSubmit(async body => {
       setFailure(null)
       try {
@@ -46,8 +46,11 @@ export function VerifyEmailPage() {
       <FormFailure error={failure} />
       <Button className="w-full" type="submit" disabled={isSubmitting || resending}>{isSubmitting ? 'Đang xác minh…' : 'Xác minh'}</Button>
     </form>
-    <div className="auth-links"><Button variant="ghost" type="button" disabled={resending || isSubmitting} onClick={() => void resend()}>
-      {resending ? 'Đang gửi…' : 'Gửi lại mã'}
-    </Button><Link className="text-link" to="/login">Về đăng nhập</Link></div>
+    <div className="nc-auth-secondary">
+      <Button variant="ghost" type="button" disabled={resending || isSubmitting} onClick={() => void resend()}>
+        {resending ? 'Đang gửi…' : 'Gửi lại mã'}
+      </Button>
+      <Link className="text-link" to="/login">Về trang đăng nhập</Link>
+    </div>
   </AuthCard>
 }

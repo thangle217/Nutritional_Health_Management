@@ -28,17 +28,9 @@ export function DoctorAppointmentsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-3xl bg-ink px-6 py-7 text-paper sm:px-8">
-        <p className="text-xs font-bold tracking-wider text-[#A7DFCE] uppercase">
-          Lịch hẹn khám
-        </p>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-          Lịch khám được phân công phụ trách
-        </h1>
-        <p className="mt-1 text-sm text-[#d5efe6]">
-          Số điện thoại bệnh nhân chỉ hiển thị khi đã được xác minh OTP.
-        </p>
-      </section>
+      <header className="border-b border-line pb-4">
+        <h1 className="text-2xl font-extrabold text-ink">Lịch khám phụ trách</h1>
+      </header>
 
       {items.length === 0 ? (
         <EmptyState message="Bạn chưa có lịch khám nào được phân công." />
@@ -49,7 +41,7 @@ export function DoctorAppointmentsPage() {
             return (
               <article
                 key={appt.id}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-line bg-paper p-6 shadow-xs"
+                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-paper p-4 sm:p-5"
               >
                 <div className="space-y-1.5 text-sm">
                   <div className="flex flex-wrap items-center gap-2">

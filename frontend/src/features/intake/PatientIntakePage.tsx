@@ -1,3 +1,4 @@
+import { HealthIllustration } from '@/components/shared/HealthIllustration'
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -238,18 +239,10 @@ export function PatientIntakePage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-3xl bg-ink px-6 py-7 text-paper sm:px-8">
-        <p className="text-xs font-bold tracking-wider text-[#A7DFCE] uppercase">
-          Tiếp nhận bệnh nhân
-        </p>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-          Hồ sơ yêu cầu tiếp nhận điều trị
-        </h1>
-        <p className="mt-2 max-w-3xl text-sm text-[#d5efe6]">
-          Mỗi bệnh nhân chỉ được giữ tối đa 1 hồ sơ tiếp nhận đang mở. Trưởng khoa sẽ xác minh lịch sử
-          khám trước khi phân công bác sĩ theo dõi.
-        </p>
-      </section>
+      <header className="border-b border-line pb-4">
+        <h1 className="health-page-title text-2xl font-extrabold text-ink"><HealthIllustration kind="report" /> Hồ sơ tiếp nhận điều trị</h1>
+        <p className="mt-1 text-sm text-quiet">Gửi hồ sơ để khoa xác minh và phân công bác sĩ theo dõi.</p>
+      </header>
 
       {!phoneVerified && (
         <div
@@ -261,13 +254,12 @@ export function PatientIntakePage() {
             <div>
               <p className="font-bold">Số điện thoại chưa được xác minh</p>
               <p className="mt-0.5">
-                Bạn vẫn có thể lưu nháp hồ sơ, nhưng cần xác minh số điện thoại trước khi nộp cho Trưởng
-                khoa.
+                Bạn có thể lưu bản nháp và xác minh số điện thoại trước khi nộp.
               </p>
             </div>
           </div>
           <Button asChild variant="outline" className="min-h-9 px-4 py-1.5 text-xs">
-            <Link to="/verify-phone">Đi xác minh SĐT</Link>
+              <Link to="/verify-phone">Xác minh số điện thoại</Link>
           </Button>
         </div>
       )}
@@ -302,9 +294,9 @@ export function PatientIntakePage() {
       ) : (
         <section className="rounded-3xl border border-line bg-paper p-6 shadow-xs sm:p-8">
           <div className="mb-5">
-            <h2 className="text-lg font-bold text-ink">Tạo yêu cầu tiếp nhận mới</h2>
+            <h2 className="text-lg font-bold text-ink">Yêu cầu tiếp nhận mới</h2>
             <p className="mt-1 text-sm text-quiet">
-              Điền thông tin lượt khám cơ sở và tải minh chứng sau khi lưu nháp hoặc gửi trực tiếp.
+              Lưu bản nháp trước nếu bạn cần đính kèm minh chứng.
             </p>
           </div>
 
@@ -525,7 +517,6 @@ function OpenIntakeCard({
     <section className="space-y-5 rounded-3xl border border-line bg-paper p-6 shadow-xs sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-bold tracking-wide text-pine uppercase">Hồ sơ đang mở</p>
           <h2 className="mt-0.5 text-lg font-bold text-ink">
             {intake.status === 'SUBMITTED'
               ? 'Đang chờ Trưởng khoa xét duyệt'

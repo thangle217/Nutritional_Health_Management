@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, CheckCircle2, ClipboardCheck, Save, Scale, ShieldCheck, Stethoscope } from 'lucide-react'
-import { Link, useNavigate } from 'react-router'
+import { ArrowRight, CheckCircle2, Save, Scale, ShieldCheck, Stethoscope } from 'lucide-react'
+import { useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { useToast } from '@/components/toastContext'
@@ -12,7 +12,6 @@ import {
   ACTIVITY_OPTIONS,
   bmiClassification,
   calculateBmi,
-  formatVietnamDate,
   getMyOnboarding,
   saveMyOnboarding,
   SEX_OPTIONS,
@@ -250,43 +249,17 @@ function OnboardingForm({ data }: { data: OnboardingData }) {
   }
 
   return (
-    <div className="space-y-6 nc-fade-up">
-      {/* Header Banner confirming Patient Code and Join Date */}
-      <section className="rounded-3xl bg-ink px-6 py-7 text-paper sm:px-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
-            <p className="text-xs font-bold tracking-wider text-mint-glow uppercase">
-              Bảng hỏi hồ sơ ban đầu (UC-PROF-01 · SCR-PUB-05)
-            </p>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Hoàn tất hồ sơ dinh dưỡng của bạn
-            </h1>
-            <p className="max-w-2xl text-sm text-[#d5efe6]">
-              Bạn có thể lưu nháp bất cứ lúc nào và quay lại điền tiếp. Nếu chưa chắc chắn về bệnh lý hoặc dị ứng, hãy tích chọn &ldquo;Chưa rõ&rdquo; — bác sĩ sẽ xác minh lâm sàng sau.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm backdrop-blur-xs">
-            <div className="flex items-center gap-2 text-xs font-semibold text-mint-glow">
-              <ClipboardCheck size={15} aria-hidden="true" />
-              <span>Hồ sơ đã kích hoạt</span>
-            </div>
-            <p className="mt-1 text-base font-extrabold tracking-wide text-paper">
-              {profile.formattedPatientCode ?? 'Đang cấp mã'}
-            </p>
-            <p className="text-xs text-[#d5efe6]">
-              Ngày tham gia: <strong className="text-paper">{formatVietnamDate(profile.joinedOn)}</strong>
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <StatusBadge label="Email đã xác minh" tone="success" />
-              <StatusBadge
-                label={profile.phoneVerified ? 'SĐT đã xác minh' : 'Chưa xác minh SĐT'}
-                tone={profile.phoneVerified ? 'success' : 'warning'}
-              />
-            </div>
-          </div>
+    <div className="space-y-5">
+      <header className="feature-card space-y-2">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Hồ sơ ban đầu</h1>
+        <p className="max-w-2xl text-sm text-quiet">Điền thông tin để bác sĩ tiếp nhận hồ sơ. Bạn có thể lưu nháp và quay lại sau.</p>
+        {profile.formattedPatientCode && <p className="text-sm text-quiet">Mã bệnh nhân <strong>{profile.formattedPatientCode}</strong></p>}
+        <div className="flex flex-wrap gap-2">
+          <StatusBadge label="Email đã xác minh" tone="success" />
+          <StatusBadge label={profile.phoneVerified ? 'Điện thoại đã xác minh' : 'Điện thoại chưa xác minh'}
+            tone={profile.phoneVerified ? 'success' : 'warning'} />
         </div>
-      </section>
+      </header>
 
       {formError && (
         <div role="alert" className="form-error">
@@ -304,9 +277,6 @@ function OnboardingForm({ data }: { data: OnboardingData }) {
                 Dùng làm mốc tham chiếu ban đầu cho bác sĩ xây dựng thực đơn cá nhân.
               </p>
             </div>
-            <Link to="/patient" className="text-link text-sm">
-              Về trang tổng quan
-            </Link>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-12">
@@ -435,13 +405,12 @@ function OnboardingForm({ data }: { data: OnboardingData }) {
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 text-xs font-bold tracking-wide text-mint-glow uppercase">
                     <Scale size={16} aria-hidden="true" />
-                    BMI ban đầu (kg/m²)
+                    BMI ban đầu
                   </span>
                   <StatusBadge label={bmiMeta.label} tone={bmiMeta.tone} />
                 </div>
 
                 <div className="vital-float-pill text-center">
-                  <p className="text-xs font-semibold text-quiet">Chỉ số tự tính tức thì</p>
                   <p
                     data-testid="live-bmi-value"
                     className="mt-1 text-4xl font-extrabold tracking-tight text-ink"
@@ -467,7 +436,7 @@ function OnboardingForm({ data }: { data: OnboardingData }) {
                 </div>
 
                 <p className="text-xs text-[#d5efe6]">
-                  Công thức: Cân nặng (kg) / [Chiều cao (m)]². Hệ thống lưu cố định chỉ số nền để so sánh tiến độ sau này.
+                  Tự tính từ chiều cao và cân nặng bạn nhập.
                 </p>
               </div>
             </aside>

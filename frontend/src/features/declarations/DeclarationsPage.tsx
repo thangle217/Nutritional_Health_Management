@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/app/authContext'
+import { HealthIllustration } from '@/components/shared/HealthIllustration'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
@@ -145,7 +146,7 @@ export function DeclarationsPage() {
     <section className="grid gap-5">
       <header className="portal-banner">
         <div>
-          <h1 className="text-2xl font-extrabold text-ink">Bệnh lý và dị ứng</h1>
+          <h1 className="health-page-title text-2xl font-extrabold text-ink">{patient && <HealthIllustration kind="profile" />} Bệnh lý và dị ứng</h1>
           <p className="text-sm text-quiet">
             {patient ? 'Khai báo để bác sĩ phụ trách xem xét và xác nhận.' : 'Các khai báo bệnh lý/dị ứng của bệnh nhân đang phụ trách.'}
           </p>
