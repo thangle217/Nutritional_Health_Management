@@ -132,6 +132,10 @@ export function PatientAppointmentsPage() {
     event.preventDefault()
     const startIso = toIsoOrNull(preferredStart)
     const endIso = toIsoOrNull(preferredEnd)
+    if (startIso && Date.parse(startIso) <= Date.now()) {
+      setFormError('Thời gian bắt đầu phải sau thời điểm hiện tại.')
+      return
+    }
     if (endIso && (!startIso || endIso <= startIso)) {
       setFormError('Thời gian kết thúc mong muốn phải sau thời gian bắt đầu.')
       return
@@ -496,6 +500,7 @@ export function PatientAppointmentsPage() {
                   const meta = appointmentStatusMeta[appt.status]
                   const hasProposal =
                     appt.status === 'NEEDS_INFORMATION' &&
+                    Boolean(appt.confirmedDoctorId) &&
                     Boolean(appt.confirmedStart) &&
                     Boolean(appt.confirmedEnd)
 

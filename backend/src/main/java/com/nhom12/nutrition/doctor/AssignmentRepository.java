@@ -14,6 +14,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
 
+    @Query("select a.patientId from Assignment a where a.id = :id")
+    Optional<UUID> findPatientIdByAssignmentId(UUID id);
+
     Optional<Assignment> findByPatientIdAndEndedAtIsNull(UUID patientId);
 
     List<Assignment> findByDoctorIdAndStatusAndEndedAtIsNullOrderByActiveSlotAsc(

@@ -75,7 +75,7 @@ export function HeadDoctorAppointmentsPage() {
     onSuccess: async (_updated, vars) => {
       setDrafts(prev => ({
         ...prev,
-        [vars.id]: { ...(prev[vars.id] ?? emptyDraft), error: '' },
+        [vars.id]: emptyDraft,
       }))
       toast('Đã cập nhật trạng thái lịch khám.')
       await queryClient.invalidateQueries({ queryKey: ['head-doctor-appointments'] })
@@ -102,8 +102,13 @@ export function HeadDoctorAppointmentsPage() {
 
   function handleAction(item: AppointmentResponse, action: AppointmentAction) {
     const draft = getDraft(item.id)
-    const startIso = toIsoOrNull(draft.start)
-    const endIso = toIsoOrNull(draft.end)
+    const scheduling = action === 'CONFIRMED' || action === 'NEEDS_INFORMATION'
+    const startIso = scheduling ? toIsoOrNull(draft.start) : null
+    const endIso = scheduling ? toIsoOrNull(draft.end) : null
+    if (startIso && Date.parse(startIso) <= Date.now()) {
+      patchDraft(item.id, { error: 'Thời gian bắt đầu phải sau thời điểm hiện tại.' })
+      return
+    }
 
     if (action === 'CONFIRMED') {
       if (!startIso || !endIso || endIso <= startIso) {
@@ -133,6 +138,10 @@ export function HeadDoctorAppointmentsPage() {
         })
         return
       }
+      if (startIso && !draft.doctorId) {
+        patchDraft(item.id, { error: 'Vui lòng chọn bác sĩ phụ trách lịch khám.' })
+        return
+      }
       if ((startIso || endIso) && (!startIso || !endIso || endIso <= startIso)) {
         patchDraft(item.id, { error: 'Khung giờ đề xuất không hợp lệ.' })
         return
@@ -143,7 +152,7 @@ export function HeadDoctorAppointmentsPage() {
         action,
         confirmedStart: startIso,
         confirmedEnd: endIso,
-        confirmedDoctorId: draft.doctorId || null,
+        confirmedDoctorId: startIso ? draft.doctorId : null,
         response: draft.response.trim(),
       })
       return
@@ -386,6 +395,7 @@ export function HeadDoctorAppointmentsPage() {
 
                 {item.status === 'CONFIRMED' && (
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-sm">
+                    {draft.error && <p role="alert" className="text-danger">{draft.error}</p>}
                     <p className="font-semibold text-ink">
                       Lịch đã chốt: {formatVietnamDateTime(item.confirmedStart)} →{' '}
                       {formatVietnamDateTime(item.confirmedEnd)} • BS:{' '}

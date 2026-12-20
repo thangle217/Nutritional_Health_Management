@@ -8,7 +8,31 @@ import { ToastProvider } from '@/components/ToastProvider'
 import type { CurrentUser } from '@/types/auth'
 import { PatientIntakePage } from './PatientIntakePage'
 
-afterEach(() => vi.unstubAllGlobals())
+import { authSession } from '@/services/apiClient'
+import { listMyIntakes } from './api'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  authSession.set(null)
+})
+
+it.each([
+  ['patient', 'FULL', 'FULL'],
+  ['patient', 'LIMITED', 'LIMITED'],
+  ['other', 'FULL', 'LIMITED'],
+])('synchronizes portal access only for the current user (%s, %s)', async (userId, portalAccess, expected) => {
+  authSession.set({
+    accessToken: 'test', expiresIn: 600,
+    user: {
+      userId: 'patient', role: 'PATIENT', patientId: 'patient', clinicianId: null,
+      fullName: 'BN', email: 'bn@example.org', phoneVerified: true, portalAccess: 'LIMITED',
+    },
+  })
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async input => String(input).endsWith('/patients/me')
+    ? jsonResponse({ userId, portalAccess }) : jsonResponse([{ status: 'VERIFIED' }])))
+  await listMyIntakes()
+  expect(authSession.get()?.user.portalAccess).toBe(expected)
+})
 
 function renderPage(userOverrides: Partial<CurrentUser> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

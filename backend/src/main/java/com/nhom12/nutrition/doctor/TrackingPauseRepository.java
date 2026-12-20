@@ -1,6 +1,10 @@
 package com.nhom12.nutrition.doctor;
 
+import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.Lock;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -9,6 +13,23 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface TrackingPauseRepository extends JpaRepository<TrackingPause, UUID> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from TrackingPause p where p.id = :id")
+    Optional<TrackingPause> findForUpdate(UUID id);
+
+    @Query(value = """
+            SELECT DISTINCT p.patient_id FROM nutrition.tracking_pause p
+            JOIN nutrition.assignment a ON a.id = p.assignment_id
+            WHERE a.status = 'TRACKING' AND p.status = 'APPROVED'
+              AND a.ended_at IS NULL AND (cast(:patientId as uuid) IS NULL OR p.patient_id = :patientId)
+              AND :today BETWEEN p.start_date AND p.end_date
+              AND NOT EXISTS (SELECT 1 FROM nutrition.tracking_event e
+                  WHERE e.assignment_id = a.id AND e.event_type = 'RESUMED'
+                  AND e.happened_at >= p.reviewed_at
+                  AND cast(e.happened_at AT TIME ZONE 'Asia/Ho_Chi_Minh' as date) >= p.start_date)
+            """, nativeQuery = true)
+    List<UUID> duePatients(LocalDate today, UUID patientId);
 
     List<TrackingPause> findByPatientIdOrderByRequestedAtDesc(UUID patientId);
 
@@ -24,7 +45,7 @@ public interface TrackingPauseRepository extends JpaRepository<TrackingPause, UU
             SELECT tp
             FROM TrackingPause tp
             JOIN Assignment a ON a.id = tp.assignmentId
-            WHERE a.doctorId = :doctorId
+            WHERE a.doctorId = :doctorId AND a.endedAt IS NULL
             ORDER BY tp.requestedAt DESC
             """)
     List<TrackingPause> findByDoctorIdOrderByRequestedAtDesc(@Param("doctorId") UUID doctorId);
@@ -33,7 +54,7 @@ public interface TrackingPauseRepository extends JpaRepository<TrackingPause, UU
             SELECT tp
             FROM TrackingPause tp
             JOIN Assignment a ON a.id = tp.assignmentId
-            WHERE a.doctorId = :doctorId AND tp.status = :status
+            WHERE a.doctorId = :doctorId AND a.endedAt IS NULL AND tp.status = :status
             ORDER BY tp.requestedAt DESC
             """)
     List<TrackingPause> findByDoctorIdAndStatusOrderByRequestedAtDesc(

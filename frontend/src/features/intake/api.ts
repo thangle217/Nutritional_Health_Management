@@ -1,4 +1,5 @@
-import { apiClient } from '@/services/apiClient'
+import { apiClient, authSession } from '@/services/apiClient'
+import type { PatientProfile } from '@/features/onboarding/api'
 import type {
   CreateIntakeRequest,
   DoctorOptionResponse,
@@ -9,8 +10,19 @@ import type {
   UpdateIntakeRequest,
 } from './types'
 
-export function listMyIntakes(): Promise<IntakeResponse[]> {
-  return apiClient<IntakeResponse[]>('/intake-requests')
+export async function listMyIntakes(): Promise<IntakeResponse[]> {
+  const session = authSession.get()
+  const items = await apiClient<IntakeResponse[]>('/intake-requests')
+  if (session?.user.portalAccess === 'LIMITED' && items.some(item => item.status === 'VERIFIED')) {
+    // A verified intake can still be waiting for assignment. Only the server grants access.
+    const profile = await apiClient<PatientProfile>('/patients/me').catch(() => null)
+    const current = authSession.get()
+    if (profile?.portalAccess === 'FULL' && profile.userId === session.user.userId &&
+        current && current.user.userId === profile.userId && current.user.portalAccess === 'LIMITED') {
+      authSession.set({ ...current, user: { ...current.user, portalAccess: profile.portalAccess } })
+    }
+  }
+  return items
 }
 
 export function listAvailableDoctors(): Promise<DoctorOptionResponse[]> {
