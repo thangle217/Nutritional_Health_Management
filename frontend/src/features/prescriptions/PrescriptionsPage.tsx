@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, ShieldAlert } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, ShieldAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -13,6 +13,8 @@ import { getActiveAssignments } from '@/features/assignments/api'
 import { todayVietnamIso } from '@/features/journals/api'
 import { apiClient, ApiError } from '@/services/apiClient'
 import { isValidPrescription } from './validation'
+import { PrescriptionMeals } from './PrescriptionMeals'
+import './patient-plan.css'
 
 type Row = Record<string, unknown>
 
@@ -674,30 +676,41 @@ function PatientPrescriptionCalendar() {
     ?? rows.find(row => row.planDate === today)
     ?? rows.find(row => row.displayState === 'ACTIVE' || row.displayState === 'PENDING_START')
     ?? rows.at(-1)
+  const dayIndex = selected ? rows.indexOf(selected) : -1
   return (
-    <section className="grid gap-5">
-      <header className="health-report-hero health-report-hero--meal">
+    <section className="patient-plan">
+      <header className="patient-plan__header">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Thực đơn cá nhân</h1>
           <p className="mt-1 text-sm">Bữa ăn và mục tiêu dinh dưỡng theo ngày trong phiếu của bác sĩ.</p>
-          <Link className="health-report-hero__link" to="/patient/foods">Tra cứu món ăn</Link>
+          <Link className="patient-plan__directory" to="/patient/foods">Tra cứu món ăn</Link>
         </div>
         <HealthIllustration kind="meal" />
       </header>
       {!selected ? (
         <EmptyState message="Chưa có phiếu chỉ định được ban hành." />
       ) : (
-        <article className="feature-card grid gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
+        <>
+          <div className="patient-plan__calendar">
+            <div className="patient-plan__dates" role="group" aria-label="Lịch thực đơn">
+              <Button type="button" variant="outline" aria-label="Ngày thực đơn trước" disabled={dayIndex <= 0}
+                onClick={() => { const row = rows[dayIndex - 1]; if (row) setDayId(row.dayId) }}><ChevronLeft size={17} aria-hidden="true" /></Button>
             <label className="grid min-w-0 gap-1 text-sm font-semibold">
               Ngày áp dụng
               <select className={fieldInput} value={selected.dayId} onChange={event => setDayId(event.target.value)}>
                 {rows.map(row => <option key={row.dayId} value={row.dayId}>{formatDateVi(row.planDate)}</option>)}
               </select>
             </label>
+              <Button type="button" variant="outline" aria-label="Ngày thực đơn sau" disabled={dayIndex >= rows.length - 1}
+                onClick={() => { const row = rows[dayIndex + 1]; if (row) setDayId(row.dayId) }}><ChevronRight size={17} aria-hidden="true" /></Button>
+            </div>
             <StatusBadge label={STATUS_LABELS[selected.displayState] ?? selected.displayState}
               tone={selected.displayState === 'ACTIVE' ? 'success' : selected.displayState === 'PENDING_START' ? 'info' : 'muted'} />
           </div>
+          <div className="patient-plan__layout">
+            <PrescriptionMeals key={selected.dayId} date={selected.planDate} items={selected.items ?? []} />
+            <aside className="patient-plan__targets" aria-label="Mục tiêu trong ngày">
+              <h2>Mục tiêu trong ngày</h2>
           <dl className="health-plan-targets">
             <div>
               <HealthIllustration kind="energy" /><dt>Mục tiêu năng lượng</dt><dd>{calendarNumber.format(selected.targetKcal)} kcal</dd>
@@ -707,7 +720,7 @@ function PatientPrescriptionCalendar() {
             </div>
           </dl>
           <section className="health-plan-macros">
-            <h2 className="font-bold">Tỷ lệ các chất dinh dưỡng</h2>
+            <h3 className="font-bold">Tỷ lệ các chất dinh dưỡng</h3>
             <div className="health-plan-macros__bar" aria-hidden="true">
               <span style={{ width: `${selected.proteinPercent}%` }} />
               <span style={{ width: `${selected.carbPercent}%` }} />
@@ -719,20 +732,9 @@ function PatientPrescriptionCalendar() {
               <div><dt>Chất béo</dt><dd>{selected.fatPercent}%</dd></div>
             </dl>
           </section>
-          {selected.items && selected.items.length > 0 && (
-            <section className="grid gap-2">
-              <h2 className="font-bold">Món theo bữa</h2>
-              <ul className="divide-y divide-line rounded-xl border border-line bg-cream-soft px-3">
-                {selected.items.map(item => (
-                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <span><strong>{SLOT_LABELS[item.slot] ?? item.slot}:</strong> {item.foodName}</span>
-                    <span className="font-semibold text-pine tabular-nums">{calendarNumber.format(item.quantity)} {item.unit.toLowerCase()}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </article>
+            </aside>
+          </div>
+        </>
       )}
     </section>
   )

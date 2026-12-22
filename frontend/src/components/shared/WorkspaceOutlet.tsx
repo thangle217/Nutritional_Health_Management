@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { roleHome } from '@/routes/rolePaths'
+import { CareSurface } from './CareSurface'
 import './workspace.css'
 
 interface WorkspaceLink {
@@ -63,7 +64,9 @@ export function WorkspaceOutlet({ links }: { links: WorkspaceLink[] }) {
         </nav>
       )}
       <div className="nc-workspace-page" ref={page} tabIndex={-1} role="group" aria-label={current?.label ?? 'Nội dung trang'}>
-        <Outlet />
+        {home && pagePath !== home
+          ? <CareSurface path={pagePath} links={links}><Outlet /></CareSurface>
+          : <Outlet />}
       </div>
     </div>
   )

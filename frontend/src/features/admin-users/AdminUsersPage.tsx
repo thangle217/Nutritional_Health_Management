@@ -33,6 +33,7 @@ import {
   type AdminUserItem,
   type UserStatus,
 } from './api'
+import './admin-user-list.css'
 
 type StaffRole = Exclude<Role, 'PATIENT'>
 
@@ -507,10 +508,10 @@ export function AdminUsersPage() {
               className="min-h-12 w-full rounded-xl border border-input bg-cream px-3.5 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
             >
               <option value="">Tất cả vai trò</option>
-              <option value="ADMIN">Quản trị viên (ADMIN)</option>
-              <option value="HEAD_DOCTOR">Trưởng khoa (HEAD_DOCTOR)</option>
-              <option value="DOCTOR">Bác sĩ điều trị (DOCTOR)</option>
-              <option value="PATIENT">Bệnh nhân (PATIENT)</option>
+              <option value="ADMIN">Quản trị viên</option>
+              <option value="HEAD_DOCTOR">Trưởng khoa</option>
+              <option value="DOCTOR">Bác sĩ điều trị</option>
+              <option value="PATIENT">Bệnh nhân</option>
             </select>
           </div>
 
@@ -558,25 +559,22 @@ export function AdminUsersPage() {
         </form>
       </section>
 
-      {/* Users Table */}
-      <section className="overflow-hidden rounded-3xl border border-line bg-paper shadow-xs">
+      {/* User results */}
+      <section className="overflow-hidden rounded-3xl border border-line bg-paper shadow-xs" aria-label="Kết quả tài khoản">
         {pageData.items.length === 0 ? (
           <div className="p-6">
             <EmptyState message="Không tìm thấy tài khoản nào khớp bộ lọc hiện tại." />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[840px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-line bg-cream-soft text-xs font-bold tracking-wide text-quiet uppercase">
-                  <th className="px-5 py-3.5">Người dùng</th>
-                  <th className="px-4 py-3.5">Vai trò &amp; Hồ sơ</th>
-                  <th className="px-4 py-3.5">Trạng thái</th>
-                  <th className="px-4 py-3.5">Đăng nhập gần nhất</th>
-                  <th className="px-5 py-3.5 text-right">Thao tác quản trị</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
+          <>
+            <div className="admin-user-list__header" aria-hidden="true">
+              <span>Người dùng</span>
+              <span>Vai trò và hồ sơ</span>
+              <span>Trạng thái</span>
+              <span>Đăng nhập gần nhất</span>
+              <span>Thao tác quản trị</span>
+            </div>
+            <ul className="admin-user-list" aria-label="Danh sách tài khoản">
                 {pageData.items.map(item => {
                   const isSelf = currentUser?.userId === item.id
                   const isLastActiveAdmin =
@@ -590,10 +588,10 @@ export function AdminUsersPage() {
                   const canChangeRole = item.role !== 'PATIENT' && !isSelf && !isLastActiveAdmin
 
                   return (
-                    <tr key={item.id} className="transition-colors hover:bg-cream/40">
-                      <td className="px-5 py-4 align-top">
+                    <li key={item.id} className="admin-user-card">
+                      <div className="admin-user-card__identity">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-ink">{item.fullName}</span>
+                          <h3 className="font-bold text-ink">{item.fullName}</h3>
                           {isSelf && <StatusBadge label="Tài khoản hiện tại" tone="info" />}
                           {item.formattedPatientCode && (
                             <span className="rounded-md bg-cream-soft px-2 py-0.5 font-mono text-xs font-bold text-pine">
@@ -602,10 +600,11 @@ export function AdminUsersPage() {
                           )}
                         </div>
                         <p className="mt-0.5 text-xs text-quiet">{item.email}</p>
-                        <p className="text-xs text-quiet">{item.phone}</p>
-                      </td>
+                        {item.phone && <p className="text-xs text-quiet">{item.phone}</p>}
+                      </div>
 
-                      <td className="px-4 py-4 align-top">
+                      <div>
+                        <p className="admin-user-card__label">Vai trò</p>
                         <StatusBadge label={roleMeta.label} tone={roleMeta.tone} />
                         {item.clinician && (
                           <div className="mt-1.5 space-y-0.5 text-xs text-quiet">
@@ -615,34 +614,36 @@ export function AdminUsersPage() {
                             </p>
                           </div>
                         )}
-                      </td>
+                      </div>
 
-                      <td className="px-4 py-4 align-top">
+                      <div>
+                        <p className="admin-user-card__label">Trạng thái</p>
                         <StatusBadge label={statusMeta.label} tone={statusMeta.tone} />
                         <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-quiet">
-                          <span>{item.emailVerified ? 'Email ✓' : 'Email chưa XM'}</span>
-                          <span>·</span>
-                          <span>{item.phoneVerified ? 'SĐT ✓' : 'SĐT chưa XM'}</span>
+                          <span>{item.emailVerified ? 'Đã xác minh email' : 'Chưa xác minh email'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{item.phoneVerified ? 'Đã xác minh SĐT' : 'Chưa xác minh SĐT'}</span>
                         </div>
                         {item.failedLoginCount > 0 && (
                           <p className="mt-1 text-xs font-medium text-destructive">
                             Sai mật khẩu: {item.failedLoginCount} lần
                           </p>
                         )}
-                      </td>
+                      </div>
 
-                      <td className="px-4 py-4 align-top text-xs text-quiet">
+                      <div className="admin-user-card__dates text-xs text-quiet">
+                        <p className="admin-user-card__label">Đăng nhập gần nhất</p>
                         <p>{formatVietnamDateTime(item.lastLoginAt)}</p>
                         <p className="mt-1">Tạo: {formatVietnamDateTime(item.createdAt)}</p>
-                      </td>
+                      </div>
 
-                      <td className="px-5 py-4 align-top">
-                        <div className="flex flex-wrap justify-end gap-2">
+                      <div className="admin-user-card__actions">
+                        <div className="flex flex-wrap gap-2 lg:justify-end">
                           {canActivate && (
                             <Button
                               type="button"
                               variant="outline"
-                              className="min-h-9 px-3 py-1.5 text-xs"
+                              className="min-h-11 px-3 py-1.5 text-xs"
                               onClick={() => openStatusModal(item, 'ACTIVE')}
                             >
                               <Unlock size={14} aria-hidden="true" />
@@ -662,7 +663,7 @@ export function AdminUsersPage() {
                                     ? 'Không thể khóa Quản trị viên đang hoạt động cuối cùng'
                                     : undefined
                               }
-                              className="min-h-9 px-3 py-1.5 text-xs"
+                              className="min-h-11 px-3 py-1.5 text-xs"
                               onClick={() => openStatusModal(item, 'LOCKED')}
                             >
                               <Lock size={14} aria-hidden="true" />
@@ -682,7 +683,7 @@ export function AdminUsersPage() {
                                     ? 'Không thể hạ vai trò Quản trị viên cuối cùng'
                                     : undefined
                               }
-                              className="min-h-9 px-3 py-1.5 text-xs"
+                              className="min-h-11 px-3 py-1.5 text-xs"
                               onClick={() => openRoleModal(item)}
                             >
                               <UserCog size={14} aria-hidden="true" />
@@ -694,21 +695,20 @@ export function AdminUsersPage() {
                             <Button
                               type="button"
                               variant="ghost"
-                              className="min-h-9 px-3 py-1.5 text-xs"
+                              className="min-h-11 px-3 py-1.5 text-xs"
                               onClick={() => openResetModal(item)}
                             >
                               <KeyRound size={14} aria-hidden="true" />
-                              <span>Đặt lại MK</span>
+                              <span>Đặt lại mật khẩu</span>
                             </Button>
                           )}
                         </div>
-                      </td>
-                    </tr>
+                      </div>
+                    </li>
                   )
                 })}
-              </tbody>
-            </table>
-          </div>
+            </ul>
+          </>
         )}
 
         {/* Pagination */}
@@ -810,9 +810,9 @@ export function AdminUsersPage() {
               className="min-h-12 w-full rounded-xl border border-input bg-cream px-3.5 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
               {...createForm.register('role')}
             >
-              <option value="DOCTOR">Bác sĩ điều trị (DOCTOR)</option>
-              <option value="HEAD_DOCTOR">Trưởng khoa (HEAD_DOCTOR)</option>
-              <option value="ADMIN">Quản trị viên (ADMIN)</option>
+              <option value="DOCTOR">Bác sĩ điều trị</option>
+              <option value="HEAD_DOCTOR">Trưởng khoa</option>
+              <option value="ADMIN">Quản trị viên</option>
             </select>
           </div>
 
@@ -970,9 +970,9 @@ export function AdminUsersPage() {
                     onChange={event => setNextRole(event.target.value as StaffRole)}
                     className="min-h-12 w-full rounded-xl border border-input bg-cream px-3.5 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
                   >
-                    <option value="DOCTOR">Bác sĩ điều trị (DOCTOR)</option>
-                    <option value="HEAD_DOCTOR">Trưởng khoa (HEAD_DOCTOR)</option>
-                    <option value="ADMIN">Quản trị viên (ADMIN)</option>
+                    <option value="DOCTOR">Bác sĩ điều trị</option>
+                    <option value="HEAD_DOCTOR">Trưởng khoa</option>
+                    <option value="ADMIN">Quản trị viên</option>
                   </select>
                 </div>
 

@@ -105,22 +105,29 @@ export function ReportsPage() {
               : 'Dữ liệu lịch sử giữ đúng bác sĩ phụ trách tại thời điểm phát sinh và kiểm tra quyền ngay lúc xuất CSV.'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input type="date" aria-label="Từ ngày" value={from} onChange={(e) => setFrom(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper" />
-          <input type="date" aria-label="Đến ngày" value={to} onChange={(e) => setTo(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper" />
+        <div className="nc-care-report-dates">
+          <label className="form-field">
+            Từ ngày
+            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)}
+              className="min-h-11 rounded-xl border border-input px-3 text-ink" />
+          </label>
+          <label className="form-field">
+            Đến ngày
+            <input type="date" value={to} onChange={(e) => setTo(e.target.value)}
+              className="min-h-11 rounded-xl border border-input px-3 text-ink" />
+          </label>
           <Button variant="outline" disabled={exporting} onClick={() => void handleExport()}>
             <Download size={16} /> Xuất CSV
           </Button>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="nc-care-period" role="group" aria-label="Loại báo cáo">
         {available.map(r => (
           <Button
             key={r.id}
             type="button"
+            aria-pressed={reportId === r.id}
             variant={reportId === r.id ? 'primary' : 'outline'}
             onClick={() => setReportId(r.id)}
           >
@@ -149,7 +156,7 @@ export function ReportsPage() {
           {query.data.rows.length === 0 ? (
             <EmptyState message="Không có bản ghi nào trong kỳ báo cáo." />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="nc-care-report-scroll overflow-x-auto" role="region" aria-label="Dữ liệu báo cáo" tabIndex={0}>
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-line bg-accent/50">

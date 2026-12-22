@@ -1,9 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Clock } from 'lucide-react'
-import { Link } from 'react-router'
+import { ChevronLeft, ChevronRight, Clock, PencilLine, Plus, Utensils } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { foodPhoto } from '@/components/shared/catalogPhotos'
+import { CatalogPhoto } from '@/components/shared/CatalogPhoto'
 import { EnergyCounter } from '@/components/shared/HealthIllustration'
+import { usePublishedFoodDetails } from '@/components/shared/publishedFoodDetails'
 import { InteractiveWaterGlass } from '@/components/shared/WaterGlass'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/toastContext'
@@ -13,6 +16,7 @@ import { ApiError } from '@/services/apiClient'
 import { journalApi, MEAL_SLOTS, todayVietnamIso } from './api'
 import type { DailyJournalResponse, JournalItemInput, MealInput, MealOutcome, MealSlot } from './api'
 import { MealArc } from './MealArc'
+import './journal.css'
 
 interface FoodDraft {
   key: string
@@ -37,6 +41,86 @@ interface JournalDraft {
 
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 const field = 'min-h-11 w-full min-w-0 rounded-lg border border-input bg-cream px-2.5 py-2 text-sm'
+const standardUnits = new Set(['g', 'kg', 'mg', 'ml', 'l'])
+
+function shiftDay(date: string, days = 0) {
+  const value = new Date(`${date}T12:00:00Z`)
+  if (!Number.isFinite(value.valueOf()) || value.toISOString().slice(0, 10) !== date) return null
+  value.setUTCDate(value.getUTCDate() + days)
+  return value.toISOString().slice(0, 10)
+}
+
+function MealSummary({ meal, slot, label, canEdit, onEdit }: {
+  meal: MealDraft
+  slot: MealSlot
+  label: string
+  canEdit: boolean
+  onEdit: () => void
+}) {
+  const hasItems = meal.enabled && meal.outcome !== 'SKIPPED' && meal.items.length > 0
+  const catalog = usePublishedFoodDetails(hasItems && meal.items.some(item => !!item.original?.foodVersionId))
+  const knownEnergy = meal.items.every(item => item.kcal !== ''
+    && (!item.original?.foodVersionId || String(item.original.quantity) === item.quantity))
+  const energy = meal.items.reduce((sum, item) => sum + Number(item.kcal), 0)
+  const dishes = meal.items.map(item => {
+    const food = catalog.data?.find(entry => entry.id === item.original?.foodVersionId)
+    return { item, photo: food ? foodPhoto(food.foodId) : undefined }
+  })
+  const featured = dishes.find(({ photo }) => photo)
+
+  return (
+    <section aria-labelledby={`meal-${slot}`} className="journal-meal">
+      {hasItems && featured && (
+        <figure className="journal-meal__cover">
+          <CatalogPhoto src={featured.photo} fallback={<Utensils size={32} aria-hidden="true" />} eager />
+          <figcaption>{featured.item.foodName}</figcaption>
+        </figure>
+      )}
+      <div className="journal-meal__heading">
+        <div>
+          <h3 id={`meal-${slot}`}>{label}</h3>
+          {hasItems && <p>{meal.items.length} món{knownEnergy && ` · ${number.format(energy)} kcal`}</p>}
+        </div>
+        {canEdit && meal.enabled && (
+          <Button type="button" variant="outline" onClick={onEdit} aria-label={`Chỉnh sửa ${label.toLowerCase()}`}>
+            <PencilLine size={16} aria-hidden="true" /> Chỉnh sửa
+          </Button>
+        )}
+      </div>
+      {hasItems ? (
+        <ul className="journal-meal__items">
+          {dishes.map(({ item, photo }) => {
+            const showEnergy = item.kcal && (!item.original?.foodVersionId || String(item.original.quantity) === item.quantity)
+            const normalizedUnit = item.unit.toLowerCase()
+            const unit = standardUnits.has(normalizedUnit) ? normalizedUnit : item.unit
+            return (
+              <li key={item.key}>
+                <span className="journal-meal__photo" aria-hidden="true">
+                  <CatalogPhoto src={photo} fallback={<Utensils size={18} />} />
+                </span>
+                <span>
+                  <strong>{item.foodName.trim() || 'Món chưa đặt tên'}</strong>
+                  <small>{item.quantity && `${number.format(Number(item.quantity))} ${unit}`}</small>
+                </span>
+                {showEnergy && <span className="journal-meal__energy">{number.format(Number(item.kcal))} kcal</span>}
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <div className="journal-meal__empty">
+          <Utensils size={20} aria-hidden="true" />
+          <p>{!meal.enabled ? 'Chưa ghi bữa này.' : meal.outcome === 'SKIPPED' ? 'Bạn đã đánh dấu bỏ bữa.' : 'Bữa này chưa có món.'}</p>
+        </div>
+      )}
+      {canEdit && !meal.enabled && (
+        <Button type="button" className="justify-self-start" onClick={onEdit}>
+          <Plus size={17} aria-hidden="true" /> Ghi bữa này
+        </Button>
+      )}
+    </section>
+  )
+}
 
 function toDraft(data: DailyJournalResponse): JournalDraft {
   const meals = {} as Record<MealSlot, MealDraft>
@@ -78,19 +162,26 @@ function foodInput(item: FoodDraft): JournalItemInput {
   }
 }
 
-function MealEditor({ slot, label, meal, editable, onChange }: {
+function MealEditor({ slot, label, meal, onChange, onDone }: {
   slot: MealSlot
   label: string
   meal: MealDraft
-  editable: boolean
   onChange: (meal: MealDraft) => void
+  onDone: () => void
 }) {
+  const status = useRef<HTMLSelectElement>(null)
+  useEffect(() => { status.current?.focus({ preventScroll: true }) }, [])
+
   return (
-    <section aria-labelledby={`meal-${slot}`} className="grid gap-3 px-3 py-4 sm:px-4">
+    <section aria-labelledby={`meal-${slot}`} className="journal-meal-editor grid gap-3 p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h3 className="mr-auto font-bold" id={`meal-${slot}`}>{label}</h3>
-        {editable ? (
+        <h3 className="mr-auto font-bold" id={`meal-${slot}`}>Chỉnh sửa {label.toLowerCase()}</h3>
+        <Button variant="outline" onClick={onDone}>Xem bữa ăn</Button>
+      </div>
+      <label className="grid justify-items-start gap-1 text-sm font-semibold">
+        Trạng thái bữa ăn
           <select
+            ref={status}
             aria-label={`Trạng thái ${label}`}
             value={meal.enabled ? meal.outcome : ''}
             onChange={(event) => onChange({
@@ -105,24 +196,16 @@ function MealEditor({ slot, label, meal, editable, onChange }: {
             <option value="DIFFERENT">Ăn khác thực đơn</option>
             <option value="SKIPPED">Bỏ bữa</option>
           </select>
-        ) : (
-          <span className="text-sm text-quiet">
-            {!meal.enabled ? 'Chưa ghi' : meal.outcome === 'AS_PLANNED' ? 'Đúng thực đơn' : meal.outcome === 'DIFFERENT' ? 'Ăn khác thực đơn' : 'Bỏ bữa'}
-          </span>
-        )}
-      </div>
+      </label>
       {meal.enabled && meal.outcome !== 'SKIPPED' && (
         <>
           {meal.items.map((item, index) => {
             const isCatalog = Boolean(item.original?.foodVersionId)
             const update = (property: 'foodName' | 'quantity' | 'unit' | 'kcal', value: string) =>
               onChange({ ...meal, items: meal.items.map(entry => entry.key === item.key ? { ...entry, [property]: value } : entry) })
-            if (!editable) {
-              return <p key={item.key} className="text-sm"><strong>{item.foodName}</strong> <span className="text-quiet">· {number.format(Number(item.quantity))} {item.unit}{item.kcal ? ` · ${number.format(Number(item.kcal))} kcal` : ''}</span></p>
-            }
             return (
               <div key={item.key} className="rounded-lg bg-cream-soft p-3">
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                <div className="grid grid-cols-2 gap-3">
                   <label className="col-span-2 min-w-0 text-sm font-medium">
                     Tên món
                     <input className={field} aria-label={`Tên món ${index + 1}, ${label}`} value={item.foodName} readOnly={isCatalog} onChange={event => update('foodName', event.target.value)} />
@@ -135,7 +218,7 @@ function MealEditor({ slot, label, meal, editable, onChange }: {
                     Đơn vị
                     <input className={field} aria-label={`Đơn vị món ${index + 1}, ${label}`} value={item.unit} readOnly={isCatalog} onChange={event => update('unit', event.target.value)} />
                   </label>
-                  <label className="col-span-2 min-w-0 text-sm font-medium md:col-span-1">
+                  <label className="col-span-2 min-w-0 text-sm font-medium">
                     kcal {isCatalog ? '' : '(nếu biết)'}
                     <input className={field} aria-label={`Năng lượng món ${index + 1}, ${label}`} type={isCatalog ? 'text' : 'number'} min="0" step="any" placeholder={isCatalog ? 'Tự tính khi lưu' : ''} value={isCatalog && String(item.original?.quantity) !== item.quantity ? '' : item.kcal} readOnly={isCatalog} onChange={event => update('kcal', event.target.value)} />
                   </label>
@@ -144,32 +227,48 @@ function MealEditor({ slot, label, meal, editable, onChange }: {
               </div>
             )
           })}
-          {editable && (
-            <Button className="justify-self-start" variant="outline" aria-label={`Thêm món, ${label}`}
-              onClick={() => onChange({ ...meal, items: [...meal.items, { key: crypto.randomUUID(), foodName: '', quantity: '1', unit: 'phần', kcal: '' }] })}>
-              Thêm món
-            </Button>
-          )}
+          <Button className="justify-self-start" variant="outline" aria-label={`Thêm món, ${label}`}
+            onClick={() => onChange({ ...meal, items: [...meal.items, { key: crypto.randomUUID(), foodName: '', quantity: '1', unit: 'phần', kcal: '' }] })}>
+            <Plus size={16} aria-hidden="true" /> Thêm món
+          </Button>
         </>
       )}
       {(!meal.enabled || meal.outcome !== 'SKIPPED' && meal.items.length === 0) && (
         <p className="text-sm text-quiet">{meal.enabled ? 'Bữa này chưa có món nào.' : 'Chưa ghi bữa này.'}</p>
+      )}
+      {!meal.enabled && (
+        <Button type="button" className="justify-self-start" variant="outline"
+          onClick={() => onChange({ ...meal, enabled: true, outcome: 'AS_PLANNED' })}>
+          Ghi bữa này
+        </Button>
       )}
     </section>
   )
 }
 
 export function JournalPage() {
-  const [date, setDate] = useState(todayVietnamIso)
-  const [selectedSlot, setSelectedSlot] = useState<MealSlot>('BREAKFAST')
+  const [search, setSearch] = useSearchParams()
+  const requestedDate = search.get('date')
+  const today = todayVietnamIso()
+  const date = requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? shiftDay(requestedDate) ?? today : today
+  const selectedSlot = MEAL_SLOTS.find(({ slot }) => slot === search.get('slot'))?.slot ?? 'BREAKFAST'
   const [changes, setChanges] = useState<Record<string, JournalDraft>>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [editingMeal, setEditingMeal] = useState<string | null>(null)
   const toast = useToast()
   const qc = useQueryClient()
   const query = useQuery({ queryKey: ['journal', date], queryFn: () => journalApi.getByDate(date) })
   const savedDraft = query.data ? toDraft(query.data) : null
   const draft = changes[date] ?? savedDraft
   const dirty = !!changes[date]
+  const editKey = `${date}-${selectedSlot}`
+
+  function chooseDate(next: string | null) {
+    if (!next) return
+    setSearch({ date: next, slot: selectedSlot }, { replace: true, preventScrollReset: true })
+    setEditingMeal(null)
+    setFormError(null)
+  }
 
   function updateDraft(next: JournalDraft) {
     setChanges(previous => {
@@ -199,6 +298,7 @@ export function JournalPage() {
     },
     onSuccess: saved => {
       updateCache(saved)
+      setEditingMeal(null)
       setChanges(previous => {
         const remaining = { ...previous }
         delete remaining[date]
@@ -226,28 +326,30 @@ export function JournalPage() {
   const selectedLabel = MEAL_SLOTS.find(({ slot }) => slot === selectedSlot)?.label ?? 'Bữa ăn'
   const waterMl = draft?.water.reduce((sum, received) => sum + received, 0) ?? 0
   return (
-    <section className="grid gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
+    <section className="journal-page">
+      <header className="journal-header">
         <div>
           <h1 className="text-2xl font-extrabold text-ink">Nhật ký ăn uống &amp; nước</h1>
-          <p className="mt-1 text-sm text-quiet">Chọn ngày để ghi bữa ăn và lượng nước đã uống.</p>
+          {data && !query.isError && <div className="journal-day-state">
+            <StatusBadge label={data.state === 'SUBMITTED' ? 'Đã gửi' : 'Bản nháp'} tone={data.state === 'SUBMITTED' ? 'success' : 'info'} />
+            <span>{data.editable ? 'Còn hạn sửa 48h' : 'Đã hết hạn tự sửa'}</span>
+            {dirty && <strong>Có thay đổi chưa lưu</strong>}
+          </div>}
         </div>
-        <label className="grid gap-1 text-sm font-semibold">
-          Ngày nhật ký
-          <input aria-label="Chọn ngày nhật ký" type="date" value={date} disabled={busy}
-            onChange={event => { if (event.target.value) { setDate(event.target.value); setFormError(null) } }}
-            className="min-h-11 rounded-lg border border-input bg-paper px-3" />
-        </label>
+        <div className="journal-date" role="group" aria-label="Ngày nhật ký">
+          <Button type="button" variant="outline" disabled={busy} aria-label="Ngày trước" onClick={() => chooseDate(shiftDay(date, -1))}><ChevronLeft size={18} aria-hidden="true" /></Button>
+          <label>
+            <input aria-label="Chọn ngày nhật ký" type="date" value={date} disabled={busy}
+              onChange={event => chooseDate(shiftDay(event.target.value))} />
+          </label>
+          <Button type="button" variant="outline" disabled={busy || date >= today} aria-label="Ngày sau" onClick={() => chooseDate(shiftDay(date, 1))}><ChevronRight size={18} aria-hidden="true" /></Button>
+          {date !== today && <Button type="button" variant="outline" disabled={busy} onClick={() => chooseDate(today)}>Hôm nay</Button>}
+        </div>
       </header>
       {query.isPending ? <LoadingState /> : query.error instanceof ApiError && query.error.response.status === 403 ? <ForbiddenState home="/patient" />
         : query.isError || !data || !draft ? <ErrorState message="Chưa tải được nhật ký dinh dưỡng." onRetry={() => void query.refetch()} />
           : (
             <>
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge label={data.state === 'SUBMITTED' ? 'Đã gửi' : 'Bản nháp'} tone={data.state === 'SUBMITTED' ? 'success' : 'info'} />
-                <span className="text-sm text-quiet">{data.editable ? 'Còn hạn sửa 48h' : 'Đã hết hạn tự sửa'}</span>
-                {dirty && <span className="text-sm font-semibold text-ink">Có thay đổi chưa lưu</span>}
-              </div>
               {data.calorieAssessment?.state === 'YELLOW' && (
                 <div className="grid gap-1.5 rounded-lg border border-[#fcd34d] bg-[#fef3c7] p-4" role="alert">
                   <p className="text-sm font-semibold text-ink">Năng lượng lệch {data.calorieAssessment.deviationPercent ?? 0}% so với mục tiêu</p>
@@ -260,21 +362,56 @@ export function JournalPage() {
                   <Button asChild variant="outline"><Link to="/patient/corrections">Gửi yêu cầu hiệu chỉnh</Link></Button>
                 </div>
               )}
-              <div className="health-journal-grid">
-                <fieldset disabled={busy} className="health-meals">
-                  <div className="health-meals__heading">
-                    <h2>Bữa ăn trong ngày</h2>
-                    <p>Chọn một bữa để xem hoặc ghi món ăn.</p>
+              <fieldset disabled={busy} className="journal-board" aria-labelledby="journal-board-title">
+                  <div className="journal-timeline">
+                    <div className="journal-timeline__heading">
+                      <h2 id="journal-board-title">Bữa ăn trong ngày</h2>
+                      <div className="journal-timeline__progress">
+                        <span>{data.meals.length} / {MEAL_SLOTS.length} bữa đã ghi</span>
+                        <span className="journal-timeline__segments" aria-hidden="true">
+                          {MEAL_SLOTS.map(({ slot }) => <i key={slot} data-filled={data.meals.some(meal => meal.slot === slot) || undefined} />)}
+                        </span>
+                      </div>
+                    </div>
+                    <MealArc selected={selectedSlot} select={slot => {
+                      if (slot === selectedSlot) return
+                      setEditingMeal(null)
+                      setSearch({ date, slot }, { replace: true, preventScrollReset: true })
+                    }} recorded={new Map(data.meals.map(({ slot, outcome }) => [slot, outcome]))} />
                   </div>
-                  <MealArc selected={selectedSlot} select={setSelectedSlot} recorded={new Set(data.meals.map(({ slot }) => slot))} />
-                  <div id="meal-arc-detail" className="health-meals__detail">
-                    <MealEditor key={selectedSlot} slot={selectedSlot} label={selectedLabel}
-                      meal={draft.meals[selectedSlot]} editable={data.editable}
-                      onChange={meal => updateDraft({ ...draft, meals: { ...draft.meals, [selectedSlot]: meal } })} />
+                  <div id="meal-arc-detail" className="journal-detail">
+                    {data.editable && editingMeal === editKey ? (
+                      <MealEditor key={editKey} slot={selectedSlot} label={selectedLabel} meal={draft.meals[selectedSlot]}
+                        onDone={() => {
+                          setEditingMeal(null)
+                          window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('#meal-arc-detail button')?.focus({ preventScroll: true }))
+                        }}
+                        onChange={meal => updateDraft({ ...draft, meals: { ...draft.meals, [selectedSlot]: meal } })} />
+                    ) : (
+                      <MealSummary slot={selectedSlot} label={selectedLabel} meal={draft.meals[selectedSlot]} canEdit={data.editable}
+                        onEdit={() => {
+                          const meal = draft.meals[selectedSlot]
+                          if (!meal.enabled) updateDraft({ ...draft, meals: { ...draft.meals, [selectedSlot]: { ...meal, enabled: true } } })
+                          setEditingMeal(editKey)
+                        }} />
+                    )}
                   </div>
-                </fieldset>
-                <aside className="grid gap-4">
-                  <section className="health-hydration">
+              </fieldset>
+              <div className="journal-rollup">
+                  <section className="journal-nutrition">
+                    <h2>Tổng hợp dinh dưỡng ngày</h2>
+                    <EnergyCounter value={data.totalKcal} target={data.targetKcal} />
+                    <dl className="journal-nutrition__macros">
+                      {[['Đạm', data.proteinG], ['Tinh bột', data.carbG], ['Chất béo', data.fatG]].map(([label, value]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{typeof value === 'number' ? `${number.format(value)} g` : '—'}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {dirty && <p className="text-sm text-quiet">Dinh dưỡng trong ngày cập nhật sau khi lưu.</p>}
+                  </section>
+                  <section className="health-hydration journal-water">
                     <div className="health-hydration__info">
                       <h2>Nước uống</h2>
                       <output aria-label="Lượng nước đã ghi">{number.format(waterMl)} <span>ml</span></output>
@@ -288,10 +425,9 @@ export function JournalPage() {
                       </div>
                     )}
                   </section>
-                  <section className="grid gap-3 rounded-xl border border-line bg-paper p-4 sm:p-5">
-                    <h2 className="text-lg font-bold">Tổng hợp dinh dưỡng ngày</h2>
-                    <EnergyCounter value={data.totalKcal} target={data.targetKcal} />
-                    <p className="text-sm text-quiet">Bữa đã lưu <strong className="text-ink">{data.meals.length} / {MEAL_SLOTS.length}</strong>{dirty && ' · Bộ đếm cập nhật sau khi lưu'}</p>
+              </div>
+              {(data.editable || formError) && (
+                <div className="journal-actions">
                     {data.state === 'SUBMITTED' && data.editable && (
                       <label className="grid gap-1 text-sm font-semibold">
                         Lý do chỉnh sửa
@@ -314,9 +450,8 @@ export function JournalPage() {
                         </div>
                       </>
                     )}
-                  </section>
-                </aside>
-              </div>
+                </div>
+              )}
             </>
           )}
     </section>
