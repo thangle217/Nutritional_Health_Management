@@ -87,7 +87,7 @@ export function Inbox() {
     {error && <ErrorState message={error.message} onRetry={() => { mark.reset(); void query.refetch() }} />}
     {query.data?.content.length === 0 && <EmptyState message="Bạn chưa có thông báo." />}
     {query.data && query.data.content.length > 0 && (
-      <ul className="divide-y divide-line rounded-xl border border-line bg-paper px-4 sm:px-5">{query.data.content.map(n => <li key={n.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+      <ul className="nc-care-notice-list divide-y divide-line rounded-xl border border-line bg-paper px-4 sm:px-5">{query.data.content.map(n => <li key={n.id} data-unread={!n.readAt || undefined} className="flex flex-wrap items-center justify-between gap-3 py-4">
       <div><p className="font-semibold">{labels[n.kind] ?? 'Thông báo mới'}</p>
         <time className="text-sm text-quiet" dateTime={n.createdAt}>{formatVietnamDateTime(n.createdAt)}</time></div>
       {n.readAt ? <span className="flex items-center gap-1 text-sm text-quiet"><Check size={15} aria-hidden="true" /> Đã đọc</span>

@@ -1,6 +1,6 @@
 .nc-auth {
   display: grid;
-  min-height: calc(100dvh - 4.625rem);
+  min-height: calc(100dvh - var(--nc-public-header-main, 4.625rem));
   place-items: center;
   padding: clamp(1rem, 5vw, 3rem);
   background: #f3ede0;
@@ -47,6 +47,7 @@
 
 .nc-auth-field input { font-size: 1rem; font-weight: 500; }
 .nc-auth-field input[aria-invalid='true'] { border-color: #b44740; }
+.nc-auth-field input[readonly] { color: #4a5d58; }
 .nc-auth-field .password-toggle { right: .25rem; width: 2.75rem; height: 2.75rem; }
 
 .nc-auth-recovery {
@@ -75,6 +76,14 @@
   min-height: 2.75rem;
   align-items: center;
 }
+
+.nc-auth-email-step {
+  display: grid;
+  gap: .2rem;
+}
+
+.nc-auth-email-step .nc-auth-recovery { margin-block: 0 -.5rem; }
+.nc-auth-email-step .nc-auth-recovery:disabled { opacity: .55; }
 
 .nc-auth-scene {
   --nc-sky: #123832;
@@ -117,7 +126,8 @@
 }
 
 @media (max-width: 28rem) {
-  .nc-auth { min-height: calc(100dvh - 4.125rem); align-items: start; }
+  .nc-auth { align-items: start; }
+  .nc-auth-card { padding-inline: clamp(1rem, 6vw, 1.5rem); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -50,7 +50,7 @@ function ThreadPanel({ thread, userId, patient }: { thread: ChatThread; userId: 
   const query = useQuery({ queryKey: ['messages', thread.id, userId, page],
     queryFn: () => listMessages(thread.id, page), refetchInterval: 5000 })
   if (query.error) return <LoadError error={query.error} retry={() => void query.refetch()} />
-  return <section className="min-w-0 space-y-4 rounded-xl border border-line bg-paper p-4 sm:p-5">
+  return <section className="nc-care-chat-thread min-w-0 space-y-4 rounded-xl border border-line bg-paper p-4 sm:p-5">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-xl font-bold text-ink">{thread.peerName}</h2>
       {thread.callPhone && <a className="button button-outline" href={'tel:' + thread.callPhone}>
@@ -87,7 +87,7 @@ export function ChatPage() {
     {query.isLoading && <LoadingState />}
     {query.error ? <LoadError error={query.error} retry={() => void query.refetch()} /> :
       query.data && (selected && user ? <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <nav aria-label="Danh sách hội thoại" className="grid gap-2 rounded-xl border border-line bg-paper p-3">
+        <nav aria-label="Danh sách hội thoại" className="nc-care-chat-threads grid gap-2 rounded-xl border border-line bg-paper p-3">
           {query.data.content.map(t => <button type="button" key={t.id} aria-pressed={selected.id === t.id}
             className="rounded-xl p-3 text-left text-ink aria-pressed:bg-cream" onClick={() => setId(t.id)}>
             <strong className="block">{t.peerName}</strong><span className="text-sm">{t.active ? 'Đang phụ trách' : 'Lịch sử chỉ đọc'}</span>

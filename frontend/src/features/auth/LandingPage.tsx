@@ -44,7 +44,6 @@ export function LandingPage() {
   const { user } = useAuth()
   const { hash } = useLocation()
   const [doctorIndex, setDoctorIndex] = useState(0)
-  const [portion, setPortion] = useState(100)
   const doctor = doctors[doctorIndex]!
   const depthRoot = useLandingDepth()
   const startPath = user ? roleHome[user.role] : '/register'
@@ -67,7 +66,7 @@ export function LandingPage() {
             <img
               src={`${images}hero-salad.webp`}
               srcSet={`${images}hero-salad-mobile.webp 720w, ${images}hero-salad.webp 1280w`}
-              sizes="(max-width: 48rem) min(82vw, 32rem), min(49vw, 53rem)"
+              sizes="(max-width: 48rem) min(56vw, 17rem), min(49vw, 53rem)"
               alt=""
               width="1280"
               height="1280"
@@ -96,7 +95,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="services" className="nc-section shell" aria-labelledby="services-title">
+      <section id="services" className="nc-section shell" aria-labelledby="services-title" tabIndex={-1}>
         <div className="nc-services">
           <div className="nc-services__story">
             <h2 id="services-title" className="nc-heading" data-scroll-reveal>
@@ -137,27 +136,11 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="sample-menu" className="nc-section nc-menu" aria-labelledby="menu-title">
+      <section id="sample-menu" className="nc-section nc-menu" aria-labelledby="menu-title" tabIndex={-1}>
         <div className="shell">
           <div className="nc-section-heading" data-scroll-reveal>
             <h2 id="menu-title" className="nc-heading"><ScrambleText>Một ngày trên bàn ăn.</ScrambleText></h2>
             <p>Khám phá các món minh họa cùng thời gian chuẩn bị, năng lượng và lượng đạm trong mỗi khẩu phần.</p>
-          </div>
-          <div className="nc-portion" data-scroll-reveal>
-            <div>
-              <label htmlFor="sample-portion">Khẩu phần minh họa</label>
-              <output htmlFor="sample-portion">{portion}%</output>
-            </div>
-            <input
-              id="sample-portion"
-              type="range"
-              min="50"
-              max="150"
-              step="25"
-              value={portion}
-              aria-valuetext={`${portion}% khẩu phần`}
-              onChange={(event) => setPortion(event.currentTarget.valueAsNumber)}
-            />
           </div>
           <div className="nc-menu__grid">
             {sampleMeals.map((meal) => (
@@ -170,8 +153,8 @@ export function LandingPage() {
                   <h3>{meal.name}</h3>
                   <dl>
                     <div><dt className="sr-only">Thời gian</dt><dd><Clock3 size={14} aria-hidden="true" /> {meal.timeMin} phút</dd></div>
-                    <div><dt className="sr-only">Năng lượng</dt><dd>{Math.round(meal.kcal * portion / 100)} kcal</dd></div>
-                    <div><dt className="sr-only">Chất đạm</dt><dd>{Math.round(meal.protein * portion / 100)} g đạm</dd></div>
+                    <div><dt className="sr-only">Năng lượng</dt><dd>{meal.kcal} kcal</dd></div>
+                    <div><dt className="sr-only">Chất đạm</dt><dd>{meal.protein} g đạm</dd></div>
                   </dl>
                 </div>
               </article>
@@ -180,7 +163,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="team" className="nc-section nc-team" aria-labelledby="team-title">
+      <section id="team" className="nc-section nc-team" aria-labelledby="team-title" tabIndex={-1}>
         <div className="shell">
           <h2 id="team-title" className="nc-heading" data-scroll-reveal><ScrambleText>Chuyên gia đồng hành.</ScrambleText></h2>
           <div className="nc-team__card">

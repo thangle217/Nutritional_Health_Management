@@ -1,0 +1,280 @@
+/* This stylesheet applies only to work routes. The four role home routes do not mount CareSurface. */
+.nc-care-surface {
+  --care-ink: #152f27;
+  --care-muted: #456055;
+  --care-accent: #245c43;
+  --care-deep: #133c2c;
+  --care-tint: #e4efe1;
+  --care-line: #cbd9cd;
+  --care-paper: #fcfcf6;
+  --care-radius: 1.25rem;
+  --care-pad: clamp(.85rem, 2.1vw, 1.7rem);
+  min-width: 0;
+  color: var(--care-ink);
+}
+
+.nc-care-surface[data-care-area="nutrition"] { --care-tint: #f5ead4; --care-line: #e4d5b9; --care-paper: #fffdf6; }
+.nc-care-surface[data-care-area="readings"] { --care-accent: #47346b; --care-deep: #312545; --care-tint: #ece5f5; --care-line: #d9cee6; --care-paper: #fcfaff; }
+.nc-care-surface[data-care-area="visits"] { --care-accent: #24536b; --care-deep: #16384a; --care-tint: #dcebf1; --care-line: #c6dbe5; --care-paper: #fbfdff; }
+.nc-care-surface[data-care-area="messages"] { --care-accent: #35566a; --care-deep: #213a4b; --care-tint: #e3edf3; --care-line: #ccdbe4; --care-paper: #f9fcfd; }
+.nc-care-surface[data-care-area="operations"] { --care-accent: #525b36; --care-deep: #303c2d; --care-tint: #e8ecd9; --care-line: #d5dcc5; }
+
+.nc-care-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .45rem .8rem;
+  margin-bottom: .7rem;
+  padding: .35rem .45rem .35rem .7rem;
+  border: 1px solid var(--care-line);
+  border-radius: .85rem;
+  background: var(--care-tint);
+}
+
+.nc-care-context__label {
+  display: inline-flex;
+  align-items: center;
+  gap: .48rem;
+  min-height: 2.4rem;
+  color: var(--care-deep);
+  font-size: .82rem;
+  font-weight: 750;
+}
+.nc-care-context__label svg { flex: none; }
+.nc-care-context nav { display: flex; min-width: 0; flex-wrap: wrap; gap: .17rem; }
+.nc-care-context nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: .65rem;
+  border-radius: .6rem;
+  color: var(--care-deep);
+  font-size: .8rem;
+  font-weight: 680;
+}
+.nc-care-context nav a:hover { text-decoration: underline; }
+.nc-care-context nav a[aria-current="page"] { background: var(--care-deep); color: #fff; }
+
+.nc-care-content { min-width: 0; }
+.nc-care-content :is(section, form, fieldset, aside, article) { min-inline-size: 0; }
+.nc-care-content h1 {
+  font-size: clamp(1.65rem, 3.4vw, 3.05rem);
+  font-weight: 790;
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.nc-care-content h2 { letter-spacing: -.02em; text-wrap: pretty; }
+.nc-care-content h3 { letter-spacing: -.01em; }
+
+.nc-care-content > :is(section, div, article) > :is(header, div, section):has(> h1, > div > h1),
+.nc-care-content > :is(section, div) > :is(header, div) > header:has(h1) {
+  position: relative;
+  min-width: 0;
+  padding: var(--care-pad);
+  border: 1px solid var(--care-line);
+  border-radius: var(--care-radius);
+  background: linear-gradient(115deg, var(--care-paper) 18%, var(--care-tint));
+}
+.nc-care-content > :is(section, div):has(> h1):not(.view-state) > h1 {
+  padding: var(--care-pad);
+  border: 1px solid var(--care-line);
+  border-radius: var(--care-radius);
+  background: linear-gradient(115deg, var(--care-paper), var(--care-tint));
+}
+.nc-care-content :is(header, div):has(> h1) > p { max-width: 68ch; }
+.nc-care-content :is(header, div):has(> h1) .health-page-title > svg,
+.nc-care-content :is(header, div):has(> h1) > h1 > svg { flex: none; width: clamp(1.6rem, 4vw, 3rem); }
+
+.nc-care-content :is(.bg-paper, .bg-cream-soft, .border-line) {
+  --color-paper: var(--care-paper);
+  --color-line: var(--care-line);
+}
+.nc-care-content :is(.rounded-xl, .rounded-2xl).bg-paper { border-radius: var(--care-radius); }
+.nc-care-content :is(section, article, form).bg-paper { box-shadow: 0 8px 22px -21px var(--care-deep); }
+.nc-care-content .bg-cream-soft:not(button) { --color-cream-soft: var(--care-tint); }
+
+.nc-care-content .button-primary:not(.health-hydration .button-primary) {
+  border-color: var(--care-deep);
+  background: var(--care-deep);
+  color: #fff;
+  box-shadow: none;
+}
+.nc-care-content .button-primary:not(:disabled, .health-hydration .button-primary):hover { background: var(--care-accent); }
+.nc-care-content .button-outline { border-color: var(--care-line); background: var(--care-paper); color: var(--care-deep); }
+.nc-care-content .button-outline:hover { background: var(--care-tint); }
+.nc-care-content .button { white-space: normal; text-align: center; }
+
+.nc-care-content :is(.form-field input, .form-field select, .form-field textarea, input.border-input, select.border-input, textarea.border-input):not([type="checkbox"], [type="radio"], [type="range"]) {
+  min-height: 2.75rem;
+  min-width: 0;
+  border-color: var(--care-line);
+  background: #fff;
+}
+.nc-care-content :is(input, select, textarea):focus-visible { outline: 2px solid var(--care-accent); outline-offset: 2px; }
+.nc-care-content :is(input, select, textarea)[aria-invalid="true"] { border-color: #a03932; }
+.nc-care-content :is(.form-error, .field-error) { color: #832d26; overflow-wrap: anywhere; }
+
+.nc-care-content .view-state {
+  min-height: 9.25rem;
+  padding: 1.25rem;
+  border: 1px dashed var(--care-line);
+  border-radius: var(--care-radius);
+  background: var(--care-paper);
+  color: var(--care-muted);
+}
+.nc-care-content .view-state > svg {
+  box-sizing: content-box;
+  padding: .65rem;
+  border-radius: .85rem;
+  background: var(--care-tint);
+  color: var(--care-accent);
+}
+.nc-care-content .view-state[role="alert"] { border-color: #e0bcb3; }
+.nc-care-content .view-state[role="alert"] > svg { background: #f9e7e0; color: #9a372c; }
+
+.nc-care-content table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.nc-care-content table thead { background: var(--care-tint); color: var(--care-deep); }
+.nc-care-content table th,
+.nc-care-content table td { border-bottom-color: var(--care-line); }
+.nc-care-content summary:focus-visible,
+.nc-care-context a:focus-visible { outline: 2px solid var(--care-accent); outline-offset: 2px; }
+
+:where(body:has(.nc-care-surface, .nc-auth)) .dialog-overlay { background: rgb(15 36 30 / .62); }
+:where(body:has(.nc-care-surface, .nc-auth)) :is(.dialog-content, [role="dialog"][aria-modal="true"]) {
+  max-block-size: calc(100dvh - 2rem);
+  overscroll-behavior: contain;
+  overflow-y: auto;
+  border: 1px solid #c9d6cb;
+  border-radius: 1.35rem;
+  background: #fffdf6;
+  box-shadow: 0 24px 80px #102e294d;
+}
+:where(body:has(.nc-care-surface, .nc-auth)) .dialog-content {
+  width: min(32rem, calc(100% - 1.4rem));
+  padding: clamp(1.1rem, 4vw, 1.7rem);
+}
+:where(body:has(.nc-care-surface, .nc-auth)) :is(.dialog-content, [role="dialog"][aria-modal="true"]) :is(h2, h3, [role="heading"]) { letter-spacing: -.025em; }
+
+/* Nutrition */
+.nc-care-surface[data-care-area="nutrition"] .food-catalog__filters {
+  background: #193b2e;
+  border-color: #315744;
+  color: #fff7e6;
+}
+.nc-care-surface[data-care-area="nutrition"] .food-catalog__filters h1 { color: inherit; }
+.nc-care-content .food-catalog-card { border-radius: 1.25rem; background: #fffdf8; border-color: var(--care-line); }
+.nc-care-content .food-catalog-card__photo { aspect-ratio: 1.45; }
+.nc-care-content .food-catalog-card :is(.food-energy, .food-catalog-card__macros) { font-variant-numeric: tabular-nums; }
+.food-catalog-card__macros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .45rem;
+  color: #4e5e49;
+  font-size: .75rem;
+  line-height: 1.3;
+}
+.food-catalog-card__macros > span { padding: .23rem .42rem; border-radius: .35rem; background: #edf2e1; }
+.nc-care-content .food-catalog-card__macros strong { display: inline; font-size: inherit; font-weight: 760; }
+.nc-care-content .food-detail__photo { border-radius: var(--care-radius); }
+.nc-care-content .prescribed-meal { border-radius: var(--care-radius); }
+.nc-care-content .prescribed-dish__detail figure { height: clamp(8rem, 15vw, 12rem); }
+.nc-care-content .prescribed-dish__detail dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.15rem), 1fr)); }
+.nc-care-content .journal-meal { background: var(--care-paper); border-radius: var(--care-radius); }
+.nc-care-content .journal-meal__items li { min-height: 4rem; }
+.nc-care-content .health-meals { border-color: var(--care-line); background: var(--care-paper); }
+
+/* Readings and trends */
+.nc-care-content .trend-card { border-radius: var(--care-radius); box-shadow: 0 10px 24px -24px #46265d; }
+.nc-care-content .trend-card__reading { border-radius: .9rem; }
+.nc-care-content .trend-card__value { font-size: clamp(1.68rem, 3.3vw, 2.55rem); }
+.nc-care-content .trend-card__plot { height: clamp(12rem, 20vw, 15rem); }
+.nc-care-content .health-chart { border-radius: var(--care-radius); }
+.nc-care-content .health-vital-card { border-radius: var(--care-radius); }
+.nc-care-content .health-vital-card :is(output, strong) { font-variant-numeric: tabular-nums; }
+.nc-care-content .health-report-hero { color: var(--care-deep); }
+.nc-care-content .health-report-hero__link { color: var(--care-accent); }
+.nc-care-period { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.nc-care-period .button[aria-pressed="true"] { border-color: var(--care-deep); background: var(--care-deep); color: white; }
+
+/* Appointments and records */
+.nc-care-content .appointment-panel { border-color: var(--care-line); border-radius: var(--care-radius); background: var(--care-paper); }
+.nc-care-content .doctor-card { border-color: var(--care-line); border-radius: var(--care-radius); background: var(--care-paper); }
+.nc-care-content .doctor-card[data-selected] { border-color: var(--care-accent); box-shadow: 0 0 0 1px var(--care-accent); background: var(--care-tint); }
+.nc-care-content .appointment-selected { border-color: var(--care-line); background: var(--care-tint); }
+.nc-care-content .appointment-confirmed__time { font-variant-numeric: tabular-nums; }
+.nc-care-content .nc-care-booking { border-inline-start: .25rem solid var(--care-accent); }
+.nc-care-booking > form { padding-top: .55rem; }
+
+.nc-care-content .feature-card {
+  border-color: var(--care-line);
+  border-radius: var(--care-radius);
+  background: var(--care-paper);
+}
+.nc-care-content :is(form, fieldset) > legend { padding-inline: .35rem; font-weight: 700; }
+.nc-care-content :is([data-status], [role="status"]) { overflow-wrap: anywhere; }
+
+.nc-care-content :is(.nc-care-task-list, .nc-care-chat-threads) { border-color: var(--care-line); }
+.nc-care-content .nc-care-chat-threads button { min-height: 3rem; border: 1px solid transparent; }
+.nc-care-content .nc-care-chat-threads button[aria-pressed="true"] { background: var(--care-tint); border-color: var(--care-line); }
+.nc-care-content .nc-care-chat-thread { background: var(--care-paper); }
+.nc-care-content .nc-care-chat-thread > header { padding-bottom: .75rem; border-bottom: 1px solid var(--care-line); }
+.nc-care-content .nc-care-chat-thread > ol { min-height: 6rem; }
+.nc-care-content .nc-care-notice-list > li { padding-block: clamp(.85rem, 2vw, 1.15rem); }
+.nc-care-content .nc-care-notice-list > li[data-unread] > div { padding-inline-start: .65rem; border-inline-start: 3px solid var(--care-accent); }
+
+.nc-care-content .nc-care-audit-entry { border-inline-start: 3px solid var(--care-accent); }
+.nc-care-content .nc-care-audit-entry time { color: var(--care-muted); font-variant-numeric: tabular-nums; }
+
+.nc-care-report-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .65rem;
+}
+.nc-care-report-dates > label {
+  display: grid;
+  flex: 1 1 8.5rem;
+  gap: .3rem;
+  color: var(--care-deep);
+  font-size: .83rem;
+  font-weight: 700;
+}
+.nc-care-report-dates input { width: 100%; }
+.nc-care-report-scroll:focus-visible { outline-offset: 3px; }
+.nc-care-report-scroll tbody tr:nth-child(even) { background: var(--care-tint); }
+
+@media (max-width: 49rem) {
+  .nc-care-assignment-table, .nc-care-assignment-table tbody { display: grid; gap: .7rem; }
+  .nc-care-assignment-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nc-care-content .nc-care-assignment-table tbody tr {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .55rem .75rem;
+    padding: .7rem;
+    border: 1px solid var(--care-line);
+    border-radius: .85rem;
+    background: var(--care-paper);
+  }
+  .nc-care-assignment-table td { min-width: 0; padding: 0; overflow-wrap: anywhere; }
+  .nc-care-assignment-table td:is(:first-child, :last-child) { grid-column: 1 / -1; }
+  .nc-care-assignment-table td:last-child > div { justify-content: start; }
+  .nc-care-assignment-table [data-column]::before {
+    display: block;
+    margin-bottom: .2rem;
+    color: var(--care-muted);
+    content: attr(data-column);
+    font-size: .75rem;
+    font-weight: 650;
+  }
+}
+
+@media (max-width: 38rem) {
+  .nc-care-context { align-items: flex-start; }
+  .nc-care-context nav a { padding-inline: .52rem; }
+  .nc-care-content h1 { letter-spacing: -.035em; }
+  .nc-care-content :is(.doctor-card, .health-meals) { min-inline-size: 0; }
+}

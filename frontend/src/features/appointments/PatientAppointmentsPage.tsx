@@ -403,8 +403,8 @@ export function PatientAppointmentsPage() {
           </section>
 
           {/* Bước 2: Biểu mẫu đặt lịch */}
-          <section className="appointment-panel">
-            <h2 ref={bookingHeading} tabIndex={-1} className="scroll-mt-32 text-lg font-bold text-ink">Yêu cầu đặt lịch</h2>
+          <section className="appointment-panel nc-care-booking" aria-labelledby="appointment-booking-title">
+            <h2 id="appointment-booking-title" ref={bookingHeading} tabIndex={-1} className="scroll-mt-32 text-lg font-bold text-ink">Yêu cầu đặt lịch</h2>
 
             {selectedSpecialist && (
               <div className="appointment-selected">
@@ -450,6 +450,7 @@ export function PatientAppointmentsPage() {
                     id="appt-pref-start"
                     type="datetime-local"
                     value={preferredStart}
+                    aria-describedby="appointment-preference-note"
                     onChange={e => setPreferredStart(e.target.value)}
                   />
                 </div>
@@ -460,10 +461,12 @@ export function PatientAppointmentsPage() {
                     id="appt-pref-end"
                     type="datetime-local"
                     value={preferredEnd}
+                    aria-describedby="appointment-preference-note"
                     onChange={e => setPreferredEnd(e.target.value)}
                   />
                 </div>
               </div>
+              <p id="appointment-preference-note" className="text-sm text-quiet">Giờ mong muốn giúp khoa sắp lịch. Giờ khám chính thức sẽ hiển thị trong Lịch đã xác nhận.</p>
 
               <div className="form-field">
                 <label htmlFor="appt-reason">Lý do khám (tùy chọn)</label>

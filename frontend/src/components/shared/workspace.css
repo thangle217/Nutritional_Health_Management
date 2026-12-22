@@ -155,6 +155,31 @@
 .nc-task strong { font-weight: 650; }
 .nc-task svg { color: var(--workspace-accent); }
 .nc-department-metrics .nc-overview__signal { height: 100%; border-color: var(--workspace-line); background: var(--workspace-paper); }
+.nc-overview__signal > p:first-child svg { display: inline-block; vertical-align: -.2em; margin-inline-end: .45rem; }
+.nc-overview--department {
+  background: #123832;
+  border-color: #30584e;
+  color: #faf6ee;
+}
+.nc-overview--department .nc-overview__date { color: #cfe3d7; }
+.nc-overview--department .nc-overview__primary {
+  background: #e2ecc4;
+  color: #123832;
+}
+.nc-overview--department .nc-overview__primary:hover { background: #f5f5d9; }
+.nc-overview--department .nc-overview__signal,
+.nc-dashboard-details--department .nc-overview__signal {
+  background: #1b4d45;
+  border-color: #4b7669;
+  color: #faf6ee;
+}
+.nc-overview--department .nc-overview__signal :is(strong, p),
+.nc-dashboard-details--department .nc-overview__signal :is(strong, p) { color: inherit; }
+.nc-overview--department .nc-overview__signal-note button,
+.nc-dashboard-details--department .nc-overview__signal-note button { color: #e2ecc4; }
+.nc-overview--department :focus-visible,
+.nc-dashboard-details--department .nc-overview__signal :focus-visible { outline-color: #e2ecc4; }
+
 .nc-dashboard-widgets {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18.5rem), 1fr));
@@ -184,7 +209,7 @@
   cursor: pointer;
 }
 .workspace-menu summary::-webkit-details-marker { display: none; }
-.workspace-menu ul {
+.workspace-menu > ul {
   position: absolute;
   z-index: 12;
   inset: calc(100% + .35rem) 0 auto auto;
@@ -264,7 +289,116 @@
   color: var(--workspace-ink);
 }
 .nc-staff-nav__menu { display: none; }
-.nc-staff-nav__menu ul { left: 0; right: auto; }
+
+
+.nc-staff-header__top { padding-bottom: .35rem; }
+.nc-staff-header__account { margin-inline-start: auto; }
+.nc-staff-header__account > span { max-inline-size: 13rem; overflow-wrap: anywhere; }
+.nc-staff-header__top, .nc-staff-header__account { gap: .35rem .6rem; }
+.nc-staff-header { border-bottom: 1px solid #38655b; }
+.nc-staff-brand > span { font-weight: 550; }
+.nc-staff-nav > .nc-staff-nav__links { padding-block: .35rem; border-top: 1px solid #ffffff23; }
+.nc-staff-nav__links > li > a svg, .nc-staff-nav summary svg { flex-shrink: 0; }
+.nc-staff-nav--vertical .nc-staff-nav__links { gap: .13rem; }
+.nc-staff-nav__groups { display: grid; gap: .85rem; }
+.nc-staff-nav__group-name,
+.nc-staff-nav__menu-group > p {
+  margin: .2rem .65rem .25rem;
+  color: #c4dbca;
+  font-size: .75rem;
+  line-height: 1.45;
+  font-weight: 700;
+}
+.nc-staff-nav__menu-group > p { margin-block-start: .55rem; color: var(--workspace-accent); }
+.nc-staff-nav__menu-group > ul { display: grid; gap: .1rem; }
+.nc-staff-nav__menu > summary {
+  gap: .5rem;
+  border: 1px solid #ffffff36;
+  background: #ffffff0d;
+}
+.nc-staff-nav__menu > summary:hover, .nc-staff-nav__menu[open] > summary { background: #ffffff20; }
+.nc-staff-nav__current {
+  margin-inline-start: auto;
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: .3rem;
+  padding: .22rem .4rem;
+  border-radius: .3rem;
+  background: #e1ebdb;
+  color: #123832;
+  font-size: .75rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.nc-staff-nav__chevron { margin-inline-start: auto; }
+.nc-staff-nav__current + .nc-staff-nav__chevron { margin-inline-start: .15rem; }
+.nc-staff-nav__menu[open] .nc-staff-nav__chevron { transform: rotate(180deg); }
+.nc-staff-nav__menu > ul { inset-inline: 0; width: auto; }
+
+.nc-doctor-sidebar { display: flex; min-width: 0; flex-direction: column; background: #123832; }
+.nc-doctor-sidebar__identity {
+  display: grid;
+  gap: .35rem;
+  align-content: center;
+  min-inline-size: 0;
+  padding: 1.15rem;
+  background: #1e5f54;
+  border-top-left-radius: 1rem;
+}
+.nc-doctor-sidebar__identity > span { overflow-wrap: anywhere; }
+.nc-doctor-sidebar__account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin: auto .75rem 0;
+  padding-block: .85rem;
+  border-top: 1px solid #ffffff23;
+}
+.nc-doctor-sidebar > .nc-staff-nav { padding: .65rem .75rem .9rem; }
+
+@media (min-width: 64rem) {
+  .nc-doctor-sidebar { border-radius: 1rem 0 0 1rem; }
+}
+
+@media (max-width: 63.999rem) {
+  .nc-staff-nav--vertical .nc-staff-nav__groups { display: none; }
+  .nc-staff-nav--vertical .nc-staff-nav__menu { display: block; }
+  .nc-doctor-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-radius: 1rem 1rem 0 0;
+  }
+  .nc-doctor-sidebar__identity { padding: .7rem .9rem; }
+  .nc-doctor-sidebar__account {
+    margin: 0;
+    padding: .5rem .75rem .5rem .3rem;
+    align-content: center;
+    border: 0;
+    border-top-right-radius: 1rem;
+    background: #1e5f54;
+  }
+  .nc-doctor-sidebar > .nc-staff-nav { grid-row: 2; grid-column: 1 / -1; padding-block: .5rem; }
+}
+
+@media (max-width: 48rem) {
+  .nc-staff-header { padding-block: .45rem .55rem; }
+  .nc-staff-header__top { margin-bottom: .2rem; }
+  .nc-staff-header__top .nc-staff-brand { display: grid; gap: .1rem; }
+  .nc-account-action {
+    width: 2.75rem;
+    justify-content: center;
+    padding: 0;
+  }
+  .nc-account-action > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 
 .nc-patient-desktop {
   display: none;
@@ -341,14 +475,9 @@
 @media (min-width: 64rem) {
   .nc-patient-mobile { display: none; }
   .nc-patient-desktop { display: flex; }
-  .nc-doctor-sidebar > :first-child { border-top-left-radius: 1rem; }
-  .nc-doctor-sidebar > :last-child { border-bottom-left-radius: 1rem; }
 }
 @media (max-width: 63.999rem) {
   .nc-patient-portal { padding-bottom: calc(4.25rem + env(safe-area-inset-bottom)); }
-  .nc-staff-nav--vertical .nc-staff-nav__links { display: none; }
-  .nc-staff-nav--vertical .nc-staff-nav__menu { display: block; }
-  .nc-doctor-sidebar > :first-child { border-radius: 1rem 1rem 0 0; }
 }
 @media (max-width: 48rem) {
   .nc-staff-nav__links { display: none; }

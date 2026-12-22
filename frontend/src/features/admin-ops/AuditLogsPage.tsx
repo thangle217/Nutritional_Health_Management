@@ -101,14 +101,14 @@ export function AuditLogsPage() {
           {query.data.map(log => {
             const metaEntries = Object.entries(log.metadata ?? {}).filter(([k]) => k !== 'masked' && k !== 'notice')
             return (
-              <div key={log.id} className="grid gap-1.5 rounded-2xl border border-line bg-paper p-4 text-sm">
+              <div key={log.id} className="nc-care-audit-entry grid gap-1.5 rounded-2xl border border-line bg-paper p-4 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-ink">{ACTION_LABELS[log.action] ?? log.action}</span>
                     <StatusBadge label={OBJECT_TYPE_LABELS[log.objectType] ?? log.objectType} tone="info" />
                     {log.clinicalMasked && <StatusBadge label="Đã che lâm sàng" tone="muted" />}
                   </div>
-                  <span className="text-xs text-quiet">{new Date(log.occurredAt).toLocaleString('vi-VN')}</span>
+                  <time className="text-xs text-quiet" dateTime={log.occurredAt}>{new Date(log.occurredAt).toLocaleString('vi-VN')}</time>
                 </div>
                 <p className="text-xs text-quiet">
                   Người thực hiện: {log.actorName ?? log.actorId ?? 'Hệ thống'} • Lý do: {log.reason ?? '—'}

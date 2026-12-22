@@ -1,3 +1,8 @@
+.nc-public {
+  --nc-public-header-main: 4.625rem;
+  --nc-public-header-sections: 0rem;
+}
+
 .nc-public-header {
   position: sticky;
   z-index: 20;
@@ -8,7 +13,7 @@
 
 .nc-public-header__inner {
   display: flex;
-  min-height: 4.625rem;
+  min-height: var(--nc-public-header-main);
   align-items: center;
   justify-content: space-between;
   gap: .65rem;
@@ -22,8 +27,9 @@
   gap: clamp(1rem, 3vw, 2rem);
 }
 
-.nc-public-header__sections a,
-.nc-public-account__login {
+.nc-public-header__sections--compact { display: none; }
+
+.nc-public-header__sections a {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
@@ -33,7 +39,7 @@
 }
 
 .nc-public-header__sections a:hover,
-.nc-public-account__login:hover {
+.nc-public-header__sections a[aria-current='location'] {
   text-decoration: underline;
   text-underline-offset: .2em;
 }
@@ -46,11 +52,27 @@
 }
 
 @media (max-width: 57rem) {
-  .nc-public-header__sections { display: none; }
+  .nc-public { --nc-public-header-sections: 2.75rem; }
+  .nc-public-header__sections--desktop { display: none; }
+  .nc-public-header__sections--compact {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr 1fr;
+    gap: 0;
+    padding-inline: 1rem;
+    box-shadow: inset 0 1px #e8dfcf;
+  }
+
+  .nc-public-header__sections--compact a {
+    justify-content: center;
+    font-size: .8125rem;
+    text-align: center;
+    text-wrap: balance;
+  }
 }
 
 @media (max-width: 28rem) {
-  .nc-public-header__inner { min-height: 4.125rem; gap: .25rem; }
+  .nc-public { --nc-public-header-main: 4.125rem; }
+  .nc-public-header__inner { gap: .25rem; }
   .nc-public-header .brand { gap: .25rem; font-size: 1.1rem; }
   .nc-public-header .brand-icon { width: 1.75rem; height: 1.75rem; }
   .nc-public-account { gap: .45rem; }

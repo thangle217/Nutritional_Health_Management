@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  ChevronDown,
   ClipboardList,
   KeyRound,
   PhoneCall,
@@ -272,7 +273,7 @@ export function PatientProfilePage() {
       <div
         role="tablist"
         aria-label="Phân mục hồ sơ cá nhân"
-        className="inline-flex flex-wrap gap-1 rounded-xl border border-line bg-paper p-1"
+        className="grid w-full grid-cols-2 gap-1 rounded-xl border border-line bg-paper p-1 sm:inline-flex sm:w-fit"
         onKeyDown={event => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
           event.preventDefault()
@@ -289,11 +290,11 @@ export function PatientProfilePage() {
           tabIndex={activeTab === 'basic' ? 0 : -1}
           aria-selected={activeTab === 'basic'}
           onClick={() => setActiveTab('basic')}
-          className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${
+          className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-center text-sm leading-tight font-bold transition-colors sm:gap-2 sm:px-4 ${
             activeTab === 'basic' ? 'bg-pine text-paper' : 'text-ink hover:bg-cream'
           }`}
         >
-          <UserRound size={16} aria-hidden="true" />
+          <UserRound size={16} className="shrink-0" aria-hidden="true" />
           <span>Thông tin cá nhân</span>
         </button>
         <button
@@ -304,11 +305,11 @@ export function PatientProfilePage() {
           tabIndex={activeTab === 'declarations' ? 0 : -1}
           aria-selected={activeTab === 'declarations'}
           onClick={() => setActiveTab('declarations')}
-          className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${
+          className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-center text-sm leading-tight font-bold transition-colors sm:gap-2 sm:px-4 ${
             activeTab === 'declarations' ? 'bg-pine text-paper' : 'text-ink hover:bg-cream'
           }`}
         >
-          <ClipboardList size={16} aria-hidden="true" />
+          <ClipboardList size={16} className="shrink-0" aria-hidden="true" />
           <span>Bệnh lý &amp; Dị ứng</span>
         </button>
       </div>
@@ -503,10 +504,11 @@ export function PatientProfilePage() {
               </div>
             </section>
 
-            <details className="rounded-xl border border-line bg-paper p-5">
+            <details className="group rounded-xl border border-line bg-paper p-5">
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-bold text-ink">
                 <KeyRound size={18} className="text-pine" aria-hidden="true" />
                 Đổi mật khẩu
+                <ChevronDown size={16} className="ml-auto shrink-0 text-pine group-open:rotate-180 motion-safe:transition-transform" aria-hidden="true" />
               </summary>
               <p className="mt-1 text-sm text-quiet">
                 Bạn sẽ cần đăng nhập lại sau khi đổi mật khẩu.

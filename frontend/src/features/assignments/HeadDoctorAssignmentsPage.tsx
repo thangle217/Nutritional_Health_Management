@@ -473,37 +473,37 @@ export function HeadDoctorAssignmentsPage() {
           <EmptyState message="Chưa có ca phân công hiệu lực nào." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-line text-xs font-bold text-quiet uppercase">
-                  <th className="py-3 pr-4">Bệnh nhân</th>
-                  <th className="py-3 pr-4">Bác sĩ phụ trách</th>
-                  <th className="py-3 pr-4">Trạng thái</th>
-                  <th className="py-3 pr-4">Slot</th>
-                  <th className="py-3 pr-4">Bắt đầu</th>
-                  <th className="py-3 text-right">Thao tác</th>
+            <table className="nc-care-assignment-table w-full border-collapse text-left text-sm" role="table">
+              <thead role="rowgroup">
+                <tr className="border-b border-line text-xs font-bold text-quiet uppercase" role="row">
+                  <th className="py-3 pr-4" scope="col" role="columnheader">Bệnh nhân</th>
+                  <th className="py-3 pr-4" scope="col" role="columnheader">Bác sĩ phụ trách</th>
+                  <th className="py-3 pr-4" scope="col" role="columnheader">Trạng thái</th>
+                  <th className="py-3 pr-4" scope="col" role="columnheader">Slot</th>
+                  <th className="py-3 pr-4" scope="col" role="columnheader">Bắt đầu</th>
+                  <th className="py-3 text-right" scope="col" role="columnheader">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody className="divide-y divide-line" role="rowgroup">
                 {filteredActive.map(item => (
-                  <tr key={item.assignmentId}>
-                    <td className="py-3 pr-4 font-semibold text-ink">
+                  <tr key={item.assignmentId} role="row">
+                    <td className="py-3 pr-4 font-semibold text-ink" role="cell">
                       BN-{item.patientCode ?? '—'} • {item.patientFullName}
                     </td>
-                    <td className="py-3 pr-4 text-ink">{item.doctorFullName}</td>
-                    <td className="py-3 pr-4">
+                    <td className="py-3 pr-4 text-ink" role="cell" data-column="Bác sĩ phụ trách">{item.doctorFullName}</td>
+                    <td className="py-3 pr-4" role="cell" data-column="Trạng thái">
                       <StatusBadge
                         label={ASSIGNMENT_STATUS_LABELS[item.status] ?? item.status}
                         tone={item.status === 'TRACKING' ? 'success' : 'warning'}
                       />
                     </td>
-                    <td className="py-3 pr-4 tabular-nums">
+                    <td className="py-3 pr-4 tabular-nums" role="cell" data-column="Số suất">
                       {item.activeSlot ? `#${item.activeSlot}` : '—'}
                     </td>
-                    <td className="py-3 pr-4 text-xs text-quiet">
+                    <td className="py-3 pr-4 text-xs text-quiet" role="cell" data-column="Bắt đầu">
                       {formatVietnamDateTime(item.startedAt)}
                     </td>
-                    <td className="py-3 text-right">
+                    <td className="py-3 text-right" role="cell">
                       <div className="flex flex-wrap justify-end gap-2">
                         {(item.status === 'PAUSED' ||
                           item.status === 'AUTO_SUSPENDED' ||
