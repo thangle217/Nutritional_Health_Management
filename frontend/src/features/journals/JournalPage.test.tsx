@@ -92,4 +92,31 @@ describe('JournalPage', () => {
       }],
     })))
   })
+
+  it('quick-fills meals from the active prescription calendar', async () => {
+    const todayIso = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date())
+    const emptyDay: DailyJournalResponse = {
+      patientId: 'p-1', journalDate: todayIso, appliedDayId: null, state: 'DRAFT',
+      submittedAt: null, editDeadline: '2099-01-01T00:00:00Z', editable: true,
+      totalKcal: null, targetKcal: 1650, proteinG: null, carbG: null, fatG: null, sodiumMg: null,
+      totalWaterMl: 0, missingSlots: ['BREAKFAST', 'LUNCH', 'DINNER'], calorieAssessment: null,
+      revisions: [], waterEntries: [], meals: [],
+    }
+    vi.spyOn(journalApi, 'getByDate').mockResolvedValue(emptyDay)
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify([{
+      planDate: todayIso,
+      dayId: 'd-1',
+      items: [{ slot: 'BREAKFAST', foodVersionId: 'fv-1', foodName: 'Cơm gạo lứt hấp', quantity: 150, unit: 'G' }],
+    }]), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><ToastProvider><MemoryRouter><JournalPage /></MemoryRouter></ToastProvider></QueryClientProvider>)
+    const browser = userEvent.setup()
+    await browser.click(await screen.findByRole('button', { name: /Điền theo thực đơn hôm nay/i }))
+    expect(await screen.findByDisplayValue('Cơm gạo lứt hấp')).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
 })

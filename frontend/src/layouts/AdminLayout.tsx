@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { WorkspaceOutlet } from '@/components/shared/WorkspaceOutlet'
 import { StaffNavigation } from '@/components/shared/WorkspaceNavigation'
 import { useToast } from '@/components/toastContext'
+import { useUnreadNotificationsCount } from '@/features/notifications/useUnreadCount'
 import { ApiError, logout } from '@/services/apiClient'
 
 const adminNav = [
@@ -25,6 +26,8 @@ export function AdminLayout() {
   const navigate = useNavigate()
   const toast = useToast()
   const [pending, setPending] = useState(false)
+  const unreadCount = useUnreadNotificationsCount()
+  const navLinks = adminNav.map((item) => (item.to === '/admin/notifications' ? { ...item, badge: unreadCount } : item))
 
   async function signOut() {
     setPending(true)
@@ -71,7 +74,7 @@ export function AdminLayout() {
               />
             </div>
           </header>
-          <StaffNavigation label="Cổng quản trị" links={adminNav} />
+          <StaffNavigation label="Cổng quản trị" links={navLinks} />
         </div>
       </div>
 

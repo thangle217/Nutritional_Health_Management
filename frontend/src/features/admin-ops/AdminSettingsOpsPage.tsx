@@ -21,6 +21,53 @@ const OP_STATUS_LABELS: Record<string, string> = {
   RUNNING: 'Đang chạy',
 }
 
+const SETTING_LABELS: Record<string, string> = {
+  'clinic.working_hours': 'Khung giờ làm việc của cơ sở',
+  'journal.edit_window_hours': 'Thời hạn tự sửa nhật ký (giờ)',
+  'alert.red_ack_sla_minutes': 'SLA tiếp nhận cảnh báo Đỏ (phút)',
+  'alert.red_resolve_sla_minutes': 'SLA giải quyết cảnh báo Đỏ (phút)',
+  'assignment.max_active_patients': 'Số ca tối đa mỗi bác sĩ được theo dõi',
+}
+
+const SETTING_HINTS: Record<string, string> = {
+  'clinic.working_hours': 'Đối tượng JSON gồm timezone, start, end, days (vd: {"timezone":"Asia/Ho_Chi_Minh","start":"07:30","end":"17:00","days":["MON","TUE"]})',
+  'journal.edit_window_hours': 'Số nguyên giờ (vd: 48)',
+  'alert.red_ack_sla_minutes': 'Số nguyên phút (vd: 60)',
+  'alert.red_resolve_sla_minutes': 'Số nguyên phút (vd: 120)',
+  'assignment.max_active_patients': 'Số nguyên số ca tối đa mỗi bác sĩ (vd: 30)',
+}
+
+const DAY_LABELS: Record<string, string> = {
+  MON: 'T2',
+  TUE: 'T3',
+  WED: 'T4',
+  THU: 'T5',
+  FRI: 'T6',
+  SAT: 'T7',
+  SUN: 'CN',
+}
+
+function formatSettingValue(key: string, valueJson: unknown): string {
+  if (key === 'journal.edit_window_hours' && (typeof valueJson === 'number' || typeof valueJson === 'string')) {
+    return `${valueJson} giờ`
+  }
+  if ((key === 'alert.red_ack_sla_minutes' || key === 'alert.red_resolve_sla_minutes') && (typeof valueJson === 'number' || typeof valueJson === 'string')) {
+    return `${valueJson} phút`
+  }
+  if (key === 'assignment.max_active_patients' && (typeof valueJson === 'number' || typeof valueJson === 'string')) {
+    return `${valueJson} ca`
+  }
+  if (key === 'clinic.working_hours' && valueJson && typeof valueJson === 'object' && !Array.isArray(valueJson)) {
+    const obj = valueJson as { start?: string; end?: string; timezone?: string; days?: string[] }
+    const daysText = Array.isArray(obj.days) && obj.days.length > 0
+      ? ` · ${obj.days.map(d => DAY_LABELS[d] ?? d).join(', ')}`
+      : ''
+    const tzText = obj.timezone ? ` (${obj.timezone})` : ''
+    return `${obj.start ?? '—'} – ${obj.end ?? '—'}${daysText}${tzText}`
+  }
+  return JSON.stringify(valueJson)
+}
+
 export function AdminSettingsOpsPage() {
   const [selectedKey, setSelectedKey] = useState('')
   const [valueText, setValueText] = useState('')
@@ -94,11 +141,12 @@ export function AdminSettingsOpsPage() {
               <div key={s.settingKey} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3">
                 <div className="min-w-0 [overflow-wrap:anywhere]">
                   <p className="font-bold text-ink">
-                    {s.settingKey === 'assignment.max_active_patients' ? 'Số ca tối đa mỗi bác sĩ được theo dõi' : s.settingKey}{' '}
-                    <span className="text-xs text-quiet">(v{s.versionNo})</span>
+                    {SETTING_LABELS[s.settingKey] ?? s.settingKey}{' '}
+                    <span className="text-xs font-medium text-quiet">(v{s.versionNo})</span>
                   </p>
-                  {s.settingKey !== 'assignment.max_active_patients' && s.description && <p className="text-xs text-quiet">{s.description}</p>}
-                  <code className="text-xs text-pine">{JSON.stringify(s.valueJson)}</code>
+                  <p className="font-mono text-[11px] text-quiet">{s.settingKey}</p>
+                  {!SETTING_LABELS[s.settingKey] && s.description && <p className="text-xs text-quiet">{s.description}</p>}
+                  <p className="mt-1 text-xs font-semibold text-pine">{formatSettingValue(s.settingKey, s.valueJson)}</p>
                 </div>
                 <Button variant="outline" onClick={() => { setSelectedKey(s.settingKey); setValueText(JSON.stringify(s.valueJson, null, 2)) }}>
                   Chỉnh sửa
@@ -117,8 +165,17 @@ export function AdminSettingsOpsPage() {
         >
           <h2 className="text-lg font-bold text-ink">Cập nhật tham số</h2>
           <div className="form-field">
-            <label htmlFor="set-key">Mã tham số</label>
-            <input id="set-key" value={selectedKey} onChange={(e) => setSelectedKey(e.target.value)} />
+            <label htmlFor="set-key">Mã tham số (chọn từ danh sách bên trái)</label>
+            <input
+              id="set-key"
+              readOnly
+              value={selectedKey}
+              placeholder="Bấm 'Chỉnh sửa' ở một tham số bên trái"
+              className="cursor-not-allowed opacity-85"
+            />
+            {selectedKey && SETTING_HINTS[selectedKey] && (
+              <p className="text-xs text-quiet">Định dạng gợi ý: {SETTING_HINTS[selectedKey]}</p>
+            )}
           </div>
           <div className="form-field">
             <label htmlFor="set-val">Giá trị cấu hình (JSON)</label>
@@ -135,7 +192,8 @@ export function AdminSettingsOpsPage() {
             <input id="set-reason" value={changeReason} onChange={(e) => setChangeReason(e.target.value)} placeholder="VD: Điều chỉnh theo quy chế mới" />
           </div>
           <div>
-            <Button type="submit" disabled={updateMutation.isPending}>Lưu thay đổi</Button>
+            <Button type="submit" disabled={updateMutation.isPending || !selectedKey}>Lưu thay đổi</Button>
+            {!selectedKey && <p className="mt-1 text-xs text-quiet">Hãy bấm nút “Chỉnh sửa” ở một tham số bên trái trước khi lưu.</p>}
           </div>
         </form>
       </div>
@@ -149,8 +207,11 @@ export function AdminSettingsOpsPage() {
                 key={code}
                 trigger={<Button variant="outline" disabled={triggerMutation.isPending}><Play size={14} /> {TASK_LABELS[code] ?? code}</Button>}
                 title={`Chạy tác vụ ${TASK_LABELS[code] ?? code}?`}
-                description="Tác vụ nền được chống chạy trùng theo ngày và ghi vết đầy đủ vào nhật ký vận hành."
+                description={code === 'DB_BACKUP_CHECK'
+                  ? 'Thực hiện kiểm tra tình trạng sao lưu cơ sở dữ liệu ngay lập tức và lưu kết quả vào nhật ký vận hành.'
+                  : 'Tác vụ quét có chống tạo sự kiện nhắc nhở trùng trong ngày và ghi vết vào nhật ký vận hành.'}
                 confirmLabel="Chạy ngay"
+                confirmVariant="primary"
                 onConfirm={() => triggerMutation.mutate(code)}
               />
             ))}

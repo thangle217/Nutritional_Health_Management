@@ -8,6 +8,16 @@ export interface NavigationItem {
   label: string
   Icon: LucideIcon
   end?: boolean
+  badge?: number
+}
+
+function BadgePill({ count }: { count?: number }) {
+  if (!count || count <= 0) return null
+  return (
+    <span className="nc-nav-badge" aria-label={`${count} thông báo chưa đọc`}>
+      {count > 99 ? '99+' : count}
+    </span>
+  )
 }
 
 export function WorkspaceMenu({ label, links, className, icon: Icon = ChevronDown }: {
@@ -45,10 +55,12 @@ export function WorkspaceMenu({ label, links, className, icon: Icon = ChevronDow
         {active && label !== active.label && <span className="sr-only">, trang hiện tại: {active.label}</span>}
       </summary>
       <ul>
-        {links.map(({ to, label: itemLabel, Icon: ItemIcon, end }) => (
+        {links.map(({ to, label: itemLabel, Icon: ItemIcon, end, badge }) => (
           <li key={to}>
             <NavLink to={to} end={end} onClick={close}>
-              <ItemIcon size={17} aria-hidden="true" />{itemLabel}
+              <ItemIcon size={17} aria-hidden="true" />
+              <span className="flex-1">{itemLabel}</span>
+              <BadgePill count={badge} />
             </NavLink>
           </li>
         ))}
@@ -69,8 +81,14 @@ export function StaffNavigation({ label, links, vertical = false }: {
   return (
     <nav aria-label={label} className={`nc-staff-nav ${vertical ? 'nc-staff-nav--vertical' : ''}`}>
       <ul className="nc-staff-nav__links">
-        {primary.map(({ to, label: itemLabel, Icon, end }) => (
-          <li key={to}><NavLink to={to} end={end}><Icon size={16} aria-hidden="true" />{itemLabel}</NavLink></li>
+        {primary.map(({ to, label: itemLabel, Icon, end, badge }) => (
+          <li key={to}>
+            <NavLink to={to} end={end}>
+              <Icon size={16} aria-hidden="true" />
+              <span>{itemLabel}</span>
+              <BadgePill count={badge} />
+            </NavLink>
+          </li>
         ))}
         {secondary.length > 0 && <li><WorkspaceMenu label="Thêm" links={secondary} /></li>}
       </ul>

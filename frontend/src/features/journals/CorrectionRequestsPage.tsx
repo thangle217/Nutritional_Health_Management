@@ -86,10 +86,19 @@ export function CorrectionRequestsPage() {
           className="grid gap-3 rounded-2xl border border-line bg-paper p-5"
           onSubmit={(e) => {
             e.preventDefault()
-            if (!journalDate || !patientReason.trim()) {
-              setErrorMsg('Vui lòng chọn ngày nhật ký và nhập lý do hiệu chỉnh.')
+            if (!journalDate) {
+              setErrorMsg('Vui lòng chọn ngày nhật ký cần hiệu chỉnh.')
               return
             }
+            if (!patientReason.trim()) {
+              setErrorMsg('Vui lòng nhập lý do gửi yêu cầu hiệu chỉnh.')
+              return
+            }
+            if (!proposedNote.trim()) {
+              setErrorMsg('Vui lòng mô tả nội dung cần sửa.')
+              return
+            }
+            setErrorMsg(null)
             createMutation.mutate()
           }}
         >
@@ -137,6 +146,9 @@ export function CorrectionRequestsPage() {
                 <div>
                   <p className="font-bold">{item.patientName} — Ngày {formatDateVi(item.journalDate)}</p>
                   <p className="text-sm text-quiet">Lý do: {item.patientReason}</p>
+                  {typeof item.proposedChange?.summary === 'string' && item.proposedChange.summary.trim() && (
+                    <p className="text-sm text-ink">Nội dung đề xuất: {item.proposedChange.summary}</p>
+                  )}
                 </div>
                 <StatusBadge
                   label={CORRECTION_STATUS_LABELS[item.status] ?? item.status}
@@ -159,7 +171,7 @@ export function CorrectionRequestsPage() {
                     onClick={() => reviewMutation.mutate({
                       id: item.id,
                       decision: 'APPROVED',
-                      response: reviewResponses[item.id] || 'Đã duyệt hiệu chỉnh',
+                      response: (reviewResponses[item.id] ?? '').trim() || 'Đã duyệt hiệu chỉnh',
                     })}
                   >
                     Duyệt
@@ -167,11 +179,18 @@ export function CorrectionRequestsPage() {
                   <Button
                     variant="danger"
                     disabled={reviewMutation.isPending}
-                    onClick={() => reviewMutation.mutate({
-                      id: item.id,
-                      decision: 'REJECTED',
-                      response: reviewResponses[item.id] || 'Từ chối hiệu chỉnh',
-                    })}
+                    onClick={() => {
+                      const reply = (reviewResponses[item.id] ?? '').trim()
+                      if (!reply) {
+                        setErrorMsg('Vui lòng nhập phản hồi/lý do vào ô Phản hồi trước khi từ chối yêu cầu hiệu chỉnh.')
+                        return
+                      }
+                      reviewMutation.mutate({
+                        id: item.id,
+                        decision: 'REJECTED',
+                        response: reply,
+                      })
+                    }}
                   >
                     Từ chối
                   </Button>

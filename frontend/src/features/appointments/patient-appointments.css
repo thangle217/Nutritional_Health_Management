@@ -137,7 +137,7 @@
   .doctor-card__portrait small { right: .3rem; bottom: .3rem; font-size: .625rem; }
 }
 
-@media (max-width: 22.5rem) {
+@media (max-width: 30rem) {
   .doctor-directory { grid-template-columns: minmax(0, 1fr); }
   .doctor-card__portrait { aspect-ratio: 1.3; }
 }

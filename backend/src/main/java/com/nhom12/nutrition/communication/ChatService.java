@@ -25,7 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class ChatService {
     public record ThreadView(UUID id, UUID assignmentId, UUID patientId, UUID doctorId, String peerName,
-                             String callPhone, boolean active) {}
+                             String callPhone, boolean active, String assignmentStatus) {}
     public record MessageView(UUID id, UUID senderId, String body, String kind, UUID appointmentId,
                               Instant createdAt, List<AttachmentResponse> attachments) {}
     public record Sent(UUID id) {}
@@ -57,10 +57,10 @@ public class ChatService {
         boolean patient = actor.role() == Role.PATIENT;
         String peer = patient ? "d.full_name, cl.work_contact" :
                 "p.full_name, CASE WHEN p.phone_verified_at IS NOT NULL THEN p.phone END";
-        return jdbc.query("SELECT c.id, a.id, a.patient_id, a.doctor_id, a.ended_at IS NULL, " + peer + " "
+        return jdbc.query("SELECT c.id, a.id, a.patient_id, a.doctor_id, a.ended_at IS NULL, a.status, " + peer + " "
                 + THREAD_FROM + conditions, (rs, i) -> new ThreadView(rs.getObject(1, UUID.class),
                 rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getObject(4, UUID.class),
-                rs.getString(6), rs.getBoolean(5) ? rs.getString(7) : null, rs.getBoolean(5)), params);
+                rs.getString(7), rs.getBoolean(5) ? rs.getString(8) : null, rs.getBoolean(5), rs.getString(6)), params);
     }
 
     private String scope(CurrentActor actor) {

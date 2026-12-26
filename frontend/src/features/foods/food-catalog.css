@@ -55,9 +55,10 @@
   min-width: 0;
   overflow-x: auto;
   padding: .2rem;
-  scrollbar-width: thin;
-  scrollbar-color: #98ac9d transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+.food-catalog__groups::-webkit-scrollbar { display: none; }
 .food-catalog__groups button { flex: none; }
 .food-catalog__groups button {
   min-height: 2.75rem;

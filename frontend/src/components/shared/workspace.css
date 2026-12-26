@@ -100,9 +100,11 @@
   border: 1px solid #d2dfd1;
   border-radius: .8rem;
   background: #eaf0e6;
+  color: var(--workspace-ink);
 }
 .nc-overview__signal > p:first-child { color: var(--workspace-muted); font-size: .875rem; font-weight: 650; }
-.nc-overview__signal strong {
+.nc-overview__signal > strong {
+  color: var(--workspace-ink);
   font-size: clamp(1.35rem, 2.9vw, 2.15rem);
   font-weight: 650;
   letter-spacing: -.035em;
@@ -244,19 +246,20 @@
 .nc-account-action:hover { background: #ffffff25; }
 .nc-account-action:disabled { opacity: .55; cursor: default; }
 
-.nc-staff-nav__links { display: flex; flex-wrap: wrap; gap: .2rem; }
+.nc-staff-nav__links { display: flex; flex-wrap: wrap; gap: .125rem; }
 .nc-staff-nav--vertical .nc-staff-nav__links { flex-direction: column; }
 .nc-staff-nav__links > li > a,
 .nc-staff-nav summary {
   display: flex;
-  min-height: 2.75rem;
+  min-height: 2.5rem;
   align-items: center;
-  gap: .4rem;
-  padding: .35rem .65rem;
+  gap: .3rem;
+  padding: .3rem .52rem;
   border-radius: .5rem;
   color: #ecf3ee;
-  font-size: .875rem;
+  font-size: .8125rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 .nc-staff-nav__links > li > a:hover, .nc-staff-nav summary:hover { background: #ffffff20; }
 .nc-staff-nav__links > li > a[aria-current], .nc-staff-nav__links > li > details[data-active] > summary {
@@ -356,4 +359,45 @@
 }
 @media (max-width: 36rem) {
   .nc-overview { grid-template-columns: minmax(0, 1fr); }
+}
+
+.nc-nav-badge {
+  display: inline-flex;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: .35rem;
+  border-radius: 9999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: .7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+@media print {
+  .portal-header,
+  .nc-patient-mobile,
+  .nc-doctor-sidebar,
+  .nc-staff-header,
+  .workspace-access,
+  .nc-no-print {
+    display: none !important;
+  }
+  .page-frame,
+  .portal-frame,
+  .portal-main,
+  .shell {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    background: #fff !important;
+  }
+  .nc-print-area {
+    border: 1px solid #d1d5db !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    color: #111827 !important;
+  }
 }

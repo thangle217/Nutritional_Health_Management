@@ -33,8 +33,12 @@ const CELL_ENUM_LABELS: Record<string, string> = {
   RUNNING: 'Đang chạy',
   JOURNAL_SUBMITTED: 'Đã gửi nhật ký',
   JOURNAL_NOT_SUBMITTED: 'Chưa gửi nhật ký',
+  MISSED_DATA_REMINDER: 'Nhắc thiếu dữ liệu',
   MISSED_DATA_DAY2: 'Thiếu dữ liệu ngày 2',
   MISSED_DATA_DAY3: 'Nhắc thiếu dữ liệu ngày 3',
+  NOT_STARTED: 'Chưa ghi nhận',
+  INCOMPLETE: 'Ghi chưa đủ',
+  RECORDED_BUT_NOT_SENT: 'Đã lưu nháp, chưa gửi',
   AUTO_SUSPENDED: 'Tự động tạm ngưng',
   PRESCRIPTION_DUE: 'Phiếu sắp hết hạn',
   BR06_COMPLIANCE_SWEEP: 'Quét tuân thủ nhật ký',
@@ -42,11 +46,19 @@ const CELL_ENUM_LABELS: Record<string, string> = {
   DB_BACKUP_CHECK: 'Kiểm tra sao lưu dữ liệu',
 }
 
+const viPercent = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
+
 function formatReportCell(key: string, val: unknown): string {
-  if (val == null || val === '') return '—'
+  if (val == null || val === '') {
+    return key.includes('sla') ? 'Đang trong hạn' : '—'
+  }
   if (typeof val === 'boolean') {
     if (key.includes('sla')) return val ? 'Đạt' : 'Chưa đạt'
     return val ? 'Có' : 'Không'
+  }
+  if (key.includes('percent')) {
+    const num = Number(val)
+    if (Number.isFinite(num)) return `${viPercent.format(num)}%`
   }
   if (typeof val === 'number') {
     return Number.isInteger(val) ? String(val) : String(Number(val.toFixed(2)))
@@ -105,11 +117,27 @@ export function ReportsPage() {
               : 'Dữ liệu lịch sử giữ đúng bác sĩ phụ trách tại thời điểm phát sinh và kiểm tra quyền ngay lúc xuất CSV.'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input type="date" aria-label="Từ ngày" value={from} onChange={(e) => setFrom(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper" />
-          <input type="date" aria-label="Đến ngày" value={to} onChange={(e) => setTo(e.target.value)}
-            className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper" />
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="form-field">
+            <label htmlFor="report-from-date">Từ ngày</label>
+            <input
+              id="report-from-date"
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              className="h-11 min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
+            />
+          </div>
+          <div className="form-field">
+            <label htmlFor="report-to-date">Đến ngày</label>
+            <input
+              id="report-to-date"
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              className="h-11 min-h-11 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
+            />
+          </div>
           <Button variant="outline" disabled={exporting} onClick={() => void handleExport()}>
             <Download size={16} /> Xuất CSV
           </Button>
@@ -122,6 +150,7 @@ export function ReportsPage() {
             key={r.id}
             type="button"
             variant={reportId === r.id ? 'primary' : 'outline'}
+            aria-pressed={reportId === r.id}
             onClick={() => setReportId(r.id)}
           >
             {r.label}

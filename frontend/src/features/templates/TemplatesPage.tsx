@@ -65,6 +65,8 @@ export function TemplatesPage() {
   const [quantity, setQuantity] = useState('100')
   const [unit, setUnit] = useState('G')
   const [formError, setFormError] = useState<string | null>(null)
+  const [itemError, setItemError] = useState<string | null>(null)
+  const [reviewError, setReviewError] = useState<string | null>(null)
 
   const query = useQuery({
     queryKey: ['templates', statusFilter],
@@ -93,39 +95,51 @@ export function TemplatesPage() {
   })
 
   const addItem = useMutation({
-    onMutate: () => setFormError(null),
-    mutationFn: () =>
+    onMutate: () => setItemError(null),
+    mutationFn: (payload: { dayOffset: number; quantity: number; unit: string }) =>
       apiClient(`/meal-plan-templates/${versionId}/items`, {
         method: 'POST',
         body: {
-          dayOffset: Math.max(0, Math.min(29, (Number(dayNumber) || 1) - 1)),
+          dayOffset: payload.dayOffset,
           slot,
           foodVersionId,
-          quantity: Number(quantity),
-          unit: unit.trim().toUpperCase() || 'G',
+          quantity: payload.quantity,
+          unit: payload.unit,
         },
       }),
     onSuccess: () => {
-      setFormError(null)
+      setItemError(null)
       toast('Đã thêm món vào thực đơn mẫu.')
       void client.invalidateQueries({ queryKey: ['templates'] })
     },
-    onError: err => setFormError(message(err)),
+    onError: err => setItemError(message(err)),
+  })
+
+  const deleteItem = useMutation({
+    onMutate: () => setItemError(null),
+    mutationFn: ({ tplVersionId, itemId }: { tplVersionId: string; itemId: string }) =>
+      apiClient(`/meal-plan-templates/${tplVersionId}/items/${itemId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setItemError(null)
+      toast('Đã xóa món khỏi thực đơn mẫu.')
+      void client.invalidateQueries({ queryKey: ['templates'] })
+    },
+    onError: err => setItemError(message(err)),
   })
 
   const review = useMutation({
-    onMutate: () => setFormError(null),
+    onMutate: () => setReviewError(null),
     mutationFn: ({ id, result }: { id: string; result: string }) =>
       apiClient(`/meal-plan-templates/${id}/review`, {
         method: 'POST',
         body: { result, note: note.trim() },
       }),
     onSuccess: (_d, vars) => {
-      setFormError(null)
+      setReviewError(null)
       toast(vars.result === 'PUBLISHED' ? 'Đã duyệt công bố thực đơn mẫu.' : 'Đã từ chối thực đơn mẫu.')
       void client.invalidateQueries({ queryKey: ['templates'] })
     },
-    onError: err => setFormError(message(err)),
+    onError: err => setReviewError(message(err)),
   })
 
   if (query.isLoading) return <LoadingState />
@@ -180,6 +194,7 @@ export function TemplatesPage() {
             />
           </div>
           <Button type="submit" disabled={create.isPending}>Tạo bản nháp</Button>
+          {mutationError && <p className="form-error w-full" role="alert">{mutationError}</p>}
         </form>
       )}
 
@@ -251,17 +266,45 @@ export function TemplatesPage() {
                   <input id="tpl-unit" value={unit} onChange={e => setUnit(e.target.value)} />
                 </div>
               </div>
-              <div>
-                <Button type="button" onClick={() => addItem.mutate()} disabled={!foodVersionId || addItem.isPending}>
+              {itemError && <p className="form-error" role="alert">{itemError}</p>}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  disabled={!foodVersionId || addItem.isPending}
+                  onClick={() => {
+                    const dayNum = Number(dayNumber)
+                    const qtyNum = Number(quantity)
+                    const cleanUnit = unit.trim().toUpperCase()
+                    if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 30) {
+                      setItemError('Ngày thứ phải là số nguyên từ 1 đến 30.')
+                      return
+                    }
+                    if (!foodVersionId) {
+                      setItemError('Vui lòng chọn món ăn cần thêm.')
+                      return
+                    }
+                    if (!quantity.trim() || !Number.isFinite(qtyNum) || qtyNum <= 0) {
+                      setItemError('Số lượng phải là số lớn hơn 0.')
+                      return
+                    }
+                    if (!cleanUnit) {
+                      setItemError('Vui lòng nhập đơn vị tính (ví dụ: G, ML).')
+                      return
+                    }
+                    setItemError(null)
+                    addItem.mutate({ dayOffset: dayNum - 1, quantity: qtyNum, unit: cleanUnit })
+                  }}
+                >
                   Thêm món
                 </Button>
+                {!foodVersionId && <span className="text-xs text-quiet">Chọn một món ăn ở trên để bật nút Thêm món.</span>}
               </div>
             </>
           )}
         </section>
       )}
 
-      {user?.role === 'HEAD_DOCTOR' && (
+      {user?.role === 'HEAD_DOCTOR' && editableTemplates.length > 0 && (
         <div className="form-field rounded-2xl border border-line bg-paper p-4">
           <label htmlFor="tpl-review-note">Ghi chú duyệt (bắt buộc khi từ chối)</label>
           <input
@@ -273,7 +316,7 @@ export function TemplatesPage() {
         </div>
       )}
 
-      {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
+      {reviewError && <p className="form-error" role="alert">{reviewError}</p>}
 
       {rows.length === 0 ? (
         <EmptyState message="Chưa có thực đơn mẫu phù hợp." />
@@ -303,8 +346,18 @@ export function TemplatesPage() {
                         <span>
                           <strong>Ngày {it.dayOffset + 1} · {SLOT_LABELS[it.slot] ?? it.slot}:</strong> {it.foodName}
                         </span>
-                        <span className="font-semibold text-pine tabular-nums">
-                          {it.quantity} {it.unit}
+                        <span className="flex items-center gap-2 font-semibold text-pine tabular-nums">
+                          <span>{it.quantity} {it.unit.toLowerCase()}</span>
+                          {row.status === 'IN_REVIEW' && (
+                            <button
+                              type="button"
+                              className="text-xs font-semibold text-destructive underline"
+                              disabled={deleteItem.isPending}
+                              onClick={() => deleteItem.mutate({ tplVersionId: row.id, itemId: it.id })}
+                            >
+                              Xóa
+                            </button>
+                          )}
                         </span>
                       </li>
                     ))}
@@ -343,7 +396,7 @@ export function TemplatesPage() {
                         <Button
                           type="button"
                           variant="outline"
-                          onClick={() => setFormError('Vui lòng nhập lý do vào ô Ghi chú duyệt trước khi từ chối.')}
+                          onClick={() => setReviewError('Vui lòng nhập lý do vào ô Ghi chú duyệt trước khi từ chối.')}
                         >
                           Từ chối
                         </Button>

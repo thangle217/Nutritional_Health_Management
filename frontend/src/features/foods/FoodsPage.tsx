@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, ShieldAlert } from 'lucide-react'
 import { useAuth } from '@/app/authContext'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,7 @@ type Food = Record<string, unknown>
 type Group = { id: string; name: string; active: boolean }
 
 const fieldInput =
-  'min-h-11 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper'
+  'h-11 min-h-11 w-full rounded-xl border border-input bg-cream px-3 py-2 text-sm font-medium text-ink transition-colors focus:border-pine focus:bg-paper'
 
 const REVIEW_STATUS_LABELS: Record<string, string> = {
   PUBLISHED: 'Đã công bố',
@@ -55,6 +56,8 @@ function StaffFoodsPage() {
   const [sodiumMg, setSodiumMg] = useState('45')
   const [note, setNote] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
+  const [groupError, setGroupError] = useState<string | null>(null)
+  const [reviewError, setReviewError] = useState<string | null>(null)
 
   const groups = useQuery({
     queryKey: ['food-groups', role],
@@ -68,30 +71,38 @@ function StaffFoodsPage() {
   })
 
   const groupMutation = useMutation({
-    onMutate: () => setFormError(null),
+    onMutate: () => setGroupError(null),
     mutationFn: (name: string) => apiClient('/admin/food-groups', { method: 'POST', body: { name } }),
     onSuccess: () => {
-      setFormError(null)
+      setGroupError(null)
       setGroupName('')
       toast('Đã thêm nhóm thực phẩm mới.')
       void client.invalidateQueries({ queryKey: ['food-groups'] })
     },
-    onError: (err) => setFormError(message(err)),
+    onError: (err) => setGroupError(message(err)),
   })
 
   const disableGroupMutation = useMutation({
-    onMutate: () => setFormError(null),
+    onMutate: () => setGroupError(null),
     mutationFn: (id: string) => apiClient(`/admin/food-groups/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
+      setGroupError(null)
       toast('Đã ẩn nhóm thực phẩm.')
       void client.invalidateQueries({ queryKey: ['food-groups'] })
     },
-    onError: (err) => setFormError(message(err)),
+    onError: (err) => setGroupError(message(err)),
   })
 
   const foodMutation = useMutation({
     onMutate: () => setFormError(null),
-    mutationFn: () =>
+    mutationFn: (payload: {
+      baseQuantity: number
+      kcal: number
+      proteinG: number
+      carbG: number
+      fatG: number
+      sodiumMg: number
+    }) =>
       apiClient('/foods', {
         method: 'POST',
         body: {
@@ -99,14 +110,14 @@ function StaffFoodsPage() {
           name: foodName.trim(),
           preparation: '',
           baseUnit,
-          baseQuantity: Math.max(1, Number(baseQuantity) || 100),
-          kcal: Math.max(0, Number(kcal) || 0),
-          proteinG: Math.max(0, Number(proteinG) || 0),
-          carbG: Math.max(0, Number(carbG) || 0),
-          fatG: Math.max(0, Number(fatG) || 0),
+          baseQuantity: payload.baseQuantity,
+          kcal: payload.kcal,
+          proteinG: payload.proteinG,
+          carbG: payload.carbG,
+          fatG: payload.fatG,
           fiberG: 0,
           sugarG: 0,
-          sodiumMg: Math.max(0, Number(sodiumMg) || 0),
+          sodiumMg: payload.sodiumMg,
           cholesterolMg: 0,
           glycemicIndex: null,
         },
@@ -122,30 +133,30 @@ function StaffFoodsPage() {
   })
 
   const review = useMutation({
-    onMutate: () => setFormError(null),
+    onMutate: () => setReviewError(null),
     mutationFn: ({ id, result }: { id: string; result: string }) =>
       apiClient(`/head-doctor/food-versions/${id}/review`, { method: 'POST', body: { result, note } }),
     onSuccess: (_data, vars) => {
-      setFormError(null)
+      setReviewError(null)
       toast(vars.result === 'PUBLISHED' ? 'Đã duyệt công bố món ăn.' : 'Đã từ chối món ăn.')
       void client.invalidateQueries({ queryKey: ['foods'] })
     },
-    onError: (err) => setFormError(message(err)),
+    onError: (err) => setReviewError(message(err)),
   })
 
   const changeStatus = useMutation({
-    onMutate: () => setFormError(null),
+    onMutate: () => setReviewError(null),
     mutationFn: ({ id, value }: { id: string; value: string }) =>
       apiClient(`/head-doctor/foods/${id}/status`, {
         method: 'PATCH',
         body: { status: value, reason: value === 'RESTRICTED' ? note.trim() : null },
       }),
     onSuccess: (_data, vars) => {
-      setFormError(null)
+      setReviewError(null)
       toast(`Đã chuyển trạng thái món sang ${FOOD_STATUS_LABELS[vars.value] ?? vars.value}.`)
       void client.invalidateQueries({ queryKey: ['foods'] })
     },
-    onError: (err) => setFormError(message(err)),
+    onError: (err) => setReviewError(message(err)),
   })
 
   if (foods.isLoading || groups.isLoading) return <LoadingState />
@@ -160,14 +171,14 @@ function StaffFoodsPage() {
     <section className="grid gap-5">
       <header className="portal-banner">
         <Search aria-hidden="true" className="text-pine" />
-        <div className="grid flex-1 gap-1">
+        <div className="grid min-w-[220px] flex-1 gap-1">
           <h1 className="text-2xl font-extrabold text-ink">
             {role === 'ADMIN' ? 'Quản lý nhóm thực phẩm & món ăn' : 'Danh mục món ăn'}
           </h1>
           <p className="text-sm text-quiet">Tra cứu và quản trị món ăn, giá trị dinh dưỡng theo vai trò.</p>
         </div>
         <input
-          className="min-h-11 rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
+          className="min-h-11 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink focus:border-pine focus:bg-paper sm:w-64"
           placeholder="Tìm theo tên món..."
           value={q}
           onChange={e => setQ(e.target.value)}
@@ -183,10 +194,10 @@ function StaffFoodsPage() {
             onSubmit={e => {
               e.preventDefault()
               if (!groupName.trim()) {
-                setFormError('Vui lòng nhập tên nhóm thực phẩm mới.')
+                setGroupError('Vui lòng nhập tên nhóm thực phẩm mới.')
                 return
               }
-              setFormError(null)
+              setGroupError(null)
               groupMutation.mutate(groupName.trim())
             }}
           >
@@ -203,6 +214,7 @@ function StaffFoodsPage() {
               Thêm nhóm
             </Button>
           </form>
+          {groupError && <p className="form-error" role="alert">{groupError}</p>}
 
           <div>
             <h2 className="mb-2 text-sm font-bold text-ink">Danh sách nhóm thực phẩm ({groupList.length})</h2>
@@ -219,15 +231,22 @@ function StaffFoodsPage() {
                     <div className="flex items-center gap-2">
                       <StatusBadge label={g.active ? 'Đang dùng' : 'Đã ẩn'} tone={g.active ? 'success' : 'muted'} />
                       {g.active && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="min-h-8 px-2.5 py-1 text-xs"
-                          disabled={disableGroupMutation.isPending}
-                          onClick={() => disableGroupMutation.mutate(g.id)}
-                        >
-                          Ẩn
-                        </Button>
+                        <ConfirmDialog
+                          trigger={(
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="min-h-8 px-2.5 py-1 text-xs"
+                              disabled={disableGroupMutation.isPending}
+                            >
+                              Ẩn
+                            </Button>
+                          )}
+                          title={`Ẩn nhóm thực phẩm “${g.name}”?`}
+                          description="Nhóm này sẽ không hiển thị khi đề xuất món ăn mới (dữ liệu cũ vẫn được giữ nguyên)."
+                          confirmLabel="Xác nhận ẩn"
+                          onConfirm={() => disableGroupMutation.mutate(g.id)}
+                        />
                       )}
                     </div>
                   </div>
@@ -252,8 +271,45 @@ function StaffFoodsPage() {
               setFormError('Vui lòng chọn nhóm thực phẩm.')
               return
             }
+            const qtyNum = Number(baseQuantity)
+            const kcalNum = Number(kcal)
+            const proNum = Number(proteinG)
+            const carbNum = Number(carbG)
+            const fatNum = Number(fatG)
+            const sodiumNum = Number(sodiumMg)
+            if (!baseQuantity.trim() || !Number.isFinite(qtyNum) || qtyNum <= 0) {
+              setFormError('Khối lượng gốc phải là số lớn hơn 0.')
+              return
+            }
+            if (!kcal.trim() || !Number.isFinite(kcalNum) || kcalNum < 0) {
+              setFormError('Năng lượng (kcal) phải là số không âm (>= 0).')
+              return
+            }
+            if (!proteinG.trim() || !Number.isFinite(proNum) || proNum < 0) {
+              setFormError('Đạm (g) phải là số không âm (>= 0).')
+              return
+            }
+            if (!carbG.trim() || !Number.isFinite(carbNum) || carbNum < 0) {
+              setFormError('Tinh bột (g) phải là số không âm (>= 0).')
+              return
+            }
+            if (!fatG.trim() || !Number.isFinite(fatNum) || fatNum < 0) {
+              setFormError('Chất béo (g) phải là số không âm (>= 0).')
+              return
+            }
+            if (!sodiumMg.trim() || !Number.isFinite(sodiumNum) || sodiumNum < 0) {
+              setFormError('Natri (mg) phải là số không âm (>= 0).')
+              return
+            }
             setFormError(null)
-            foodMutation.mutate()
+            foodMutation.mutate({
+              baseQuantity: qtyNum,
+              kcal: kcalNum,
+              proteinG: proNum,
+              carbG: carbNum,
+              fatG: fatNum,
+              sodiumMg: sodiumNum,
+            })
           }}
         >
           <h2 className="text-lg font-bold text-ink">Đề xuất món ăn mới</h2>
@@ -318,13 +374,15 @@ function StaffFoodsPage() {
               <input id="new-food-carb" type="number" min="0" step="0.1" value={carbG} onChange={e => setCarbG(e.target.value)} />
             </div>
             <div className="form-field">
-              <label htmlFor="new-food-fat">Chất béo (g) / Natri (mg)</label>
-              <div className="grid grid-cols-2 gap-2">
-                <input aria-label="Chất béo (g)" type="number" min="0" step="0.1" value={fatG} onChange={e => setFatG(e.target.value)} placeholder="Béo (g)" />
-                <input aria-label="Natri (mg)" type="number" min="0" step="1" value={sodiumMg} onChange={e => setSodiumMg(e.target.value)} placeholder="Natri (mg)" />
-              </div>
+              <label htmlFor="new-food-fat">Chất béo (g)</label>
+              <input id="new-food-fat" type="number" min="0" step="0.1" value={fatG} onChange={e => setFatG(e.target.value)} placeholder="Béo (g)" />
+            </div>
+            <div className="form-field">
+              <label htmlFor="new-food-sodium">Natri (mg)</label>
+              <input id="new-food-sodium" type="number" min="0" step="1" value={sodiumMg} onChange={e => setSodiumMg(e.target.value)} placeholder="Natri (mg)" />
             </div>
           </div>
+          {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
           <div>
             <Button type="submit" disabled={foodMutation.isPending}>Gửi duyệt món</Button>
           </div>
@@ -360,7 +418,7 @@ function StaffFoodsPage() {
         )}
       </div>
 
-      {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
+      {reviewError && <p className="form-error" role="alert">{reviewError}</p>}
 
       <p className="text-sm text-quiet">
         <ShieldAlert className="mr-1 inline" size={16} />
@@ -374,7 +432,9 @@ function StaffFoodsPage() {
           {rows.map(row => {
             const verStatus = String(row.status)
             const foodStatus = String(row.foodStatus)
-            const badgeText = `${REVIEW_STATUS_LABELS[verStatus] ?? verStatus} · ${FOOD_STATUS_LABELS[foodStatus] ?? foodStatus}`
+            const badgeText = verStatus === 'PUBLISHED'
+              ? `${REVIEW_STATUS_LABELS[verStatus] ?? verStatus} · ${FOOD_STATUS_LABELS[foodStatus] ?? foodStatus}`
+              : (REVIEW_STATUS_LABELS[verStatus] ?? verStatus)
             return (
               <article className="feature-card grid gap-2" key={String(row.id)}>
                 <div className="flex items-start justify-between gap-3">
@@ -404,7 +464,7 @@ function StaffFoodsPage() {
                           variant="outline"
                           onClick={() => {
                             if (!note.trim()) {
-                              setFormError('Vui lòng nhập ghi chú lý do khi từ chối món ăn.')
+                              setReviewError('Vui lòng nhập ghi chú lý do khi từ chối món ăn.')
                               return
                             }
                             review.mutate({ id: String(row.id), result: 'REJECTED' })
@@ -423,7 +483,7 @@ function StaffFoodsPage() {
                           className="min-h-9 px-3 py-1.5 text-xs"
                           onClick={() => {
                             if (value === 'RESTRICTED' && !note.trim()) {
-                              setFormError('Vui lòng nhập lý do hạn chế món vào ô Ghi chú duyệt.')
+                              setReviewError('Vui lòng nhập lý do hạn chế món vào ô Ghi chú duyệt.')
                               return
                             }
                             changeStatus.mutate({ id: String(row.foodId), value })

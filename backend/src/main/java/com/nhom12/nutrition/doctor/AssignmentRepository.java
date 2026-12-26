@@ -57,6 +57,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
                     FROM nutrition.doctor_tracking_load l
                     JOIN nutrition.clinician c ON c.id = l.doctor_id
                     JOIN nutrition.app_user u ON u.id = c.id
+                    WHERE u.status = 'ACTIVE'
                     ORDER BY u.full_name ASC
                     """,
             nativeQuery = true

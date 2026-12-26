@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { expect, it, vi } from 'vitest'
@@ -18,18 +19,21 @@ function renderPatientLayout(portalAccess: 'LIMITED' | 'FULL') {
     portalAccess,
   }
 
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <AuthContext.Provider value={{ user, loading: false, error: null, retry: vi.fn() }}>
-      <ToastProvider>
-        <MemoryRouter initialEntries={['/patient']}>
-          <Routes>
-            <Route path="/patient" element={<PatientLayout />}>
-              <Route index element={<div>Nội dung bệnh nhân</div>} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </ToastProvider>
-    </AuthContext.Provider>,
+    <QueryClientProvider client={qc}>
+      <AuthContext.Provider value={{ user, loading: false, error: null, retry: vi.fn() }}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/patient']}>
+            <Routes>
+              <Route path="/patient" element={<PatientLayout />}>
+                <Route index element={<div>Nội dung bệnh nhân</div>} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
   )
 }
 

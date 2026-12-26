@@ -1,8 +1,9 @@
 .nc-auth {
   display: grid;
-  min-height: calc(100dvh - 4.625rem);
+  box-sizing: border-box;
+  min-height: calc(100dvh - 4.75rem);
   place-items: center;
-  padding: clamp(1rem, 5vw, 3rem);
+  padding: clamp(1rem, 3.5vw, 2.25rem);
   background: #f3ede0;
 }
 

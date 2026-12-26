@@ -9,6 +9,7 @@ import { WorkspaceOutlet } from '@/components/shared/WorkspaceOutlet'
 import { StaffNavigation } from '@/components/shared/WorkspaceNavigation'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
+import { useUnreadNotificationsCount } from '@/features/notifications/useUnreadCount'
 import { ApiError, logout } from '@/services/apiClient'
 
 const doctorNav = [
@@ -31,6 +32,8 @@ export function DoctorLayout() {
   const navigate = useNavigate()
   const toast = useToast()
   const [pending, setPending] = useState(false)
+  const unreadCount = useUnreadNotificationsCount()
+  const navLinks = doctorNav.map((item) => (item.to === '/doctor/notifications' ? { ...item, badge: unreadCount } : item))
 
   async function signOut() {
     setPending(true)
@@ -51,7 +54,7 @@ export function DoctorLayout() {
       </a>
       <div className="mx-auto grid min-h-[760px] max-w-7xl rounded-2xl border border-line bg-cream lg:grid-cols-[14.5rem_minmax(0,1fr)]">
         {/* Two-tone Sidebar (#1E5F54 upper / #123832 lower) */}
-        <aside className="nc-doctor-sidebar flex min-w-0 flex-col">
+        <aside className="nc-doctor-sidebar flex min-w-0 flex-col lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:self-start">
           <div className="space-y-2 bg-pine p-4 text-paper sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="nc-staff-brand"><Brand to="/doctor" /></div>
@@ -81,8 +84,10 @@ export function DoctorLayout() {
             <p className="break-words text-sm font-semibold text-paper">{user?.fullName}</p>
           </div>
 
-          <div className="flex flex-1 flex-col justify-between gap-4 bg-ink p-3 text-paper">
-            <StaffNavigation label="Cổng bác sĩ" links={doctorNav} vertical />
+          <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 bg-ink p-3 text-paper">
+            <div className="min-h-0 flex-1 lg:overflow-y-auto lg:pr-1">
+              <StaffNavigation label="Cổng bác sĩ" links={navLinks} vertical />
+            </div>
 
             <div className="hidden flex-col gap-2.5 border-t border-white/10 pt-4 lg:flex">
               <div className="flex flex-wrap items-center gap-2">

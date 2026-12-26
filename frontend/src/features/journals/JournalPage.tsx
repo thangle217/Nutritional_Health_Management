@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Clock } from 'lucide-react'
+import { CalendarCheck2, Clock, Copy } from 'lucide-react'
 import { Link } from 'react-router'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EnergyCounter } from '@/components/shared/HealthIllustration'
@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
-import { ApiError } from '@/services/apiClient'
+import { apiClient, ApiError } from '@/services/apiClient'
 import { journalApi, MEAL_SLOTS, todayVietnamIso } from './api'
 import type { DailyJournalResponse, JournalItemInput, MealInput, MealOutcome, MealSlot } from './api'
 import { MealArc } from './MealArc'
@@ -36,6 +36,7 @@ interface JournalDraft {
 }
 
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
+const percentNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
 const field = 'min-h-11 w-full min-w-0 rounded-lg border border-input bg-cream px-2.5 py-2 text-sm'
 
 function toDraft(data: DailyJournalResponse): JournalDraft {
@@ -58,13 +59,14 @@ function toDraft(data: DailyJournalResponse): JournalDraft {
   return { meals, water: data.waterEntries.map(entry => entry.quantityMl), revisionReason: '' }
 }
 
-function foodInput(item: FoodDraft): JournalItemInput {
+function foodInput(item: FoodDraft, slotLabel?: string, rowIdx?: number): JournalItemInput {
   const foodName = item.foodName.trim()
   const quantity = Number(item.quantity)
   const unit = item.unit.trim()
   const kcal = item.kcal.trim() ? Number(item.kcal) : null
   if (!foodName || !unit || !Number.isFinite(quantity) || quantity <= 0 || (kcal != null && (!Number.isFinite(kcal) || kcal < 0))) {
-    throw new Error('Nhập tên món, đơn vị và số lượng lớn hơn 0. Năng lượng không được âm.')
+    const loc = slotLabel ? ` (${slotLabel}${rowIdx != null ? `, dòng ${rowIdx + 1}` : ''})` : ''
+    throw new Error(`Nhập tên món, đơn vị và số lượng lớn hơn 0. Năng lượng không được âm${loc}.`)
   }
   const original = item.original
   if (original?.foodVersionId) return { foodVersionId: original.foodVersionId, foodName, quantity, unit, kcal }
@@ -118,10 +120,11 @@ function MealEditor({ slot, label, meal, editable, onChange }: {
             const update = (property: 'foodName' | 'quantity' | 'unit' | 'kcal', value: string) =>
               onChange({ ...meal, items: meal.items.map(entry => entry.key === item.key ? { ...entry, [property]: value } : entry) })
             if (!editable) {
-              return <p key={item.key} className="text-sm"><strong>{item.foodName}</strong> <span className="text-quiet">· {number.format(Number(item.quantity))} {item.unit}{item.kcal ? ` · ${number.format(Number(item.kcal))} kcal` : ''}</span></p>
+              return <p key={item.key} className="text-sm"><strong>{item.foodName}</strong> <span className="text-quiet">· {number.format(Number(item.quantity))} {item.unit.toLowerCase()}{item.kcal ? ` · ${number.format(Number(item.kcal))} kcal` : ''}</span></p>
             }
+            const invalidRow = !item.foodName.trim() || !item.unit.trim() || !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0 || (item.kcal.trim() !== '' && (!Number.isFinite(Number(item.kcal)) || Number(item.kcal) < 0))
             return (
-              <div key={item.key} className="rounded-lg bg-cream-soft p-3">
+              <div key={item.key} className={`rounded-lg p-3 ${invalidRow ? 'border border-destructive/60 bg-red-50/60' : 'bg-cream-soft'}`}>
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
                   <label className="col-span-2 min-w-0 text-sm font-medium">
                     Tên món
@@ -160,16 +163,21 @@ function MealEditor({ slot, label, meal, editable, onChange }: {
 }
 
 export function JournalPage() {
-  const [date, setDate] = useState(todayVietnamIso)
+  const todayIso = todayVietnamIso()
+  const [date, setDate] = useState(todayIso)
   const [selectedSlot, setSelectedSlot] = useState<MealSlot>('BREAKFAST')
   const [changes, setChanges] = useState<Record<string, JournalDraft>>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [quickBusy, setQuickBusy] = useState(false)
   const toast = useToast()
   const qc = useQueryClient()
   const query = useQuery({ queryKey: ['journal', date], queryFn: () => journalApi.getByDate(date) })
   const savedDraft = query.data ? toDraft(query.data) : null
   const draft = changes[date] ?? savedDraft
   const dirty = !!changes[date]
+  const activeSlot: MealSlot = draft && !draft.meals[selectedSlot].enabled
+    ? (MEAL_SLOTS.find(({ slot }) => draft.meals[slot].enabled)?.slot ?? selectedSlot)
+    : selectedSlot
 
   function updateDraft(next: JournalDraft) {
     setChanges(previous => {
@@ -189,10 +197,10 @@ export function JournalPage() {
   const save = useMutation({
     onMutate: () => setFormError(null),
     mutationFn: (entry: JournalDraft) => {
-      const meals: MealInput[] = MEAL_SLOTS.filter(({ slot }) => entry.meals[slot].enabled).map(({ slot }) => ({
+      const meals: MealInput[] = MEAL_SLOTS.filter(({ slot }) => entry.meals[slot].enabled).map(({ slot, label }) => ({
         slot,
         outcome: entry.meals[slot].outcome,
-        items: entry.meals[slot].outcome === 'SKIPPED' ? [] : entry.meals[slot].items.map(foodInput),
+        items: entry.meals[slot].outcome === 'SKIPPED' ? [] : entry.meals[slot].items.map((item, idx) => foodInput(item, label, idx)),
       }))
       const waterEntries = entry.water.map(quantityMl => ({ quantityMl }))
       return journalApi.save(date, { meals, waterEntries, revisionReason: entry.revisionReason.trim() || undefined })
@@ -221,9 +229,92 @@ export function JournalPage() {
     onError: err => setFormError(err instanceof Error ? err.message : 'Không thể gửi nhật ký.'),
   })
 
-  const busy = save.isPending || submit.isPending
+  async function fillFromPrescription() {
+    if (!draft) return
+    setQuickBusy(true)
+    setFormError(null)
+    try {
+      const calendar = await apiClient<Array<{
+        planDate: string
+        items?: Array<{ slot: MealSlot; foodVersionId: string; foodName: string; quantity: number; unit: string }>
+      }>>('/prescriptions/my-calendar')
+      const day = calendar.find(row => row.planDate === date)
+      if (!day || !day.items || day.items.length === 0) {
+        toast('Không tìm thấy thực đơn bác sĩ áp dụng cho ngày này.')
+        return
+      }
+      const nextMeals: Record<MealSlot, MealDraft> = { ...draft.meals }
+      for (const { slot } of MEAL_SLOTS) {
+        const prescribed = day.items.filter(it => it.slot === slot)
+        if (prescribed.length > 0) {
+          nextMeals[slot] = {
+            enabled: true,
+            outcome: 'AS_PLANNED',
+            items: prescribed.map(it => ({
+              key: crypto.randomUUID(),
+              foodName: it.foodName,
+              quantity: String(it.quantity),
+              unit: it.unit,
+              kcal: '',
+              original: {
+                foodVersionId: it.foodVersionId,
+                foodName: it.foodName,
+                quantity: it.quantity,
+                unit: it.unit,
+              },
+            })),
+          }
+        }
+      }
+      updateDraft({ ...draft, meals: nextMeals })
+      toast('Đã điền các bữa ăn theo thực đơn bác sĩ. Nhấn “Lưu nhật ký” để hoàn tất.')
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Chưa tải được thực đơn bác sĩ.')
+    } finally {
+      setQuickBusy(false)
+    }
+  }
+
+  async function copyFromYesterday() {
+    if (!draft) return
+    setQuickBusy(true)
+    setFormError(null)
+    try {
+      const prev = new Date(`${date}T00:00:00Z`)
+      prev.setUTCDate(prev.getUTCDate() - 1)
+      const prevIso = prev.toISOString().slice(0, 10)
+      const prevJournal = await journalApi.getByDate(prevIso)
+      if (!prevJournal.meals || prevJournal.meals.length === 0) {
+        toast('Ngày hôm qua chưa có bữa ăn nào để sao chép.')
+        return
+      }
+      const nextMeals: Record<MealSlot, MealDraft> = { ...draft.meals }
+      for (const meal of prevJournal.meals) {
+        nextMeals[meal.slot] = {
+          enabled: true,
+          outcome: meal.outcome,
+          items: meal.items.map(it => ({
+            key: crypto.randomUUID(),
+            foodName: it.foodName,
+            quantity: String(it.quantity),
+            unit: it.unit,
+            kcal: it.kcal == null ? '' : String(it.kcal),
+            original: it,
+          })),
+        }
+      }
+      updateDraft({ ...draft, meals: nextMeals })
+      toast(`Đã sao chép ${prevJournal.meals.length} bữa từ ngày hôm qua. Nhấn “Lưu nhật ký” để hoàn tất.`)
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Chưa sao chép được dữ liệu hôm qua.')
+    } finally {
+      setQuickBusy(false)
+    }
+  }
+
+  const busy = save.isPending || submit.isPending || quickBusy
   const data = query.data
-  const selectedLabel = MEAL_SLOTS.find(({ slot }) => slot === selectedSlot)?.label ?? 'Bữa ăn'
+  const selectedLabel = MEAL_SLOTS.find(({ slot }) => slot === activeSlot)?.label ?? 'Bữa ăn'
   const waterMl = draft?.water.reduce((sum, received) => sum + received, 0) ?? 0
   return (
     <section className="grid gap-5">
@@ -234,8 +325,16 @@ export function JournalPage() {
         </div>
         <label className="grid gap-1 text-sm font-semibold">
           Ngày nhật ký
-          <input aria-label="Chọn ngày nhật ký" type="date" value={date} disabled={busy}
-            onChange={event => { if (event.target.value) { setDate(event.target.value); setFormError(null) } }}
+          <input aria-label="Chọn ngày nhật ký" type="date" value={date} max={todayIso} disabled={busy}
+            onChange={event => {
+              if (!event.target.value) return
+              if (event.target.value > todayIso) {
+                setFormError('Không thể ghi nhật ký cho ngày trong tương lai.')
+                return
+              }
+              setDate(event.target.value)
+              setFormError(null)
+            }}
             className="min-h-11 rounded-lg border border-input bg-paper px-3" />
         </label>
       </header>
@@ -250,7 +349,7 @@ export function JournalPage() {
               </div>
               {data.calorieAssessment?.state === 'YELLOW' && (
                 <div className="grid gap-1.5 rounded-lg border border-[#fcd34d] bg-[#fef3c7] p-4" role="alert">
-                  <p className="text-sm font-semibold text-ink">Năng lượng lệch {data.calorieAssessment.deviationPercent ?? 0}% so với mục tiêu</p>
+                  <p className="text-sm font-semibold text-ink">Năng lượng lệch {percentNumber.format(Number((data.calorieAssessment.deviationPercent ?? 0).toFixed(1)))}% so với mục tiêu</p>
                   <p className="text-xs text-muted-foreground">Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa</p>
                 </div>
               )}
@@ -265,12 +364,22 @@ export function JournalPage() {
                   <div className="health-meals__heading">
                     <h2>Bữa ăn trong ngày</h2>
                     <p>Chọn một bữa để xem hoặc ghi món ăn.</p>
+                    {data.editable && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" className="min-h-9 px-3 py-1 text-xs" disabled={busy} onClick={() => void fillFromPrescription()}>
+                          <CalendarCheck2 size={14} aria-hidden="true" /> Điền theo thực đơn hôm nay
+                        </Button>
+                        <Button type="button" variant="ghost" className="min-h-9 px-3 py-1 text-xs" disabled={busy} onClick={() => void copyFromYesterday()}>
+                          <Copy size={14} aria-hidden="true" /> Sao chép từ hôm qua
+                        </Button>
+                      </div>
+                    )}
                   </div>
-                  <MealArc selected={selectedSlot} select={setSelectedSlot} recorded={new Set(data.meals.map(({ slot }) => slot))} />
+                  <MealArc selected={activeSlot} select={setSelectedSlot} recorded={new Set(data.meals.map(({ slot }) => slot))} />
                   <div id="meal-arc-detail" className="health-meals__detail">
-                    <MealEditor key={selectedSlot} slot={selectedSlot} label={selectedLabel}
-                      meal={draft.meals[selectedSlot]} editable={data.editable}
-                      onChange={meal => updateDraft({ ...draft, meals: { ...draft.meals, [selectedSlot]: meal } })} />
+                    <MealEditor key={`${date}-${activeSlot}`} slot={activeSlot} label={selectedLabel}
+                      meal={draft.meals[activeSlot]} editable={data.editable}
+                      onChange={meal => updateDraft({ ...draft, meals: { ...draft.meals, [activeSlot]: meal } })} />
                   </div>
                 </fieldset>
                 <aside className="grid gap-4">
@@ -307,7 +416,7 @@ export function JournalPage() {
                           {data.state !== 'SUBMITTED' && (data.missingSlots.length > 0 ? (
                             <ConfirmDialog trigger={<Button variant="outline" disabled={busy || dirty}>Gửi nhật ký ngày</Button>}
                               title="Vẫn còn bữa chưa ghi nhận" description={`Còn ${data.missingSlots.length} bữa chưa ghi. Bạn muốn gửi nhật ký ngày này?`}
-                              confirmLabel="Xác nhận gửi" onConfirm={() => submit.mutate(true)} />
+                              confirmLabel="Xác nhận gửi" confirmVariant="primary" onConfirm={() => submit.mutate(true)} />
                           ) : (
                             <Button variant="outline" disabled={busy || dirty} onClick={() => submit.mutate(false)}>Gửi nhật ký ngày</Button>
                           ))}

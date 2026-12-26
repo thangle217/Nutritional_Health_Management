@@ -489,7 +489,7 @@ export function AdminUsersPage() {
                 type="search"
                 value={searchInput}
                 onChange={event => setSearchInput(event.target.value)}
-                placeholder="Họ tên, email, SĐT hoặc mã BN-000001…"
+                placeholder="Tìm tên, email, SĐT, mã BN…"
                 className="pl-10"
               />
             </div>
@@ -507,10 +507,10 @@ export function AdminUsersPage() {
               className="min-h-12 w-full rounded-xl border border-input bg-cream px-3.5 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
             >
               <option value="">Tất cả vai trò</option>
-              <option value="ADMIN">Quản trị viên (ADMIN)</option>
-              <option value="HEAD_DOCTOR">Trưởng khoa (HEAD_DOCTOR)</option>
-              <option value="DOCTOR">Bác sĩ điều trị (DOCTOR)</option>
-              <option value="PATIENT">Bệnh nhân (PATIENT)</option>
+              <option value="ADMIN">Quản trị viên</option>
+              <option value="HEAD_DOCTOR">Trưởng khoa</option>
+              <option value="DOCTOR">Bác sĩ điều trị</option>
+              <option value="PATIENT">Bệnh nhân</option>
             </select>
           </div>
 
@@ -619,9 +619,9 @@ export function AdminUsersPage() {
 
                       <td className="px-4 py-4 align-top">
                         <StatusBadge label={statusMeta.label} tone={statusMeta.tone} />
-                        <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-quiet">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-quiet">
                           <span>{item.emailVerified ? 'Email ✓' : 'Email chưa XM'}</span>
-                          <span>·</span>
+                          <span aria-hidden="true">·</span>
                           <span>{item.phoneVerified ? 'SĐT ✓' : 'SĐT chưa XM'}</span>
                         </div>
                         {item.failedLoginCount > 0 && (
@@ -810,9 +810,9 @@ export function AdminUsersPage() {
               className="min-h-12 w-full rounded-xl border border-input bg-cream px-3.5 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
               {...createForm.register('role')}
             >
-              <option value="DOCTOR">Bác sĩ điều trị (DOCTOR)</option>
-              <option value="HEAD_DOCTOR">Trưởng khoa (HEAD_DOCTOR)</option>
-              <option value="ADMIN">Quản trị viên (ADMIN)</option>
+              <option value="DOCTOR">Bác sĩ điều trị</option>
+              <option value="HEAD_DOCTOR">Trưởng khoa</option>
+              <option value="ADMIN">Quản trị viên</option>
             </select>
           </div>
 
@@ -823,8 +823,8 @@ export function AdminUsersPage() {
               className="min-h-12 w-full rounded-xl border border-input bg-cream px-3.5 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
               {...createForm.register('initialStatus')}
             >
-              <option value="ACTIVE">Kích hoạt ngay (ACTIVE)</option>
-              <option value="PENDING_APPROVAL">Chờ duyệt (PENDING_APPROVAL)</option>
+              <option value="ACTIVE">Kích hoạt ngay</option>
+              <option value="PENDING_APPROVAL">Chờ duyệt</option>
             </select>
           </div>
 
@@ -970,9 +970,9 @@ export function AdminUsersPage() {
                     onChange={event => setNextRole(event.target.value as StaffRole)}
                     className="min-h-12 w-full rounded-xl border border-input bg-cream px-3.5 text-sm font-medium text-ink focus:border-pine focus:bg-paper"
                   >
-                    <option value="DOCTOR">Bác sĩ điều trị (DOCTOR)</option>
-                    <option value="HEAD_DOCTOR">Trưởng khoa (HEAD_DOCTOR)</option>
-                    <option value="ADMIN">Quản trị viên (ADMIN)</option>
+                    <option value="DOCTOR">Bác sĩ điều trị</option>
+                    <option value="HEAD_DOCTOR">Trưởng khoa</option>
+                    <option value="ADMIN">Quản trị viên</option>
                   </select>
                 </div>
 

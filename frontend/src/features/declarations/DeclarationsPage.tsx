@@ -7,6 +7,7 @@ import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { apiClient, ApiError } from '@/services/apiClient'
+import { MedicationsSection } from './MedicationsSection'
 
 type Row = Record<string, unknown>
 type Catalog = { id: string; name: string }
@@ -57,6 +58,11 @@ export function DeclarationsPage() {
   const [catalogId, setCatalogId] = useState('')
   const [patientFilter, setPatientFilter] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
+  const [reviewReplies, setReviewReplies] = useState<Record<string, string>>({})
+  const [reviewSeverities, setReviewSeverities] = useState<Record<string, string>>({})
+  const [safetyResolutions, setSafetyResolutions] = useState<Record<string, string>>({})
+  const [reviewError, setReviewError] = useState<string | null>(null)
+  const [safetyError, setSafetyError] = useState<string | null>(null)
 
   const query = useQuery({
     queryKey: ['declarations', user?.role],
@@ -100,31 +106,31 @@ export function DeclarationsPage() {
   })
 
   const review = useMutation({
-    onMutate: () => setFormError(null),
-    mutationFn: ({ id, result }: { id: string; result: string }) =>
-      apiClient(`/declarations/${id}/reviews`, { method: 'POST', body: { result } }),
+    onMutate: () => setReviewError(null),
+    mutationFn: ({ id, result, severity, reply }: { id: string; result: string; severity?: string; reply?: string }) =>
+      apiClient(`/declarations/${id}/reviews`, { method: 'POST', body: { result, severity: severity || null, reply: reply || null } }),
     onSuccess: (_d, vars) => {
-      setFormError(null)
+      setReviewError(null)
       toast(vars.result === 'CONFIRMED' ? 'Đã xác nhận khai báo.' : 'Đã yêu cầu bệnh nhân bổ sung thông tin.')
       void client.invalidateQueries({ queryKey: ['declarations'] })
       void client.invalidateQueries({ queryKey: ['food-safety-reviews'] })
     },
-    onError: err => setFormError(message(err)),
+    onError: err => setReviewError(message(err)),
   })
 
   const resolve = useMutation({
-    onMutate: () => setFormError(null),
-    mutationFn: (id: string) =>
+    onMutate: () => setSafetyError(null),
+    mutationFn: ({ id, resolution }: { id: string; resolution: string }) =>
       apiClient(`/food-safety-reviews/${id}/resolve`, {
         method: 'POST',
-        body: { resolution: 'Đã rà soát và xử lý theo chỉ định.' },
+        body: { resolution },
       }),
     onSuccess: () => {
-      setFormError(null)
+      setSafetyError(null)
       toast('Đã đóng mục rà soát an toàn thực đơn.')
       void client.invalidateQueries({ queryKey: ['food-safety-reviews'] })
     },
-    onError: err => setFormError(message(err)),
+    onError: err => setSafetyError(message(err)),
   })
 
   if (query.isLoading) return <LoadingState />
@@ -220,13 +226,17 @@ export function DeclarationsPage() {
               onChange={e => setDescription(e.target.value)}
             />
           </div>
-          <div>
+          <div className="flex flex-wrap items-center gap-3">
             <Button disabled={create.isPending || (!catalogId && !description.trim())}>Gửi khai báo</Button>
+            {!catalogId && !description.trim() && (
+              <span className="text-xs text-quiet">Chọn một mục trong danh mục hoặc nhập mô tả để gửi khai báo.</span>
+            )}
           </div>
         </form>
       )}
 
       {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
+      {reviewError && <p className="form-error" role="alert">{reviewError}</p>}
 
       {visibleRows.length === 0 ? (
         <EmptyState message="Chưa có khai báo phù hợp." />
@@ -258,14 +268,50 @@ export function DeclarationsPage() {
                     tone={st === 'CONFIRMED' ? 'success' : st === 'DECLINED' ? 'danger' : 'warning'}
                   />
                   {!patient && st !== 'CONFIRMED' && (
-                    <>
-                      <Button variant="outline" onClick={() => review.mutate({ id: String(item.id), result: 'CONFIRMED' })}>
+                    <div className="flex w-full flex-wrap items-center gap-2 pt-2">
+                      {k === 'ALLERGY' && (
+                        <select
+                          aria-label="Mức độ dị ứng bác sĩ đánh giá"
+                          className="min-h-10 rounded-xl border border-input bg-cream px-2.5 text-xs font-semibold text-ink"
+                          value={reviewSeverities[String(item.id)] ?? sev ?? 'UNKNOWN'}
+                          onChange={e => setReviewSeverities(prev => ({ ...prev, [String(item.id)]: e.target.value }))}
+                        >
+                          <option value="UNKNOWN">Chưa rõ mức độ</option>
+                          <option value="NON_CRITICAL">Không nghiêm trọng</option>
+                          <option value="CRITICAL">Nghiêm trọng</option>
+                        </select>
+                      )}
+                      <input
+                        className="min-h-10 min-w-[200px] flex-1 rounded-xl border border-input bg-cream px-3 text-xs text-ink"
+                        placeholder="Phản hồi / lý do (bắt buộc khi yêu cầu bổ sung)"
+                        value={reviewReplies[String(item.id)] ?? ''}
+                        onChange={e => setReviewReplies(prev => ({ ...prev, [String(item.id)]: e.target.value }))}
+                      />
+                      <Button
+                        variant="outline"
+                        onClick={() => review.mutate({
+                          id: String(item.id),
+                          result: 'CONFIRMED',
+                          severity: k === 'ALLERGY' ? (reviewSeverities[String(item.id)] ?? sev ?? 'UNKNOWN') : undefined,
+                          reply: (reviewReplies[String(item.id)] ?? '').trim() || undefined,
+                        })}
+                      >
                         Xác nhận
                       </Button>
-                      <Button variant="ghost" onClick={() => review.mutate({ id: String(item.id), result: 'NEEDS_INFORMATION' })}>
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          const reply = (reviewReplies[String(item.id)] ?? '').trim()
+                          if (!reply) {
+                            setReviewError('Vui lòng nhập nội dung phản hồi trước khi yêu cầu bệnh nhân bổ sung.')
+                            return
+                          }
+                          review.mutate({ id: String(item.id), result: 'NEEDS_INFORMATION', reply })
+                        }}
+                      >
                         Cần bổ sung
                       </Button>
-                    </>
+                    </div>
                   )}
                 </div>
               </article>
@@ -277,6 +323,7 @@ export function DeclarationsPage() {
       {!patient && (
         <section className="grid gap-3">
           <h2 className="text-xl font-extrabold text-ink">Rà soát an toàn thực đơn</h2>
+          {safetyError && <p className="form-error" role="alert">{safetyError}</p>}
           {safety.error ? (
             <ErrorState message={message(safety.error)} onRetry={() => void safety.refetch()} />
           ) : (safety.data ?? []).length === 0 ? (
@@ -284,7 +331,7 @@ export function DeclarationsPage() {
           ) : (
             safety.data?.map(item => (
               <article className="feature-card flex flex-wrap items-center justify-between gap-3" key={String(item.id)}>
-                <div>
+                <div className="min-w-[200px] flex-1">
                   <strong className="text-ink">
                     {item.patientName ? `${String(item.patientName)} — ` : ''}Ngày {formatDateVi(String(item.planDate))}
                   </strong>
@@ -292,11 +339,34 @@ export function DeclarationsPage() {
                     Trạng thái: {SAFETY_STATE_LABELS[String(item.state)] ?? String(item.state)}
                   </p>
                 </div>
-                <Button onClick={() => resolve.mutate(String(item.id))}>Đóng rà soát</Button>
+                <input
+                  className="min-h-10 min-w-[220px] flex-1 rounded-xl border border-input bg-cream px-3 text-xs text-ink"
+                  placeholder="Nhập kết luận xử lý (bắt buộc)..."
+                  value={safetyResolutions[String(item.id)] ?? ''}
+                  onChange={e => setSafetyResolutions(prev => ({ ...prev, [String(item.id)]: e.target.value }))}
+                />
+                <Button
+                  onClick={() => {
+                    const text = (safetyResolutions[String(item.id)] ?? '').trim()
+                    if (!text) {
+                      setSafetyError('Vui lòng nhập kết luận xử lý trước khi đóng rà soát.')
+                      return
+                    }
+                    resolve.mutate({ id: String(item.id), resolution: text })
+                  }}
+                >
+                  Đóng rà soát
+                </Button>
               </article>
             ))
           )}
         </section>
+      )}
+
+      {patient ? (
+        <MedicationsSection />
+      ) : (
+        patientFilter && <MedicationsSection patientId={patientFilter} />
       )}
     </section>
   )

@@ -70,6 +70,9 @@ export const alertsApi = {
     kind: 'BP' | 'GLUCOSE'
     unit: string
     contextCode: string
+    patientId?: string | null
+    conditionId?: string | null
+    conditionPriority?: number | null
     effectiveFrom: string
     approveImmediately: boolean
     clauses: ThresholdClauseInput[]

@@ -41,10 +41,14 @@ public class HealthMetricService {
             throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Chỉ bệnh nhân được tự ghi nhận chỉ số sức khỏe");
         }
         UUID patientId = user.patientId();
+        if (!store.hasActiveTrackingAssignment(patientId)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "PORTAL_LIMITED",
+                    "Chức năng này chỉ mở khi hồ sơ tiếp nhận đã được duyệt và phân công bác sĩ theo dõi.");
+        }
         String unit = req.unit().trim().toUpperCase(Locale.ROOT);
         String contextCode = req.contextCode().trim().toUpperCase(Locale.ROOT);
 
-        validateVitalInput(req.kind(), unit, req.value1(), req.value2());
+        validateVitalInput(req.kind(), unit, req.value1(), req.value2(), req.recordedHeightCm());
 
         if (req.replacesId() != null && !store.measurementBelongsToPatient(req.replacesId(), patientId)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_REPLACEMENT",
@@ -68,12 +72,13 @@ public class HealthMetricService {
                 : store.findApplicableRules(patientId, req.kind(), unit, contextCode, req.measuredAt());
 
         ThresholdEvaluator.EvaluationResult eval = ThresholdEvaluator.evaluate(
-                req.kind(), req.value1(), req.value2(), rules);
+                req.kind(), unit, req.value1(), req.value2(), rules);
 
         UUID assessmentId = store.insertVitalAssessment(
                 measurementId, patientId, eval.ruleId(), eval.state(), eval.matchedClauses());
 
-        if ("RED".equals(eval.state())) {
+        boolean emergency = ThresholdEvaluator.isEmergencyCritical(req.kind(), unit, req.value1(), req.value2());
+        if ("RED".equals(eval.state()) || emergency) {
             HealthMetricStore.ActiveAssignment assignment = store.findActiveAssignment(patientId).orElse(null);
             Instant now = clock.instant();
             UUID alertId = store.createRedAlert(
@@ -107,6 +112,10 @@ public class HealthMetricService {
         if (user.role() != Role.PATIENT || user.patientId() == null) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Chỉ bệnh nhân mới xem được biểu đồ cá nhân tại endpoint này");
         }
+        if (!store.hasAnyAssignment(user.patientId())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "PORTAL_LIMITED",
+                    "Chức năng này chỉ mở khi hồ sơ tiếp nhận đã được duyệt và phân công bác sĩ theo dõi.");
+        }
         int boundedDays = Math.max(7, Math.min(days, 90));
         UUID patientId = user.patientId();
         return new VitalDtos.ProgressResponse(
@@ -120,6 +129,14 @@ public class HealthMetricService {
     }
 
     public static void validateVitalInput(VitalKind kind, String unit, BigDecimal value1, BigDecimal value2) {
+        validateVitalInput(kind, unit, value1, value2, null);
+    }
+
+    public static void validateVitalInput(VitalKind kind, String unit, BigDecimal value1, BigDecimal value2,
+                                          BigDecimal recordedHeightCm) {
+        if (value1 == null || value1.signum() <= 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_VALUE", "Giá trị đo phải lớn hơn 0");
+        }
         switch (kind) {
             case BP -> {
                 if (!"MMHG".equals(unit)) {
@@ -130,9 +147,17 @@ public class HealthMetricService {
                     throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_BP_PAIR",
                             "Huyết áp bắt buộc nhập đủ cặp Tâm thu (Systolic) và Tâm trương (Diastolic)");
                 }
-                if (value1.compareTo(value2) < 0) {
+                if (value1.compareTo(new BigDecimal("50")) < 0 || value1.compareTo(new BigDecimal("300")) > 0) {
+                    throw new BusinessException(HttpStatus.BAD_REQUEST, "OUT_OF_PHYSIOLOGICAL_RANGE",
+                            "Huyết áp tâm thu (Systolic) phải nằm trong khoảng 50–300 mmHg");
+                }
+                if (value2.compareTo(new BigDecimal("30")) < 0 || value2.compareTo(new BigDecimal("200")) > 0) {
+                    throw new BusinessException(HttpStatus.BAD_REQUEST, "OUT_OF_PHYSIOLOGICAL_RANGE",
+                            "Huyết áp tâm trương (Diastolic) phải nằm trong khoảng 30–200 mmHg");
+                }
+                if (value1.compareTo(value2) <= 0) {
                     throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_BP_PAIR",
-                            "Huyết áp tâm thu (Systolic) phải lớn hơn hoặc bằng tâm trương (Diastolic)");
+                            "Huyết áp tâm thu (Systolic) phải lớn hơn tâm trương (Diastolic)");
                 }
             }
             case GLUCOSE -> {
@@ -144,6 +169,16 @@ public class HealthMetricService {
                     throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_GLUCOSE_VALUE",
                             "Đường huyết chỉ gồm 1 giá trị đo");
                 }
+                if ("MMOL_L".equals(unit)
+                        && (value1.compareTo(new BigDecimal("1.0")) < 0 || value1.compareTo(new BigDecimal("40.0")) > 0)) {
+                    throw new BusinessException(HttpStatus.BAD_REQUEST, "OUT_OF_PHYSIOLOGICAL_RANGE",
+                            "Đường huyết (mmol/L) phải nằm trong khoảng 1.0–40.0 mmol/L");
+                }
+                if ("MG_DL".equals(unit)
+                        && (value1.compareTo(new BigDecimal("18")) < 0 || value1.compareTo(new BigDecimal("720")) > 0)) {
+                    throw new BusinessException(HttpStatus.BAD_REQUEST, "OUT_OF_PHYSIOLOGICAL_RANGE",
+                            "Đường huyết (mg/dL) phải nằm trong khoảng 18–720 mg/dL");
+                }
             }
             case WEIGHT -> {
                 if (!"KG".equals(unit)) {
@@ -153,6 +188,16 @@ public class HealthMetricService {
                 if (value2 != null) {
                     throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_WEIGHT_VALUE",
                             "Cân nặng chỉ gồm 1 giá trị đo");
+                }
+                if (value1.compareTo(new BigDecimal("10")) < 0 || value1.compareTo(new BigDecimal("350")) > 0) {
+                    throw new BusinessException(HttpStatus.BAD_REQUEST, "OUT_OF_PHYSIOLOGICAL_RANGE",
+                            "Cân nặng phải nằm trong khoảng 10–350 kg");
+                }
+                if (recordedHeightCm != null
+                        && (recordedHeightCm.compareTo(new BigDecimal("50")) < 0
+                        || recordedHeightCm.compareTo(new BigDecimal("250")) > 0)) {
+                    throw new BusinessException(HttpStatus.BAD_REQUEST, "OUT_OF_PHYSIOLOGICAL_RANGE",
+                            "Chiều cao phải nằm trong khoảng 50–250 cm");
                 }
             }
         }
@@ -165,6 +210,10 @@ public class HealthMetricService {
             }
             if (requestedPatientId != null && !requestedPatientId.equals(user.patientId())) {
                 throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Không có quyền xem chỉ số bệnh nhân khác");
+            }
+            if (!store.hasAnyAssignment(user.patientId())) {
+                throw new BusinessException(HttpStatus.FORBIDDEN, "PORTAL_LIMITED",
+                        "Chức năng này chỉ mở khi hồ sơ tiếp nhận đã được duyệt và phân công bác sĩ theo dõi.");
             }
             return user.patientId();
         }

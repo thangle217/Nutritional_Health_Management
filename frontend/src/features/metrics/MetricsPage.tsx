@@ -16,17 +16,33 @@ import type { VitalKind, VitalMeasurementView } from './api'
 
 const vitalSchema = z.object({
   kind: z.enum(['WEIGHT', 'BP', 'GLUCOSE']),
-  value1: z.number().positive('Giá trị phải lớn hơn 0'),
-  value2: z.number().positive('Giá trị phải lớn hơn 0').nullable(),
-  unit: z.string().min(1),
-  contextCode: z.string().min(1),
-  recordedHeightCm: z.number().positive().nullable(),
+  value1: z.number({ message: 'Vui lòng nhập giá trị đo hợp lệ.' }).positive('Giá trị phải lớn hơn 0.'),
+  value2: z.number({ message: 'Vui lòng nhập tâm trương hợp lệ.' }).positive('Tâm trương phải lớn hơn 0.').nullable(),
+  unit: z.string().min(1, 'Vui lòng chọn đơn vị đo.'),
+  contextCode: z.string().min(1, 'Vui lòng chọn bối cảnh đo.'),
+  recordedHeightCm: z.number({ message: 'Chiều cao không hợp lệ.' }).min(50, 'Chiều cao phải nằm trong khoảng 50–250 cm.').max(250, 'Chiều cao phải nằm trong khoảng 50–250 cm.').nullable(),
 }).superRefine((val, ctx) => {
   if (val.kind === 'BP') {
+    if (val.value1 < 50 || val.value1 > 300) {
+      ctx.addIssue({ code: 'custom', message: 'Huyết áp tâm thu (Systolic) phải nằm trong khoảng 50–300 mmHg.', path: ['value1'] })
+    }
     if (val.value2 == null) {
-      ctx.addIssue({ code: 'custom', message: 'Huyết áp bắt buộc nhập đủ Tâm thu và Tâm trương', path: ['value2'] })
-    } else if (val.value1 < val.value2) {
-      ctx.addIssue({ code: 'custom', message: 'Huyết áp tâm thu (Systolic) phải >= tâm trương (Diastolic)', path: ['value1'] })
+      ctx.addIssue({ code: 'custom', message: 'Huyết áp bắt buộc nhập đủ Tâm thu và Tâm trương.', path: ['value2'] })
+    } else if (val.value2 < 30 || val.value2 > 200) {
+      ctx.addIssue({ code: 'custom', message: 'Huyết áp tâm trương (Diastolic) phải nằm trong khoảng 30–200 mmHg.', path: ['value2'] })
+    } else if (val.value1 <= val.value2) {
+      ctx.addIssue({ code: 'custom', message: 'Huyết áp tâm thu (Systolic) phải lớn hơn tâm trương (Diastolic).', path: ['value1'] })
+    }
+  } else if (val.kind === 'GLUCOSE') {
+    if (val.unit === 'MMOL_L' && (val.value1 < 1.0 || val.value1 > 40.0)) {
+      ctx.addIssue({ code: 'custom', message: 'Đường huyết (mmol/L) phải nằm trong khoảng 1.0–40.0 mmol/L.', path: ['value1'] })
+    }
+    if (val.unit === 'MG_DL' && (val.value1 < 18 || val.value1 > 720)) {
+      ctx.addIssue({ code: 'custom', message: 'Đường huyết (mg/dL) phải nằm trong khoảng 18–720 mg/dL.', path: ['value1'] })
+    }
+  } else if (val.kind === 'WEIGHT') {
+    if (val.value1 < 10 || val.value1 > 350) {
+      ctx.addIssue({ code: 'custom', message: 'Cân nặng phải nằm trong khoảng 10–350 kg.', path: ['value1'] })
     }
   }
 })
@@ -49,7 +65,7 @@ const assessmentLabels = {
 
 const vitalCards = {
   BP: { title: 'Huyết áp', unitLabel: 'Huyết áp (mmHg)', art: 'pressure' },
-  GLUCOSE: { title: 'Đường huyết', unitLabel: 'Đường huyết', art: 'glucose' },
+  GLUCOSE: { title: 'Đường huyết', unitLabel: 'Đường huyết (mmol/L)', art: 'glucose' },
   WEIGHT: { title: 'Cân nặng', unitLabel: 'Cân nặng (kg)', art: 'weight' },
 } satisfies Record<VitalKind, { title: string; unitLabel: string; art: HealthArt }>
 const vitalKinds: VitalKind[] = ['BP', 'GLUCOSE', 'WEIGHT']
@@ -69,6 +85,7 @@ export function MetricsPage() {
   const [heightCm, setHeightCm] = useState('')
   const [replacesId, setReplacesId] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
+  const [emergencyNotice, setEmergencyNotice] = useState<string | null>(null)
 
   const toast = useToast()
   const qc = useQueryClient()
@@ -79,8 +96,14 @@ export function MetricsPage() {
   })
 
   const createMutation = useMutation({
-    onMutate: () => setFormError(null),
+    onMutate: () => { setFormError(null); setEmergencyNotice(null) },
     mutationFn: () => {
+      if (!value1.trim()) {
+        throw new Error('Vui lòng nhập giá trị đo.')
+      }
+      if (kind === 'BP' && !value2.trim()) {
+        throw new Error('Vui lòng nhập huyết áp tâm trương (Diastolic).')
+      }
       const parsed = vitalSchema.safeParse({
         kind,
         value1: Number(value1),
@@ -90,7 +113,7 @@ export function MetricsPage() {
         recordedHeightCm: kind === 'WEIGHT' && heightCm.trim() ? Number(heightCm) : null,
       })
       if (!parsed.success) {
-        throw new Error(parsed.error.issues[0]?.message ?? 'Dữ liệu chỉ số không hợp lệ')
+        throw new Error(parsed.error.issues[0]?.message ?? 'Dữ liệu chỉ số không hợp lệ.')
       }
       return metricsApi.create({
         ...parsed.data,
@@ -104,9 +127,16 @@ export function MetricsPage() {
       setValue1('')
       setValue2('')
       setHeightCm('')
-      toast(created.assessment?.state === 'RED'
-        ? 'Đã lưu chỉ số. Hệ thống ghi nhận Cảnh báo Đỏ theo ngưỡng cấu hình và đã thông báo bác sĩ.'
-        : 'Đã ghi nhận chỉ số sức khỏe.')
+      if (created.emergencyCritical) {
+        setEmergencyNotice(created.emergencyGuidance ?? 'Chỉ số ở mức nguy kịch! Vui lòng gọi cấp cứu 115 hoặc đến ngay cơ sở y tế gần nhất.')
+      } else {
+        setEmergencyNotice(null)
+      }
+      toast(created.emergencyCritical
+        ? 'CẢNH BÁO NGUY KỊCH: Vui lòng gọi cấp cứu 115 hoặc đến ngay cơ sở y tế gần nhất!'
+        : created.assessment?.state === 'RED'
+          ? 'Đã lưu chỉ số. Hệ thống ghi nhận Cảnh báo Đỏ theo ngưỡng cấu hình và đã thông báo bác sĩ.'
+          : 'Đã ghi nhận chỉ số sức khỏe.')
       void qc.invalidateQueries({ queryKey: ['health-metrics'] })
       void qc.invalidateQueries({ queryKey: ['patient-progress'] })
     },
@@ -161,6 +191,13 @@ export function MetricsPage() {
             <div className="flex items-center justify-between rounded-xl bg-accent px-3 py-2 text-sm text-ink">
               <span>Đang nhập bản ghi thay thế (giữ nguyên bản ghi cũ).</span>
               <Button type="button" variant="ghost" onClick={() => switchKind(kind)}>Hủy thay thế</Button>
+            </div>
+          )}
+
+          {emergencyNotice && (
+            <div role="alert" className="rounded-xl border-2 border-red-600 bg-red-50 p-4 text-sm font-bold text-red-900">
+              <p className="text-base">🚨 Cảnh báo khẩn cấp — Gọi 115 ngay</p>
+              <p className="mt-1 font-medium">{emergencyNotice}</p>
             </div>
           )}
 
@@ -293,9 +330,11 @@ export function MetricsPage() {
                     tone={m.assessment.state === 'RED' ? 'danger' : m.assessment.state === 'WITHIN_CONFIG' ? 'success' : 'muted'}
                   />
                 )}
-                <Button variant="outline" onClick={() => { switchKind(m.kind, m); document.getElementById('vital-v1')?.focus() }}>
-                  Thay thế
-                </Button>
+                {!replacedIds.has(m.id) && (
+                  <Button variant="outline" onClick={() => { switchKind(m.kind, m); document.getElementById('vital-v1')?.focus() }}>
+                    Thay thế
+                  </Button>
+                )}
               </div>
             </li>
             ))}

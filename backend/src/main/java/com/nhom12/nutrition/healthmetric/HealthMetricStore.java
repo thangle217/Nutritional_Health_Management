@@ -39,6 +39,24 @@ public class HealthMetricStore {
                 """, Boolean.class, clinicianId, patientId));
     }
 
+    public boolean hasActiveTrackingAssignment(UUID patientId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM nutrition.assignment
+                    WHERE patient_id = ? AND status = 'TRACKING' AND ended_at IS NULL
+                )
+                """, Boolean.class, patientId));
+    }
+
+    public boolean hasAnyAssignment(UUID patientId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM nutrition.assignment
+                    WHERE patient_id = ? AND ended_at IS NULL
+                )
+                """, Boolean.class, patientId));
+    }
+
     public Optional<ActiveAssignment> findActiveAssignment(UUID patientId) {
         return one("""
                 SELECT id, doctor_id FROM nutrition.assignment
@@ -79,8 +97,33 @@ public class HealthMetricStore {
     public List<ThresholdEvaluator.RuleCandidate> findApplicableRules(UUID patientId, VitalKind kind,
                                                                       String unit, String contextCode,
                                                                       Instant measuredAt) {
-        List<RuleRow> rows = jdbc.query("""
-                SELECT r.id, r.code, r.version_no, r.patient_id, r.condition_id, r.condition_priority,
+        boolean glucoseCrossUnit = kind == VitalKind.GLUCOSE;
+        String sql = glucoseCrossUnit
+                ? """
+                SELECT r.id, r.code, r.version_no, r.patient_id, r.condition_id, r.condition_priority, r.unit,
+                       c.operand, c.comparison, c.limit_value
+                FROM nutrition.threshold_rule r
+                JOIN nutrition.threshold_clause c ON c.rule_id = r.id
+                WHERE r.status = 'APPROVED'
+                  AND r.kind = ?::nutrition.vital_kind
+                  AND r.unit IN ('MMOL_L', 'MG_DL')
+                  AND lower(r.context_code) = lower(?)
+                  AND r.effective_from <= ?
+                  AND (r.effective_until IS NULL OR r.effective_until > ?)
+                  AND (
+                      r.patient_id = ?
+                      OR (r.patient_id IS NULL AND r.condition_id IS NULL)
+                      OR (r.condition_id IS NOT NULL AND EXISTS (
+                          SELECT 1 FROM nutrition.health_declaration hd
+                          WHERE hd.patient_id = ?
+                            AND hd.condition_id = r.condition_id
+                            AND hd.status = 'CONFIRMED'
+                      ))
+                  )
+                ORDER BY r.id, c.id
+                """
+                : """
+                SELECT r.id, r.code, r.version_no, r.patient_id, r.condition_id, r.condition_priority, r.unit,
                        c.operand, c.comparison, c.limit_value
                 FROM nutrition.threshold_rule r
                 JOIN nutrition.threshold_clause c ON c.rule_id = r.id
@@ -101,18 +144,23 @@ public class HealthMetricStore {
                       ))
                   )
                 ORDER BY r.id, c.id
-                """, (rs, row) -> new RuleRow(
+                """;
+        RowMapper<RuleRow> mapper = (rs, row) -> new RuleRow(
                 rs.getObject("id", UUID.class),
                 rs.getString("code"),
                 rs.getInt("version_no"),
                 rs.getObject("patient_id", UUID.class),
                 rs.getObject("condition_id", UUID.class),
                 (Integer) rs.getObject("condition_priority"),
+                rs.getString("unit"),
                 rs.getString("operand"),
                 rs.getString("comparison"),
-                rs.getBigDecimal("limit_value")),
-                kind.name(), unit, contextCode, Timestamp.from(measuredAt), Timestamp.from(measuredAt),
-                patientId, patientId);
+                rs.getBigDecimal("limit_value"));
+        List<RuleRow> rows = glucoseCrossUnit
+                ? jdbc.query(sql, mapper, kind.name(), contextCode, Timestamp.from(measuredAt), Timestamp.from(measuredAt),
+                        patientId, patientId)
+                : jdbc.query(sql, mapper, kind.name(), unit, contextCode, Timestamp.from(measuredAt), Timestamp.from(measuredAt),
+                        patientId, patientId);
 
         Map<UUID, ThresholdEvaluator.RuleCandidate> grouped = new LinkedHashMap<>();
         Map<UUID, List<ThresholdEvaluator.Clause>> clausesByRule = new LinkedHashMap<>();
@@ -121,7 +169,7 @@ public class HealthMetricStore {
                     .add(new ThresholdEvaluator.Clause(r.operand(), r.comparison(), r.limitValue()));
             grouped.putIfAbsent(r.id(), new ThresholdEvaluator.RuleCandidate(
                     r.id(), r.code(), r.versionNo(), r.patientId(), r.conditionId(), r.conditionPriority(),
-                    clausesByRule.get(r.id())));
+                    r.unit(), clausesByRule.get(r.id())));
         }
         return new ArrayList<>(grouped.values());
     }
@@ -275,21 +323,28 @@ public class HealthMetricStore {
                 parseJson(rs.getString("va_matched")),
                 instant(rs, "va_assessed_at")
         );
+        VitalKind kind = VitalKind.valueOf(rs.getString("kind"));
+        String unit = rs.getString("unit");
+        BigDecimal value1 = rs.getBigDecimal("value_1");
+        BigDecimal value2 = rs.getBigDecimal("value_2");
+        boolean emergency = ThresholdEvaluator.isEmergencyCritical(kind, unit, value1, value2);
         return new VitalDtos.VitalMeasurementView(
                 rs.getObject("id", UUID.class),
                 rs.getObject("patient_id", UUID.class),
-                VitalKind.valueOf(rs.getString("kind")),
+                kind,
                 instant(rs, "measured_at"),
                 instant(rs, "entered_at"),
-                rs.getString("unit"),
+                unit,
                 rs.getString("context_code"),
-                rs.getBigDecimal("value_1"),
-                rs.getBigDecimal("value_2"),
+                value1,
+                value2,
                 rs.getBigDecimal("recorded_height_cm"),
                 rs.getBigDecimal("bmi"),
                 rs.getObject("replaces_id", UUID.class),
                 assessment,
-                rs.getObject("red_alert_id", UUID.class)
+                rs.getObject("red_alert_id", UUID.class),
+                emergency,
+                emergency ? ThresholdEvaluator.EMERGENCY_GUIDANCE : null
         );
     }
 
@@ -323,6 +378,6 @@ public class HealthMetricStore {
 
     private record RuleRow(
             UUID id, String code, int versionNo, UUID patientId, UUID conditionId,
-            Integer conditionPriority, String operand, String comparison, BigDecimal limitValue) {
+            Integer conditionPriority, String unit, String operand, String comparison, BigDecimal limitValue) {
     }
 }

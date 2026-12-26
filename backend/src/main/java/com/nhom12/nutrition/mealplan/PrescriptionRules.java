@@ -30,6 +30,14 @@ public final class PrescriptionRules {
         }
     }
 
+    public static void validateAdjustmentRange(LocalDate effectiveOn, LocalDate throughDate,
+                                               LocalDate today, LocalDate periodStart, LocalDate periodEnd) {
+        validateAdjustmentWindow(effectiveOn, today, periodStart, periodEnd);
+        if (throughDate == null || throughDate.isBefore(effectiveOn) || throughDate.isAfter(periodEnd)) {
+            throw invalid("Ngày kết thúc điều chỉnh phải lớn hơn hoặc bằng ngày bắt đầu và nằm trong kỳ phiếu");
+        }
+    }
+
     private static BusinessException invalid(String message) {
         return new BusinessException(HttpStatus.BAD_REQUEST, "BUSINESS_RULE_VIOLATION", message);
     }

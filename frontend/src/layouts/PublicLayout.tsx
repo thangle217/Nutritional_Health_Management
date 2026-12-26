@@ -45,6 +45,31 @@ export function PublicLayout() {
       <main id="main-content" className="grow" tabIndex={-1}>
         <Outlet />
       </main>
+      {isLanding && (
+        <footer className="public-footer">
+          <div className="shell grid gap-6 md:grid-cols-3 md:items-start">
+            <div className="space-y-2">
+              <p className="text-lg font-extrabold tracking-tight text-paper">NutriCare</p>
+              <p className="max-w-sm text-xs leading-relaxed text-[#d5efe6]/85">
+                Nền tảng theo dõi dinh dưỡng lâm sàng, nhật ký sinh hiệu và kết nối trực tiếp cùng bác sĩ điều trị.
+              </p>
+            </div>
+            <nav aria-label="Liên kết chân trang" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              <Link className="text-[#d5efe6] hover:text-paper hover:underline" to="/#services">Tính năng</Link>
+              <Link className="text-[#d5efe6] hover:text-paper hover:underline" to="/#sample-menu">Thực đơn mẫu</Link>
+              <Link className="text-[#d5efe6] hover:text-paper hover:underline" to="/#team">Đội ngũ</Link>
+              <Link className="text-[#d5efe6] hover:text-paper hover:underline" to="/login">Đăng nhập</Link>
+              <Link className="text-[#d5efe6] hover:text-paper hover:underline" to="/register">Đăng ký</Link>
+            </nav>
+            <div className="space-y-1.5 text-xs leading-relaxed text-[#d5efe6]/80">
+              <p>
+                Hệ thống hỗ trợ theo dõi dinh dưỡng, không thay thế chẩn đoán hay cấp cứu y khoa — gọi <strong>115</strong> khi có dấu hiệu nguy hiểm.
+              </p>
+              <p className="font-semibold text-[#d5efe6]">© 2026 NutriCare · Nhóm 12</p>
+            </div>
+          </div>
+        </footer>
+      )}
     </div>
   )
 }

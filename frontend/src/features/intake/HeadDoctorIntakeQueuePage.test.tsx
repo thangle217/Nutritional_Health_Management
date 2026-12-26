@@ -98,7 +98,7 @@ it('requires note before sending NEEDS_INFORMATION and approves VERIFIED intake'
     expect.anything(),
   )
 
-  await user.click(screen.getByRole('button', { name: 'Xác minh (VERIFIED)' }))
+  await user.click(screen.getByRole('button', { name: 'Xác minh hồ sơ' }))
 
   await waitFor(() => {
     expect(screen.getByRole('link', { name: /Phân công bác sĩ ngay/ })).toBeInTheDocument()
@@ -127,7 +127,7 @@ it('shows conflict banner and reloads queue on 409', async () => {
   renderQueue()
 
   expect(await screen.findByText('Trần Thị B')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Xác minh (VERIFIED)' }))
+  await user.click(screen.getByRole('button', { name: 'Xác minh hồ sơ' }))
 
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Hồ sơ đã được xử lý trước đó. Hàng đợi đang được tải lại.',

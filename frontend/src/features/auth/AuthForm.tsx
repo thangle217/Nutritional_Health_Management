@@ -1,7 +1,6 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { createContext, useContext, useId, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
-import { ForbiddenState } from '@/components/ViewState'
 import { ApiError } from '@/services/apiClient'
 import './auth.css'
 
@@ -117,9 +116,6 @@ export function FormField({
 
 export function FormFailure({ error }: { error: unknown }) {
   if (!error) return null
-  if (error instanceof ApiError && error.response.status === 403 && error.response.code !== 'EMAIL_NOT_VERIFIED') {
-    return <ForbiddenState home="/login" />
-  }
   if (error instanceof ApiError && error.response.fieldErrors) {
     return (
       <div className="form-error" role="alert">

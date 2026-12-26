@@ -118,9 +118,45 @@ describe('MetricsPage', () => {
     expect(screen.getByText('Đã thay thế')).toBeInTheDocument()
 
     const replaceButtons = screen.getAllByRole('button', { name: 'Thay thế' })
-    fireEvent.click(replaceButtons[1]!)
+    expect(replaceButtons).toHaveLength(1)
+    fireEvent.click(replaceButtons[0]!)
 
-    expect(screen.getByLabelText(/Cân nặng \(kg\)/i)).toHaveValue(64.5)
+    expect(screen.getByLabelText(/Cân nặng \(kg\)/i)).toHaveValue(64.2)
     expect(screen.getByLabelText(/Chiều cao ghi nhận/i)).toHaveValue(168)
+  })
+
+  it('rejects out-of-range blood pressure and shows 115 emergency banner on critical reading', async () => {
+    vi.spyOn(metricsApi, 'list').mockResolvedValue([])
+    const createSpy = vi.spyOn(metricsApi, 'create').mockResolvedValue({
+      id: 'm-crit',
+      patientId: 'p-1',
+      kind: 'BP',
+      measuredAt: '2026-12-06T07:00:00Z',
+      enteredAt: '2026-12-06T07:01:00Z',
+      unit: 'MMHG',
+      contextCode: 'RESTING',
+      value1: 190,
+      value2: 125,
+      recordedHeightCm: null,
+      bmi: null,
+      replacesId: null,
+      assessment: { id: 'a-1', ruleId: 'r-1', state: 'RED', matchedValues: ['SYSTOLIC GE 140'], assessedAt: '2026-12-06T07:01:00Z' },
+      redAlertId: 'al-1',
+      emergencyCritical: true,
+      emergencyGuidance: 'Chỉ số ở mức nguy kịch! Vui lòng gọi cấp cứu 115.',
+    })
+    renderMetrics()
+    await screen.findByText(/Ghi nhận chỉ số sức khỏe/i)
+
+    fireEvent.change(screen.getByLabelText('Tâm thu (mmHg)'), { target: { value: '120' } })
+    fireEvent.change(screen.getByLabelText('Tâm trương (mmHg)'), { target: { value: '120' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu chỉ số' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('tâm thu (Systolic) phải lớn hơn tâm trương')
+    expect(createSpy).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Tâm thu (mmHg)'), { target: { value: '190' } })
+    fireEvent.change(screen.getByLabelText('Tâm trương (mmHg)'), { target: { value: '125' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu chỉ số' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('115')
   })
 })

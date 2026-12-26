@@ -30,19 +30,19 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * Kiểm thử đồng thời thật trên PostgreSQL cho giới hạn 30 ca {@code TRACKING} (BR-01).
- * Chỉ chạy khi đặt biến môi trường {@code NHOM12_IT_DB_URL}.
+ * Kiá»ƒm thá»­ Ä‘á»“ng thá»i tháº­t trĂªn PostgreSQL cho giá»›i háº¡n 30 ca {@code TRACKING} (BR-01).
+ * Chá»‰ cháº¡y khi Ä‘áº·t biáº¿n mĂ´i trÆ°á»ng {@code NHOM12_IT_DB_URL}.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@EnabledIfEnvironmentVariable(named = "NHOM12_IT_DB_URL", matches = ".+")
-class AssignmentConcurrencyIT {
+@EnabledIfEnvironmentVariable(named = "AUTH_TEST_DATABASE_URL", matches = "jdbc:postgresql:.*")
+class AssignmentConcurrencyIntegrationTest {
 
     @DynamicPropertySource
     static void registerDbProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> System.getenv("NHOM12_IT_DB_URL"));
-        registry.add("spring.datasource.username", () -> envOrDefault("NHOM12_IT_DB_USER", "postgres"));
-        registry.add("spring.datasource.password", () -> envOrDefault("NHOM12_IT_DB_PASSWORD", "postgres"));
+        registry.add("spring.datasource.url", () -> envOrDefault("AUTH_TEST_DATABASE_URL", envOrDefault("NHOM12_IT_DB_URL", "")));
+        registry.add("spring.datasource.username", () -> envOrDefault("AUTH_TEST_DATABASE_USERNAME", envOrDefault("NHOM12_IT_DB_USER", "nutrition_test")));
+        registry.add("spring.datasource.password", () -> envOrDefault("AUTH_TEST_DATABASE_PASSWORD", envOrDefault("NHOM12_IT_DB_PASSWORD", "nutrition_local_test")));
         registry.add("spring.flyway.enabled", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
     }

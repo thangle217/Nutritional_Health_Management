@@ -28,6 +28,7 @@ import {
   SEX_OPTIONS,
 } from '@/features/onboarding/api'
 import { ApiError, authSession, refreshSession } from '@/services/apiClient'
+import { MedicationsSection } from '@/features/declarations/MedicationsSection'
 import { changePassword, getMyProfile, updateMyProfile } from './api'
 
 type ProfileTab = 'basic' | 'declarations'
@@ -628,6 +629,9 @@ export function PatientProfilePage() {
                 })}
               </ul>
             )}
+          </div>
+          <div className="mt-6">
+            <MedicationsSection readOnly />
           </div>
         </section>
       )}

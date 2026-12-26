@@ -32,6 +32,24 @@ interface DraftRowState {
 
 const emptyDraft: DraftRowState = { start: '', end: '', doctorId: '', response: '', error: '' }
 
+function toVietnamLocalInput(iso: string | null): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date)
+  const get = (type: string) => parts.find(p => p.type === type)?.value ?? '00'
+  const hour = get('hour') === '24' ? '00' : get('hour')
+  return `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}`
+}
+
 export function HeadDoctorAppointmentsPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -89,32 +107,38 @@ export function HeadDoctorAppointmentsPage() {
     },
   })
 
-  function getDraft(id: string): DraftRowState {
-    return drafts[id] ?? emptyDraft
+  function getDraft(item: AppointmentResponse): DraftRowState {
+    return drafts[item.id] ?? {
+      start: toVietnamLocalInput(item.preferredStart),
+      end: toVietnamLocalInput(item.preferredEnd),
+      doctorId: '',
+      response: '',
+      error: '',
+    }
   }
 
-  function patchDraft(id: string, patch: Partial<DraftRowState>) {
+  function patchDraft(item: AppointmentResponse, patch: Partial<DraftRowState>) {
     setDrafts(prev => ({
       ...prev,
-      [id]: { ...(prev[id] ?? emptyDraft), ...patch },
+      [item.id]: { ...(prev[item.id] ?? getDraft(item)), ...patch },
     }))
   }
 
   function handleAction(item: AppointmentResponse, action: AppointmentAction) {
-    const draft = getDraft(item.id)
+    const draft = getDraft(item)
     const startIso = toIsoOrNull(draft.start)
     const endIso = toIsoOrNull(draft.end)
 
     if (action === 'CONFIRMED') {
       if (!startIso || !endIso || endIso <= startIso) {
-        patchDraft(item.id, { error: 'Vui lòng chọn thời gian bắt đầu và kết thúc hợp lệ.' })
+        patchDraft(item, { error: 'Vui lòng chọn thời gian bắt đầu và kết thúc hợp lệ.' })
         return
       }
       if (!draft.doctorId) {
-        patchDraft(item.id, { error: 'Vui lòng chọn bác sĩ phụ trách lịch khám.' })
+        patchDraft(item, { error: 'Vui lòng chọn bác sĩ phụ trách lịch khám.' })
         return
       }
-      patchDraft(item.id, { error: '' })
+      patchDraft(item, { error: '' })
       manageMutation.mutate({
         id: item.id,
         action,
@@ -128,16 +152,16 @@ export function HeadDoctorAppointmentsPage() {
 
     if (action === 'NEEDS_INFORMATION' || action === 'DECLINED') {
       if (!draft.response.trim()) {
-        patchDraft(item.id, {
+        patchDraft(item, {
           error: 'Bắt buộc nhập phản hồi / lý do khi đề xuất giờ khác hoặc từ chối.',
         })
         return
       }
       if ((startIso || endIso) && (!startIso || !endIso || endIso <= startIso)) {
-        patchDraft(item.id, { error: 'Khung giờ đề xuất không hợp lệ.' })
+        patchDraft(item, { error: 'Khung giờ đề xuất không hợp lệ.' })
         return
       }
-      patchDraft(item.id, { error: '' })
+      patchDraft(item, { error: '' })
       manageMutation.mutate({
         id: item.id,
         action,
@@ -149,7 +173,7 @@ export function HeadDoctorAppointmentsPage() {
       return
     }
 
-    patchDraft(item.id, { error: '' })
+    patchDraft(item, { error: '' })
     manageMutation.mutate({
       id: item.id,
       action,
@@ -223,7 +247,7 @@ export function HeadDoctorAppointmentsPage() {
         <div className="grid gap-4">
           {items.map(item => {
             const meta = appointmentStatusMeta[item.status]
-            const draft = getDraft(item.id)
+            const draft = getDraft(item)
             const canDeclineWithConfirm = draft.response.trim().length > 0
 
             return (
@@ -283,7 +307,7 @@ export function HeadDoctorAppointmentsPage() {
                           id={`hd-appt-start-${item.id}`}
                           type="datetime-local"
                           value={draft.start}
-                          onChange={e => patchDraft(item.id, { start: e.target.value })}
+                          onChange={e => patchDraft(item, { start: e.target.value })}
                         />
                       </div>
                       <div className="form-field">
@@ -292,7 +316,7 @@ export function HeadDoctorAppointmentsPage() {
                           id={`hd-appt-end-${item.id}`}
                           type="datetime-local"
                           value={draft.end}
-                          onChange={e => patchDraft(item.id, { end: e.target.value })}
+                          onChange={e => patchDraft(item, { end: e.target.value })}
                         />
                       </div>
                       <div className="form-field">
@@ -300,7 +324,7 @@ export function HeadDoctorAppointmentsPage() {
                         <select
                           id={`hd-appt-doc-${item.id}`}
                           value={draft.doctorId}
-                          onChange={e => patchDraft(item.id, { doctorId: e.target.value })}
+                          onChange={e => patchDraft(item, { doctorId: e.target.value })}
                           className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink"
                         >
                           <option value="">-- Chọn bác sĩ --</option>
@@ -321,7 +345,7 @@ export function HeadDoctorAppointmentsPage() {
                         id={`hd-appt-resp-${item.id}`}
                         type="text"
                         value={draft.response}
-                        onChange={e => patchDraft(item.id, { response: e.target.value })}
+                        onChange={e => patchDraft(item, { response: e.target.value })}
                         placeholder="Nhập hướng dẫn hoặc khung giờ đề xuất…"
                       />
                     </div>

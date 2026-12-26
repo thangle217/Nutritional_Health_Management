@@ -75,7 +75,10 @@ export function Inbox() {
   })
   const mark = useMutation({
     mutationFn: (id: string) => apiClient('/notifications/' + id + '/read', { method: 'PATCH' }),
-    onSuccess: () => client.invalidateQueries({ queryKey: key }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: key })
+      void client.invalidateQueries({ queryKey: ['notifications-unread-count', user?.userId] })
+    },
   })
   const error = query.error ?? mark.error
   if (error instanceof ApiError && error.response.status === 403) return <ForbiddenState home={user && roleHome[user.role] || '/'} />

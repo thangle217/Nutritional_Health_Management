@@ -315,7 +315,7 @@ export function HeadDoctorAssignmentsPage() {
           )}
 
           {mode === 'NEW' && candidates.length === 0 ? (
-            <EmptyState message="Không có hồ sơ VERIFIED nào đang chờ phân công mới." />
+            <EmptyState message="Không có hồ sơ đã xác minh nào đang chờ phân công mới." />
           ) : mode === 'TRANSFER' && activeAssignments.length === 0 ? (
             <EmptyState message="Chưa có ca theo dõi hiệu lực nào để điều chuyển." />
           ) : (
@@ -323,7 +323,7 @@ export function HeadDoctorAssignmentsPage() {
               <div className="form-field">
                 <label htmlFor="assign-patient-select">
                   {mode === 'NEW'
-                    ? 'Bệnh nhân đã xác minh (VERIFIED)'
+                    ? 'Bệnh nhân đã xác minh'
                     : 'Bệnh nhân đang phân công'}
                 </label>
                 <select
@@ -344,7 +344,7 @@ export function HeadDoctorAssignmentsPage() {
                         <option key={a.assignmentId} value={a.patientId}>
                           BN-{a.patientCode ?? '—'} • {a.patientFullName} — BS hiện tại:{' '}
                           {a.doctorFullName}
-                          {a.activeSlot ? ` (Slot #${a.activeSlot})` : ''}
+                          {a.activeSlot ? ` (Suất #${a.activeSlot})` : ''}
                         </option>
                       ))}
                 </select>
@@ -428,6 +428,7 @@ export function HeadDoctorAssignmentsPage() {
                         : 'Bệnh nhân được phân công bác sĩ và có thể mở hội thoại tư vấn.'
                     }
                     confirmLabel="Xác nhận"
+                    confirmVariant="primary"
                     onConfirm={handleConfirmAssign}
                   />
                 ) : (
@@ -479,7 +480,7 @@ export function HeadDoctorAssignmentsPage() {
                   <th className="py-3 pr-4">Bệnh nhân</th>
                   <th className="py-3 pr-4">Bác sĩ phụ trách</th>
                   <th className="py-3 pr-4">Trạng thái</th>
-                  <th className="py-3 pr-4">Slot</th>
+                  <th className="py-3 pr-4">Suất</th>
                   <th className="py-3 pr-4">Bắt đầu</th>
                   <th className="py-3 text-right">Thao tác</th>
                 </tr>
@@ -521,6 +522,7 @@ export function HeadDoctorAssignmentsPage() {
                             title="Phục hồi ca theo dõi?"
                             description="Bệnh nhân tiếp tục được theo dõi khi bác sĩ còn suất trống. Nếu đã đủ 30 ca, bệnh nhân sẽ tiếp tục chờ."
                             confirmLabel="Phục hồi"
+                            confirmVariant="primary"
                             onConfirm={() => resumeMutation.mutate(item.assignmentId)}
                           />
                         )}

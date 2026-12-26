@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Navigate } from 'react-router'
 import { Dashboard } from '@/components/Dashboard'
 import { LoadingState, NotFoundState } from '@/components/ViewState'
 import { PublicLayout } from '@/layouts/PublicLayout'
@@ -6,9 +6,24 @@ import { PatientLayout } from '@/layouts/PatientLayout'
 import { DoctorLayout } from '@/layouts/DoctorLayout'
 import { HeadDoctorLayout } from '@/layouts/HeadDoctorLayout'
 import { AdminLayout } from '@/layouts/AdminLayout'
-import { RoleGuard } from './RoleGuard'
+import { FullPortalGuard, RoleGuard } from './RoleGuard'
 import { featureRoutes } from './featureRoutes'
 import { roleHome } from './rolePaths'
+
+const FULL_ONLY_PATIENT_PATHS = new Set([
+  'prescription', 'metrics', 'journal', 'progress', 'chat', 'declarations', 'corrections', 'foods',
+])
+
+const patientFeatureRoutes = featureRoutes('PATIENT').map((route) => {
+  if (route.path && FULL_ONLY_PATIENT_PATHS.has(route.path)) {
+    return {
+      path: route.path,
+      element: <FullPortalGuard />,
+      children: [{ index: true, ...(route.element ? { element: route.element } : {}), ...(route.lazy ? { lazy: route.lazy } : {}) }],
+    }
+  }
+  return route
+})
 
 export const router = createBrowserRouter([
   {
@@ -39,7 +54,8 @@ export const router = createBrowserRouter([
     path: 'patient', element: <RoleGuard role="PATIENT" />,
     children: [{ element: <PatientLayout />, children: [
       { index: true, element: <Dashboard title="Tổng quan dinh dưỡng" slot="SCR-PAT-01" /> },
-      ...featureRoutes('PATIENT'), { path: '*', element: <NotFoundState home={roleHome.PATIENT} /> },
+      { path: 'prescriptions', element: <Navigate to="/patient/prescription" replace /> },
+      ...patientFeatureRoutes, { path: '*', element: <NotFoundState home={roleHome.PATIENT} /> },
     ] }],
   },
   {

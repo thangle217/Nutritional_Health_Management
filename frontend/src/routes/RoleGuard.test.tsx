@@ -1,9 +1,10 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { AuthContext } from '@/app/authContext'
 import type { CurrentUser, Role } from '@/types/auth'
-import { RoleGuard } from './RoleGuard'
+import { FullPortalGuard, RoleGuard } from './RoleGuard'
 import { PatientLayout } from '@/layouts/PatientLayout'
 import { ToastProvider } from '@/components/ToastProvider'
 
@@ -13,20 +14,23 @@ const patient: CurrentUser = {
 }
 
 function openGuard(role: Role, user: CurrentUser | null, loading = false) {
-  render(<AuthContext.Provider value={{ user, loading, error: null, retry: () => {} }}>
-    <ToastProvider>
-      <MemoryRouter initialEntries={['/patient']}>
-        <Routes>
-          <Route path="/login" element={<h1>Đăng nhập</h1>} />
-          <Route element={<RoleGuard role={role} />}>
-            <Route element={<PatientLayout />}>
-              <Route path="/patient" element={<h1>Tổng quan</h1>} />
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={qc}>
+    <AuthContext.Provider value={{ user, loading, error: null, retry: () => {} }}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/patient']}>
+          <Routes>
+            <Route path="/login" element={<h1>Đăng nhập</h1>} />
+            <Route element={<RoleGuard role={role} />}>
+              <Route element={<PatientLayout />}>
+                <Route path="/patient" element={<h1>Tổng quan</h1>} />
+              </Route>
             </Route>
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </ToastProvider>
-  </AuthContext.Provider>)
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
+    </AuthContext.Provider>
+  </QueryClientProvider>)
 }
 
 describe('RoleGuard', () => {
@@ -54,4 +58,32 @@ describe('RoleGuard', () => {
       expect(screen.getByText(label)).toBeVisible()
     },
   )
+
+  it('blocks LIMITED patient from full-only routes with clear guidance', () => {
+    render(
+      <AuthContext.Provider value={{ user: patient, loading: false, error: null, retry: () => {} }}>
+        <MemoryRouter initialEntries={['/patient/journal']}>
+          <Routes>
+            <Route path="/patient/journal" element={<FullPortalGuard><h1>Nhật ký</h1></FullPortalGuard>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Tính năng theo dõi dinh dưỡng chưa được mở khóa')
+    expect(screen.getByRole('link', { name: 'Xác minh số điện thoại' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Nhật ký' })).not.toBeInTheDocument()
+  })
+
+  it('allows FULL patient into full-only routes', () => {
+    render(
+      <AuthContext.Provider value={{ user: { ...patient, phoneVerified: true, portalAccess: 'FULL' }, loading: false, error: null, retry: () => {} }}>
+        <MemoryRouter initialEntries={['/patient/journal']}>
+          <Routes>
+            <Route path="/patient/journal" element={<FullPortalGuard><h1>Nhật ký</h1></FullPortalGuard>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+    expect(screen.getByRole('heading', { name: 'Nhật ký' })).toBeInTheDocument()
+  })
 })

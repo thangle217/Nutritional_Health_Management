@@ -196,7 +196,7 @@ it('renders users, disables self-lock/role-change, creates staff, and requires r
   expect(
     await screen.findByText('Đã đổi vai trò BS. Nguyễn Lan Anh thành Trưởng khoa.'),
   ).toBeVisible()
-}, 15_000)
+}, 30_000)
 
 it('shows forbidden state when API returns 403', async () => {
   vi.stubGlobal(

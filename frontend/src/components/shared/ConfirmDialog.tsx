@@ -7,12 +7,14 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  confirmVariant = 'danger',
   onConfirm,
 }: {
   trigger: ReactElement
   title: string
   description: string
   confirmLabel: string
+  confirmVariant?: 'primary' | 'danger'
   onConfirm: () => void
 }) {
   return (
@@ -32,7 +34,7 @@ export function ConfirmDialog({
               </Button>
             </Dialog.Cancel>
             <Dialog.Action asChild>
-              <Button type="button" variant="danger" onClick={onConfirm}>
+              <Button type="button" variant={confirmVariant} onClick={onConfirm}>
                 {confirmLabel}
               </Button>
             </Dialog.Action>

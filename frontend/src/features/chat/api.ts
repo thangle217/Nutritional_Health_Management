@@ -9,6 +9,7 @@ export interface ChatThread {
   peerName: string
   callPhone: string | null
   active: boolean
+  assignmentStatus?: string
 }
 export interface Message {
   id: string

@@ -50,8 +50,29 @@ public final class VitalDtos {
             BigDecimal bmi,
             UUID replacesId,
             VitalAssessmentView assessment,
-            UUID redAlertId
+            UUID redAlertId,
+            boolean emergencyCritical,
+            String emergencyGuidance
     ) {
+        public VitalMeasurementView(
+                UUID id,
+                UUID patientId,
+                VitalKind kind,
+                Instant measuredAt,
+                Instant enteredAt,
+                String unit,
+                String contextCode,
+                BigDecimal value1,
+                BigDecimal value2,
+                BigDecimal recordedHeightCm,
+                BigDecimal bmi,
+                UUID replacesId,
+                VitalAssessmentView assessment,
+                UUID redAlertId
+        ) {
+            this(id, patientId, kind, measuredAt, enteredAt, unit, contextCode, value1, value2,
+                    recordedHeightCm, bmi, replacesId, assessment, redAlertId, false, null);
+        }
     }
 
     public record WeightPoint(Instant measuredAt, BigDecimal weightKg, BigDecimal bmi) {

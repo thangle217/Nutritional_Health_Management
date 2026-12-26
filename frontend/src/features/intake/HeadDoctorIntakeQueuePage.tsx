@@ -250,7 +250,7 @@ export function HeadDoctorIntakeQueuePage() {
                         onClick={() => submitDecision(item, 'VERIFIED')}
                       >
                         <CheckCircle2 size={16} aria-hidden="true" />
-                        <span>Xác minh (VERIFIED)</span>
+                        <span>Xác minh hồ sơ</span>
                       </Button>
 
                       <Button

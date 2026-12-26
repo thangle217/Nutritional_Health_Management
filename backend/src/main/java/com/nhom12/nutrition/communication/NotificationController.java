@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/notifications")
 public class NotificationController {
     public record Notice(UUID id, String kind, Instant createdAt, Instant readAt) {}
+    public record UnreadCountResponse(long unreadCount) {}
 
     private final CurrentActorProvider actors;
     private final JdbcTemplate jdbc;
@@ -19,6 +20,16 @@ public class NotificationController {
     public NotificationController(CurrentActorProvider actors, JdbcTemplate jdbc) {
         this.actors = actors;
         this.jdbc = jdbc;
+    }
+
+    @GetMapping("/unread-count")
+    public UnreadCountResponse unreadCount() {
+        UUID user = actors.requireCurrentActor().userId();
+        Long count = jdbc.queryForObject("""
+                SELECT count(*) FROM nutrition.notification
+                WHERE recipient_id = ? AND channel = 'IN_APP' AND read_at IS NULL
+                """, Long.class, user);
+        return new UnreadCountResponse(count == null ? 0L : count);
     }
 
     @GetMapping

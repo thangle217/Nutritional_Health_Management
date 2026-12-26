@@ -62,10 +62,37 @@ public class ClinicalModuleController {
     @Transactional
     public DeclarationResponse create(@Valid @RequestBody DeclarationRequest r) {
         CurrentUser user = require(Role.PATIENT);
+        String kind = r.kind().trim().toUpperCase();
+        if (!List.of("CONDITION", "ALLERGY").contains(kind)) {
+            throw bad("INVALID_DECLARATION_KIND", "Loại khai báo phải là CONDITION hoặc ALLERGY");
+        }
+        boolean hasDescription = r.description() != null && !r.description().isBlank();
+        String severity = null;
+        if ("CONDITION".equals(kind)) {
+            if (r.allergenId() != null) {
+                throw bad("INVALID_DECLARATION_PAYLOAD", "Khai báo bệnh lý không được đính kèm mã dị nguyên");
+            }
+            if (r.conditionId() == null && !hasDescription) {
+                throw bad("DECLARATION_DETAIL_REQUIRED", "Vui lòng chọn bệnh lý từ danh mục hoặc nhập mô tả chi tiết");
+            }
+        } else {
+            if (r.conditionId() != null) {
+                throw bad("INVALID_DECLARATION_PAYLOAD", "Khai báo dị ứng không được đính kèm mã bệnh lý");
+            }
+            if (r.allergenId() == null && !hasDescription) {
+                throw bad("DECLARATION_DETAIL_REQUIRED", "Vui lòng chọn dị nguyên từ danh mục hoặc nhập mô tả chi tiết");
+            }
+            severity = (r.severity() == null || r.severity().isBlank()) ? "UNKNOWN" : r.severity().trim().toUpperCase();
+            if (!List.of("UNKNOWN", "NON_CRITICAL", "CRITICAL").contains(severity)) {
+                throw bad("INVALID_SEVERITY", "Mức độ dị ứng không hợp lệ");
+            }
+        }
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO nutrition.health_declaration(id,patient_id,kind,condition_id,allergen_id,patient_description,severity)
-                VALUES (?,?,?,?,?,?,?)""", id, user.patientId(), r.kind(), r.conditionId(), r.allergenId(), r.description(), r.severity());
+                VALUES (?,?,?,?,?,?,?)""",
+                id, user.patientId(), kind, r.conditionId(), r.allergenId(),
+                hasDescription ? r.description().trim() : null, severity);
         return declarationResponse(jdbc.queryForMap(DECLARATION_SELECT + " WHERE hd.id=?", id));
     }
 
@@ -87,6 +114,13 @@ public class ClinicalModuleController {
     @Transactional
     public DeclarationResponse review(@PathVariable UUID id, @Valid @RequestBody ReviewRequest r) {
         CurrentUser user = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        String result = r.result().trim().toUpperCase();
+        if (!List.of("CONFIRMED", "NEEDS_INFORMATION", "DECLINED", "INACTIVE").contains(result)) {
+            throw bad("INVALID_REVIEW_RESULT", "Kết quả duyệt khai báo không hợp lệ");
+        }
+        if (List.of("NEEDS_INFORMATION", "DECLINED").contains(result) && (r.reply() == null || r.reply().isBlank())) {
+            throw bad("REPLY_REQUIRED", "Bắt buộc nhập phản hồi/lý do khi yêu cầu bổ sung hoặc từ chối");
+        }
         Map<String, Object> declaration = declaration(id);
         UUID patientId = (UUID) declaration.get("patient_id");
         if (user.role() == Role.DOCTOR) {
@@ -94,10 +128,17 @@ public class ClinicalModuleController {
                     SELECT count(*) FROM nutrition.assignment WHERE patient_id=? AND doctor_id=? AND status='TRACKING'""", Integer.class, patientId, user.clinicianId());
             if (allowed == null || allowed == 0) throw forbidden();
         }
+        String severity = null;
+        if ("ALLERGY".equals(declaration.get("kind")) && r.severity() != null && !r.severity().isBlank()) {
+            severity = r.severity().trim().toUpperCase();
+            if (!List.of("UNKNOWN", "NON_CRITICAL", "CRITICAL").contains(severity)) {
+                throw bad("INVALID_SEVERITY", "Mức độ dị ứng không hợp lệ");
+            }
+        }
         jdbc.update("INSERT INTO nutrition.declaration_review(id,declaration_id,clinician_id,result,severity,patient_reply) VALUES (?,?,?,?,?,?)",
-                UUID.randomUUID(), id, user.clinicianId(), r.result(), r.severity(), r.reply());
-        jdbc.update("UPDATE nutrition.health_declaration SET status=?, severity=COALESCE(?,severity) WHERE id=?", r.result(), r.severity(), id);
-        if ("CONFIRMED".equals(r.result()) && "ALLERGY".equals(declaration.get("kind"))) {
+                UUID.randomUUID(), id, user.clinicianId(), result, severity, r.reply() == null ? null : r.reply().trim());
+        jdbc.update("UPDATE nutrition.health_declaration SET status=?, severity=COALESCE(?,severity) WHERE id=?", result, severity, id);
+        if ("CONFIRMED".equals(result) && "ALLERGY".equals(declaration.get("kind"))) {
             jdbc.update("""
                     INSERT INTO nutrition.food_safety_review(id,patient_id,declaration_id,day_id,plan_date,assignee_id)
                     SELECT gen_random_uuid(), hd.patient_id, hd.id, apd.day_id, apd.plan_date, ?
@@ -168,6 +209,7 @@ public class ClinicalModuleController {
                 (String) row.get("resolution"));
     }
     private CurrentUser require(Role... roles) { CurrentUser u=SecurityContextHelper.requireCurrentUser(); for(Role r:roles) if(u.role()==r) return u; throw forbidden(); }
+    private static BusinessException bad(String code, String message) { return new BusinessException(HttpStatus.BAD_REQUEST, code, message); }
     private static BusinessException forbidden() { return new BusinessException(HttpStatus.FORBIDDEN,"FORBIDDEN","Bạn không có quyền trên hồ sơ này"); }
     public record DeclarationRequest(@NotBlank String kind, UUID conditionId, UUID allergenId, String description, String severity) {}
     public record ReviewRequest(@NotBlank String result, String severity, String reply) {}

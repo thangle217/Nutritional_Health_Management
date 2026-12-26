@@ -26,8 +26,13 @@ public class JpaRowLockService implements RowLockService {
 
     @Override
     public boolean lockClinician(UUID doctorId) {
-        return !entityManager.createNativeQuery(
-                        "SELECT id FROM nutrition.clinician WHERE id = :id FOR UPDATE")
+        return !entityManager.createNativeQuery("""
+                        SELECT c.id
+                        FROM nutrition.clinician c
+                        JOIN nutrition.app_user u ON u.id = c.id
+                        WHERE c.id = :id AND u.status = 'ACTIVE'
+                        FOR UPDATE OF c
+                        """)
                 .setParameter("id", doctorId)
                 .getResultList()
                 .isEmpty();

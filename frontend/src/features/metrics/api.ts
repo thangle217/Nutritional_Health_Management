@@ -23,6 +23,8 @@ export interface VitalMeasurementView {
     assessedAt: string
   } | null
   redAlertId: string | null
+  emergencyCritical?: boolean
+  emergencyGuidance?: string | null
 }
 
 export interface ProgressResponse {

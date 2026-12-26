@@ -9,7 +9,7 @@ import { AuthCard, FormFailure, FormField } from './AuthForm'
 import { email, password } from './forms'
 
 const schema = z.object({
-  fullName: z.string().trim().min(1, 'Nhập họ và tên.').max(120),
+  fullName: z.string().trim().min(1, 'Nhập họ và tên.').max(120, 'Họ và tên tối đa 120 ký tự.'),
   email,
   phone: z.string().regex(/^\+[1-9]\d{7,14}$/, 'Dùng định dạng quốc tế, ví dụ +84901234567.'),
   password,

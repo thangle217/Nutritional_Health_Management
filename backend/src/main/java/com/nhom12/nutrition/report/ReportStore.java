@@ -101,8 +101,16 @@ public class ReportStore {
                        al.status,
                        al.acknowledged_at,
                        al.resolved_at,
-                       (al.acknowledged_at IS NOT NULL AND al.acknowledged_at <= al.acknowledge_due_at) AS ack_sla_met,
-                       (al.resolved_at IS NOT NULL AND al.resolved_at <= al.resolve_due_at) AS resolve_sla_met
+                       CASE
+                           WHEN al.acknowledged_at IS NOT NULL THEN (al.acknowledged_at <= al.acknowledge_due_at)
+                           WHEN now() > al.acknowledge_due_at THEN false
+                           ELSE NULL
+                       END AS ack_sla_met,
+                       CASE
+                           WHEN al.resolved_at IS NOT NULL THEN (al.resolved_at <= al.resolve_due_at)
+                           WHEN now() > al.resolve_due_at THEN false
+                           ELSE NULL
+                       END AS resolve_sla_met
                 FROM nutrition.alert al
                 JOIN nutrition.app_user u_pat ON u_pat.id = al.patient_id
                 LEFT JOIN nutrition.assignment a ON a.id = al.assignment_id
@@ -131,7 +139,7 @@ public class ReportStore {
                        (30 - dtl.tracking_count) AS remaining_slots
                 FROM nutrition.doctor_tracking_load dtl
                 JOIN nutrition.app_user u ON u.id = dtl.doctor_id
-                WHERE (u.role = 'DOCTOR' OR dtl.tracking_count > 0 OR dtl.other_assigned_count > 0)
+                WHERE ((u.role = 'DOCTOR' AND u.status = 'ACTIVE') OR dtl.tracking_count > 0 OR dtl.other_assigned_count > 0)
                 """);
         List<Object> params = new ArrayList<>();
         if (doctorFilter != null) {

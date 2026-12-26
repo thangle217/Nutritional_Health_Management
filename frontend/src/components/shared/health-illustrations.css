@@ -167,7 +167,7 @@
   font-size: .75rem;
 }
 .health-overview-water svg { width: 3.75rem; }
-.health-overview-water strong { font-size: .87rem; overflow-wrap: anywhere; }
+.health-overview-water strong { color: #f4f9e0; font-size: .87rem; overflow-wrap: anywhere; }
 .nc-task--illustrated .nc-task__icon { width: 3.45rem; }
 .nc-task--illustrated .nc-task__icon svg { display: block; }
 

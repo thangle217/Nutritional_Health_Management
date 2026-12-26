@@ -14,6 +14,14 @@ import { ApiError } from '@/services/apiClient'
 import { listMessages, listThreads, type ChatThread, type Message } from './api'
 import { Composer } from './Composer'
 
+const assignmentStatusLabels: Record<string, string> = {
+  TRACKING: 'Đang theo dõi',
+  PAUSED: 'Đang tạm dừng',
+  AUTO_SUSPENDED: 'Tự tạm ngưng',
+  WAITING_CAPACITY: 'Chờ suất',
+  ENDED: 'Lịch sử chỉ đọc',
+}
+
 const eventLabels: Record<string, string> = {
   JOURNAL_SUBMITTED: 'Nhật ký ngày', JOURNAL_NOT_SUBMITTED: 'Nhật ký chưa gửi',
   MISSED_DATA_REMINDER: 'Nhắc cập nhật dữ liệu', AUTO_SUSPENDED: 'Tạm ngừng theo dõi',
@@ -90,7 +98,7 @@ export function ChatPage() {
         <nav aria-label="Danh sách hội thoại" className="grid gap-2 rounded-xl border border-line bg-paper p-3">
           {query.data.content.map(t => <button type="button" key={t.id} aria-pressed={selected.id === t.id}
             className="rounded-xl p-3 text-left text-ink aria-pressed:bg-cream" onClick={() => setId(t.id)}>
-            <strong className="block">{t.peerName}</strong><span className="text-sm">{t.active ? 'Đang phụ trách' : 'Lịch sử chỉ đọc'}</span>
+            <strong className="block">{t.peerName}</strong><span className="text-sm">{(t.assignmentStatus && assignmentStatusLabels[t.assignmentStatus]) || (t.active ? 'Đang theo dõi' : 'Lịch sử chỉ đọc')}</span>
           </button>)}
           {page > 0 && <Button type="button" variant="outline" onClick={() => setPage(page - 1)}>Trang trước</Button>}
           {query.data.hasNext && <Button type="button" variant="outline" onClick={() => setPage(page + 1)}>Trang sau</Button>}

@@ -9,6 +9,7 @@ import { WorkspaceMenu } from '@/components/shared/WorkspaceNavigation'
 import { WorkspaceOutlet } from '@/components/shared/WorkspaceOutlet'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
+import { useUnreadNotificationsCount } from '@/features/notifications/useUnreadCount'
 import { ApiError, logout } from '@/services/apiClient'
 
 const dockLinks = [
@@ -36,6 +37,7 @@ export function PatientLayout() {
   const { pathname } = useLocation()
   const toast = useToast()
   const [pending, setPending] = useState(false)
+  const unreadCount = useUnreadNotificationsCount()
   const full = user?.portalAccess === 'FULL'
 
   async function signOut() {
@@ -50,7 +52,9 @@ export function PatientLayout() {
     }
   }
 
-  const visibleDock = dockLinks.filter((item) => full || !item.fullOnly)
+  const visibleDock = dockLinks
+    .filter((item) => full || !item.fullOnly)
+    .map((item) => (item.to === '/patient/notifications' ? { ...item, badge: unreadCount } : item))
   const mobilePaths = full ? fullPrimary : limitedPrimary
   const desktopPaths = full ? [...fullPrimary, '/patient/prescription'] : limitedPrimary
   const primaryMobile = mobilePaths.flatMap((path) => visibleDock.filter(({ to }) => to === path))

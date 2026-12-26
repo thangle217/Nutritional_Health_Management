@@ -34,6 +34,18 @@ class MigrationFilesConsistencyTest {
                 canonicalDir.resolve("003_seed_dev.sql"),
                 resourcesDir.resolve("db/seed/V3__dev_seed.sql")
         );
+        assertSynced(
+                canonicalDir.resolve("004_clinical_safety_and_medications.sql"),
+                resourcesDir.resolve("db/migration/V4__clinical_safety_and_medications.sql")
+        );
+        assertSynced(
+                canonicalDir.resolve("005_seed_demo_prescription.sql"),
+                resourcesDir.resolve("db/seed/V5__demo_prescription_seed.sql")
+        );
+        assertSynced(
+                canonicalDir.resolve("006_seed_rich_demo_scenarios.sql"),
+                resourcesDir.resolve("db/seed/V6__rich_demo_scenarios_seed.sql")
+        );
     }
 
     @Test

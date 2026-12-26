@@ -51,7 +51,7 @@ public class JournalService {
     @Transactional
     public JournalDtos.DailyJournalResponse upsertJournal(CurrentUser user, LocalDate date,
                                                           JournalDtos.UpsertJournalRequest request) {
-        UUID patientId = requirePatientSelf(user);
+        UUID patientId = requireTrackingPatient(user);
         Instant now = clock.instant();
         if (!CalorieEvaluator.isWithinEditWindow(date, now)) {
             throw new BusinessException(HttpStatus.CONFLICT, "JOURNAL_EDIT_WINDOW_EXPIRED",
@@ -88,7 +88,7 @@ public class JournalService {
     @Transactional
     public JournalDtos.SubmitJournalResponse submitJournal(CurrentUser user, LocalDate date,
                                                            JournalDtos.SubmitJournalRequest request) {
-        UUID patientId = requirePatientSelf(user);
+        UUID patientId = requireTrackingPatient(user);
         Instant now = clock.instant();
         if (!CalorieEvaluator.isWithinEditWindow(date, now)) {
             throw new BusinessException(HttpStatus.CONFLICT, "JOURNAL_EDIT_WINDOW_EXPIRED",
@@ -133,7 +133,7 @@ public class JournalService {
     @Transactional
     public JournalDtos.CorrectionRequestView createCorrectionRequest(CurrentUser user, LocalDate date,
                                                                      JournalDtos.CorrectionRequestCreate request) {
-        UUID patientId = requirePatientSelf(user);
+        UUID patientId = requireTrackingPatient(user);
         Instant now = clock.instant();
         if (CalorieEvaluator.isWithinEditWindow(date, now)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "STILL_WITHIN_EDIT_WINDOW",
@@ -395,6 +395,16 @@ public class JournalService {
         return user.patientId();
     }
 
+    private UUID requireTrackingPatient(CurrentUser user) {
+        UUID patientId = requirePatientSelf(user);
+        JournalStore.ActiveAssignment assignment = store.findActiveAssignment(patientId).orElse(null);
+        if (assignment == null || !"TRACKING".equals(assignment.status())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "PORTAL_LIMITED",
+                    "Chức năng này chỉ mở khi hồ sơ tiếp nhận đã được duyệt và phân công bác sĩ theo dõi.");
+        }
+        return patientId;
+    }
+
     private UUID resolveTargetPatient(CurrentUser user, UUID requestedPatientId, boolean write) {
         if (user.role() == Role.PATIENT) {
             if (user.patientId() == null) {
@@ -402,6 +412,10 @@ public class JournalService {
             }
             if (requestedPatientId != null && !requestedPatientId.equals(user.patientId())) {
                 throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Bạn không có quyền xem nhật ký bệnh nhân khác");
+            }
+            if (store.findActiveAssignment(user.patientId()).isEmpty()) {
+                throw new BusinessException(HttpStatus.FORBIDDEN, "PORTAL_LIMITED",
+                        "Chức năng này chỉ mở khi hồ sơ tiếp nhận đã được duyệt và phân công bác sĩ theo dõi.");
             }
             return user.patientId();
         }

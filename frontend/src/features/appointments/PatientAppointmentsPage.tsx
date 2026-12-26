@@ -364,7 +364,6 @@ export function PatientAppointmentsPage() {
                     >
                       <div className="doctor-card__portrait">
                         <DoctorPortrait doctorId={doc.doctorId} />
-                        {doctorPhoto(doc.doctorId) && <small>Ảnh minh họa</small>}
                       </div>
                       <div className="doctor-card__detail">
                         <h3>{doc.fullName}</h3>
@@ -405,6 +404,11 @@ export function PatientAppointmentsPage() {
           {/* Bước 2: Biểu mẫu đặt lịch */}
           <section className="appointment-panel">
             <h2 ref={bookingHeading} tabIndex={-1} className="scroll-mt-32 text-lg font-bold text-ink">Yêu cầu đặt lịch</h2>
+            {!phoneVerified && (
+              <p className="rounded-xl border border-line bg-cream-soft px-3.5 py-2 text-xs text-quiet">
+                Vui lòng xác minh số điện thoại trước khi gửi yêu cầu đặt lịch khám.
+              </p>
+            )}
 
             {selectedSpecialist && (
               <div className="appointment-selected">
@@ -529,6 +533,12 @@ export function PatientAppointmentsPage() {
                       {appt.response && (
                         <p className="rounded-xl border border-line bg-paper px-3 py-2 text-xs text-ink">
                           <span className="font-bold">Phản hồi Trưởng khoa:</span> {appt.response}
+                        </p>
+                      )}
+
+                      {appt.status === 'NEEDS_INFORMATION' && !hasProposal && (
+                        <p className="text-xs text-quiet">
+                          Liên hệ phòng khám để xác nhận giờ hẹn mới hoặc hủy yêu cầu này để gửi khung giờ khác.
                         </p>
                       )}
 
