@@ -198,15 +198,28 @@ export function DeclarationsPage() {
             </div>
             <div className="form-field">
               <label htmlFor="decl-cat">Danh mục</label>
-              <select id="decl-cat" className={fieldInput} value={catalogId} onChange={e => setCatalogId(e.target.value)}>
-                <option value="">-- Chọn từ danh mục --</option>
+              <select
+                id="decl-cat"
+                className={fieldInput}
+                value={catalogId}
+                disabled={catalog.isPending || catalog.isError}
+                onChange={e => setCatalogId(e.target.value)}
+              >
+                <option value="">{catalog.isPending ? 'Đang tải danh mục…' : '-- Chọn từ danh mục --'}</option>
                 {(catalog.data ?? []).map(x => (
                   <option key={x.id} value={x.id}>{x.name}</option>
                 ))}
               </select>
             </div>
           </div>
-          {catalog.isError && <p className="form-error">Không tải được danh mục; hãy nhập mô tả chi tiết.</p>}
+          {catalog.isError && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900" role="alert">
+              <span>Không tải được danh mục; bạn có thể thử lại hoặc nhập mô tả chi tiết.</span>
+              <Button type="button" variant="outline" className="min-h-8 px-2.5 py-1 text-xs" onClick={() => void catalog.refetch()}>
+                Thử lại
+              </Button>
+            </div>
+          )}
           {kind === 'ALLERGY' && (
             <div className="form-field">
               <label htmlFor="decl-sev">Mức độ dị ứng</label>
@@ -227,7 +240,9 @@ export function DeclarationsPage() {
             />
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button disabled={create.isPending || (!catalogId && !description.trim())}>Gửi khai báo</Button>
+              <Button disabled={create.isPending || (!catalogId && !description.trim())}>
+                {create.isPending ? 'Đang gửi…' : 'Gửi khai báo'}
+              </Button>
             {!catalogId && !description.trim() && (
               <span className="text-xs text-quiet">Chọn một mục trong danh mục hoặc nhập mô tả để gửi khai báo.</span>
             )}
