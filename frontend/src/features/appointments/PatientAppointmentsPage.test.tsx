@@ -98,15 +98,18 @@ it('keeps REQUESTED out of official schedule and lets patient accept proposed sl
     id: '10000000-0000-4000-8000-000000000002',
     requestType: 'FOLLOW_UP',
     status: 'NEEDS_INFORMATION',
-    confirmedStart: '2026-12-15T02:00:00Z',
-    confirmedEnd: '2026-12-15T02:30:00Z',
+    confirmedStart: new Date(Date.now() + 3600000).toISOString(),
+    confirmedEnd: new Date(Date.now() + 5400000).toISOString(),
     confirmedDoctorId: specialist.doctorId,
     confirmedDoctorName: 'BS. Minh',
     doctorWorkContact: '02838123456',
     response: 'Đề xuất chuyển sang 09:00',
   }
 
-  let list: AppointmentResponse[] = [requestedAppt, proposedAppt]
+  let list: AppointmentResponse[] = [
+    requestedAppt, proposedAppt,
+    { ...proposedAppt, id: 'missing-doctor', confirmedDoctorId: null, confirmedDoctorName: null },
+  ]
   const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input)
     if (url.endsWith('/specialists')) return jsonResponse([specialist])
