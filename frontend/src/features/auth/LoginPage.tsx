@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { z } from 'zod'
@@ -17,10 +17,11 @@ export function LoginPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [failure, setFailure] = useState<unknown>(null)
-  const { register, handleSubmit, getValues, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({
+  const { control, register, handleSubmit, getValues, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { email: typeof location.state?.email === 'string' ? location.state.email : '' },
   })
+  const enteredEmail = useWatch({ control, name: 'email' })
 
   const from = typeof location.state?.from === 'string' ? location.state.from : ''
   if (user) {
@@ -39,7 +40,7 @@ export function LoginPage() {
     })}>
       <FormField label="Email" type="email" autoComplete="username" {...register('email')} error={errors.email?.message} />
       <FormField label="Mật khẩu" type="password" autoComplete="current-password" {...register('password')} error={errors.password?.message} />
-      <Link className="text-link nc-auth-recovery" to="/forgot-password">Quên mật khẩu?</Link>
+      <Link className="text-link nc-auth-recovery" to="/forgot-password" state={{ email: enteredEmail }}>Quên mật khẩu?</Link>
       <FormFailure error={failure} />
       {failure instanceof ApiError && failure.response.code === 'EMAIL_NOT_VERIFIED' &&
         <Button type="button" variant="outline" onClick={() => navigate('/verify-email', { state: { email: getValues('email') } })}>Xác minh email</Button>}

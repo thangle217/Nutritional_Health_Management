@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CalendarDays, Printer, ShieldAlert, Trash2, Wand2 } from 'lucide-react'
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Printer, ShieldAlert, Trash2, Wand2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -13,7 +13,9 @@ import { getActiveAssignments } from '@/features/assignments/api'
 import type { DrugFoodInteractionView } from '@/features/declarations/MedicationsSection'
 import { todayVietnamIso } from '@/features/journals/api'
 import { apiClient, ApiError } from '@/services/apiClient'
+import { PrescriptionMeals } from './PrescriptionMeals'
 import { isValidPrescription } from './validation'
+import './patient-plan.css'
 
 type Row = Record<string, unknown>
 
@@ -1127,14 +1129,15 @@ function PatientPrescriptionCalendar() {
     ?? rows.find(row => row.displayState === 'ACTIVE' || row.displayState === 'PENDING_START')
     ?? rows.at(-1)
   const interactions = interactionsQuery.data ?? []
+  const dayIndex = selected ? rows.indexOf(selected) : -1
   return (
-    <section className="grid gap-5">
-      <header className="health-report-hero health-report-hero--meal nc-no-print">
+    <section className="patient-plan">
+      <header className="patient-plan__header nc-no-print">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Thực đơn cá nhân</h1>
           <p className="mt-1 text-sm">Bữa ăn và mục tiêu dinh dưỡng theo ngày trong phiếu của bác sĩ.</p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
-            <Link className="health-report-hero__link" to="/patient/foods">Tra cứu món ăn</Link>
+            <Link className="patient-plan__directory" to="/patient/foods">Tra cứu món ăn</Link>
             {selected && (
               <Button type="button" variant="outline" className="min-h-9 bg-paper px-3 py-1.5 text-xs text-ink" onClick={() => window.print()}>
                 <Printer size={14} aria-hidden="true" /> In / Xuất PDF thực đơn
@@ -1147,57 +1150,51 @@ function PatientPrescriptionCalendar() {
       {!selected ? (
         <EmptyState message="Chưa có phiếu chỉ định được ban hành." />
       ) : (
-        <article className="feature-card nc-print-area grid gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <label className="grid min-w-0 gap-1 text-sm font-semibold">
-              Ngày áp dụng
-              <select className={`${fieldInput} nc-no-print`} value={selected.dayId} onChange={event => setDayId(event.target.value)}>
-                {rows.map(row => <option key={row.dayId} value={row.dayId}>{formatDateVi(row.planDate)}</option>)}
-              </select>
-              <span className="hidden print:inline font-bold">{formatDateVi(selected.planDate)}</span>
-            </label>
+        <>
+          <div className="patient-plan__calendar">
+            <div className="patient-plan__dates" role="group" aria-label="Lịch thực đơn">
+              <Button type="button" variant="outline" className="nc-no-print" aria-label="Ngày thực đơn trước" disabled={dayIndex <= 0}
+                onClick={() => { const row = rows[dayIndex - 1]; if (row) setDayId(row.dayId) }}><ChevronLeft size={17} aria-hidden="true" /></Button>
+              <label className="grid min-w-0 gap-1 text-sm font-semibold">
+                Ngày áp dụng
+                <select className={`${fieldInput} nc-no-print`} value={selected.dayId} onChange={event => setDayId(event.target.value)}>
+                  {rows.map(row => <option key={row.dayId} value={row.dayId}>{formatDateVi(row.planDate)}</option>)}
+                </select>
+                <span className="hidden print:inline font-bold">{formatDateVi(selected.planDate)}</span>
+              </label>
+              <Button type="button" variant="outline" className="nc-no-print" aria-label="Ngày thực đơn sau" disabled={dayIndex >= rows.length - 1}
+                onClick={() => { const row = rows[dayIndex + 1]; if (row) setDayId(row.dayId) }}><ChevronRight size={17} aria-hidden="true" /></Button>
+            </div>
             <StatusBadge label={STATUS_LABELS[selected.displayState] ?? selected.displayState}
               tone={selected.displayState === 'ACTIVE' ? 'success' : selected.displayState === 'PENDING_START' ? 'info' : 'muted'} />
           </div>
-          <dl className="health-plan-targets">
-            <div>
-              <HealthIllustration kind="energy" /><dt>Mục tiêu năng lượng</dt><dd>{calendarNumber.format(selected.targetKcal)} kcal</dd>
-            </div>
-            <div>
-              <HealthIllustration kind="water" /><dt>Mục tiêu nước</dt><dd>{calendarNumber.format(selected.waterMl)} ml</dd>
-            </div>
-          </dl>
-          <section className="health-plan-macros">
-            <h2 className="font-bold">Tỷ lệ các chất dinh dưỡng</h2>
-            <div className="health-plan-macros__bar" aria-hidden="true">
-              <span style={{ width: `${selected.proteinPercent}%` }} />
-              <span style={{ width: `${selected.carbPercent}%` }} />
-              <span style={{ width: `${selected.fatPercent}%` }} />
-            </div>
-            <dl>
-              <div><dt>Đạm</dt><dd>{selected.proteinPercent}%</dd></div>
-              <div><dt>Tinh bột</dt><dd>{selected.carbPercent}%</dd></div>
-              <div><dt>Chất béo</dt><dd>{selected.fatPercent}%</dd></div>
-            </dl>
-          </section>
-          {selected.items && selected.items.length > 0 && (
-            <section className="grid gap-2">
-              <h2 className="font-bold">Món theo bữa</h2>
-              <ul className="divide-y divide-line rounded-xl border border-line bg-cream-soft px-3">
-                {selected.items.map(item => (
-                  <li key={item.id} className="grid gap-0.5 py-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span><strong>{SLOT_LABELS[item.slot] ?? item.slot}:</strong> {item.foodName}</span>
-                      <span className="font-semibold text-pine tabular-nums">{calendarNumber.format(item.quantity)} {item.unit.toLowerCase()}</span>
-                    </div>
-                    {item.patientInstruction && (
-                      <p className="text-xs text-[#92400e]">Lưu ý bác sĩ: {item.patientInstruction}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <div className="patient-plan__layout nc-print-area">
+            <PrescriptionMeals key={selected.dayId} date={selected.planDate} items={selected.items ?? []} />
+            <aside className="patient-plan__targets" aria-label="Mục tiêu trong ngày">
+              <h2>Mục tiêu trong ngày</h2>
+              <dl className="health-plan-targets">
+                <div>
+                  <HealthIllustration kind="energy" /><dt>Mục tiêu năng lượng</dt><dd>{calendarNumber.format(selected.targetKcal)} kcal</dd>
+                </div>
+                <div>
+                  <HealthIllustration kind="water" /><dt>Mục tiêu nước</dt><dd>{calendarNumber.format(selected.waterMl)} ml</dd>
+                </div>
+              </dl>
+              <section className="health-plan-macros">
+                <h3 className="font-bold">Tỷ lệ các chất dinh dưỡng</h3>
+                <div className="health-plan-macros__bar" aria-hidden="true">
+                  <span style={{ width: `${selected.proteinPercent}%` }} />
+                  <span style={{ width: `${selected.carbPercent}%` }} />
+                  <span style={{ width: `${selected.fatPercent}%` }} />
+                </div>
+                <dl>
+                  <div><dt>Đạm</dt><dd>{selected.proteinPercent}%</dd></div>
+                  <div><dt>Tinh bột</dt><dd>{selected.carbPercent}%</dd></div>
+                  <div><dt>Chất béo</dt><dd>{selected.fatPercent}%</dd></div>
+                </dl>
+              </section>
+            </aside>
+          </div>
           {interactions.length > 0 && (
             <section className="grid gap-1.5 rounded-xl border border-[#fcd34d] bg-[#fef3c7]/60 p-3 text-xs text-ink">
               <h2 className="flex items-center gap-1.5 font-bold text-[#92400e]">
@@ -1210,7 +1207,7 @@ function PatientPrescriptionCalendar() {
               ))}
             </section>
           )}
-        </article>
+        </>
       )}
     </section>
   )

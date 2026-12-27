@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useDeferredValue, useLayoutEffect, useRef, type Ref } from 'react'
-import { ArrowLeft, Bean, ChevronRight, Droplet, Flame, Search, Utensils, Wheat } from 'lucide-react'
+import { ArrowLeft, Bean, ChevronRight, Droplet, Flame, Search, Utensils, Wheat, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { CatalogPhoto } from '@/components/shared/CatalogPhoto'
 import { foodPhoto } from '@/components/shared/catalogPhotos'
@@ -118,6 +118,7 @@ export function PatientFoodCatalog() {
   const navigate = useNavigate()
   const detailHeading = useRef<HTMLHeadingElement>(null)
   const catalogHeading = useRef<HTMLHeadingElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
   const lastOpenedFood = useRef<string>(null)
   const search = params.get('q') ?? ''
   const term = useDeferredValue(search.trim())
@@ -162,6 +163,14 @@ export function PatientFoodCatalog() {
     setParams(next, { replace: true, preventScrollReset: true })
   }
 
+  function resetFilters() {
+    const next = new URLSearchParams(params)
+    next.delete('q')
+    next.delete('groupId')
+    setParams(next, { replace: true, preventScrollReset: true })
+    searchInput.current?.focus()
+  }
+
   function returnToCatalog() {
     if (state?.fromFoodCatalog) {
       void navigate(-1)
@@ -199,28 +208,49 @@ export function PatientFoodCatalog() {
       <div className="food-catalog__filters">
         <h1 ref={catalogHeading} tabIndex={-1}>Danh mục món ăn</h1>
         <div className="food-catalog__search-row">
-          <label className="food-catalog__search">
+          <div className="food-catalog__search">
             <Search size={19} aria-hidden="true" />
-            <span className="sr-only">Tìm món ăn</span>
-            <input type="search" placeholder="Tìm món ăn" value={search}
+            <label className="sr-only" htmlFor="food-catalog-search">Tìm món ăn</label>
+            <input ref={searchInput} id="food-catalog-search" type="search" placeholder="Tìm món ăn" value={search}
               onChange={(event) => changeFilter('q', event.target.value)} />
-          </label>
+            {search && (
+              <button type="button" aria-label="Xóa từ khóa" onClick={() => {
+                changeFilter('q', '')
+                searchInput.current?.focus()
+              }}><X size={17} aria-hidden="true" /></button>
+            )}
+          </div>
         </div>
         {activeGroups.length > 0 && (
-          <div className="food-catalog__groups" role="group" aria-label="Nhóm thực phẩm">
-            <button type="button" aria-pressed={!groupId} onClick={() => changeFilter('groupId', '')}>Tất cả</button>
-            {activeGroups.map((group) => (
-              <button key={group.id} type="button" aria-pressed={groupId === group.id}
-                onClick={() => changeFilter('groupId', group.id)}>{group.name}</button>
-            ))}
-          </div>
+          <>
+            <div className="food-catalog__group-picker">
+              <label htmlFor="food-catalog-group">Nhóm thực phẩm</label>
+              <select id="food-catalog-group" value={groupId} onChange={(event) => changeFilter('groupId', event.target.value)}>
+                <option value="">Tất cả nhóm</option>
+                {groupId && !activeGroups.some((group) => group.id === groupId) && (
+                  <option value={groupId}>{groupNames.get(groupId) ?? 'Nhóm không còn hoạt động'}</option>
+                )}
+                {activeGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+              </select>
+            </div>
+            <div className="food-catalog__groups" role="group" aria-label="Nhóm thực phẩm">
+              <button type="button" aria-pressed={!groupId} onClick={() => changeFilter('groupId', '')}>Tất cả</button>
+              {activeGroups.map((group) => (
+                <button key={group.id} type="button" aria-pressed={groupId === group.id}
+                  onClick={() => changeFilter('groupId', group.id)}>{group.name}</button>
+              ))}
+            </div>
+          </>
         )}
       </div>
       {groups.error && <ErrorState message="Chưa tải được nhóm thực phẩm." onRetry={() => void groups.refetch()} />}
       {foods.isPending && <LoadingState />}
       {errorView}
       {!foods.error && !foods.isPlaceholderData && foods.data?.length === 0 && (
-        <EmptyState message={term || groupId ? 'Không tìm thấy món phù hợp với bộ lọc.' : 'Chưa có món nào ở trạng thái này.'} />
+        <div className="food-catalog__empty">
+          <EmptyState message={term || groupId ? 'Không tìm thấy món phù hợp với bộ lọc.' : 'Chưa có món nào ở trạng thái này.'} />
+          {(term || groupId) && <Button type="button" variant="outline" onClick={resetFilters}>Xóa bộ lọc</Button>}
+        </div>
       )}
       {rows.length > 0 && (
         <section className="food-results" aria-labelledby="food-results-title" aria-busy={foods.isFetching}>
@@ -243,6 +273,13 @@ export function PatientFoodCatalog() {
                     <span className="food-catalog-card__copy">
                       <strong>{food.name}</strong>
                       <span className="food-catalog-card__serving">Khẩu phần {serving(food)}</span>
+                      {macros.some(({ key }) => food[key] != null) && (
+                        <span className="food-catalog-card__macros">
+                          {macros.map(({ key, name }) => food[key] == null ? null : (
+                            <span key={key}>{name} <strong>{count.format(food[key])} g</strong></span>
+                          ))}
+                        </span>
+                      )}
                       <FoodStatus food={food} />
                     </span>
                     <ChevronRight className="food-catalog-card__arrow" size={18} aria-hidden="true" />

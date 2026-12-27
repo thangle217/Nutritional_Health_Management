@@ -157,12 +157,13 @@ it('renders users, disables self-lock/role-change, creates staff, and requires r
   expect(await screen.findByText('BS. Nguyễn Lan Anh')).toBeVisible()
   expect(screen.getByText('Tài khoản hiện tại')).toBeVisible()
 
-  // Self row buttons must be disabled
-  const rows = screen.getAllByRole('row')
-  const selfRow = rows[1]
-  expect(selfRow).toBeDefined()
-  expect(within(selfRow!).getByRole('button', { name: 'Khóa' })).toBeDisabled()
-  expect(within(selfRow!).getByRole('button', { name: 'Đổi vai trò' })).toBeDisabled()
+  const accounts = within(screen.getByRole('list', { name: 'Danh sách tài khoản' }))
+  const selfCard = accounts.getAllByRole('listitem').find(item => (
+    within(item).queryByText('Tài khoản hiện tại')
+  ))
+  expect(selfCard).toBeDefined()
+  expect(within(selfCard!).getByRole('button', { name: 'Khóa' })).toBeDisabled()
+  expect(within(selfCard!).getByRole('button', { name: 'Đổi vai trò' })).toBeDisabled()
 
   // Create staff flow
   await user.click(screen.getByRole('button', { name: 'Tạo tài khoản nhân sự' }))
@@ -178,9 +179,11 @@ it('renders users, disables self-lock/role-change, creates staff, and requires r
   expect(await screen.findByTestId('temp-password-value')).toHaveTextContent('Temp@9876Abc')
 
   // Role change modal requires mandatory reason
-  const doctorTableRow = screen.getAllByRole('row')[2]
-  expect(doctorTableRow).toBeDefined()
-  await user.click(within(doctorTableRow!).getByRole('button', { name: 'Đổi vai trò' }))
+  const doctorCard = accounts.getAllByRole('listitem').find(item => (
+    within(item).queryByRole('heading', { name: doctorRow.fullName })
+  ))
+  expect(doctorCard).toBeDefined()
+  await user.click(within(doctorCard!).getByRole('button', { name: 'Đổi vai trò' }))
   const roleDialog = screen.getByRole('dialog')
   await user.click(within(roleDialog).getByRole('button', { name: 'Xác nhận thực hiện' }))
   expect(

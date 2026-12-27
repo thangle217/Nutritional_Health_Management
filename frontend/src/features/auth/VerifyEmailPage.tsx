@@ -23,7 +23,7 @@ export function VerifyEmailPage() {
   })
 
   async function resend() {
-    if (!(await trigger('email'))) return
+    if (!(await trigger('email', { shouldFocus: true }))) return
     setResending(true)
     setFailure(null)
     try {

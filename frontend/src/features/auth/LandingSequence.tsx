@@ -79,22 +79,42 @@ export function LandingCountIn() {
 }
 
 export function LandingCareFlow() {
+  const card = useRef<HTMLDivElement>(null)
   const [completed, setCompleted] = useState(0)
-  const [running, setRunning] = useState(true)
+  const [phase, setPhase] = useState<'idle' | 'playing' | 'complete'>('idle')
 
   useEffect(() => {
-    if (!running) return
+    if (phase !== 'idle') return
+    const element = card.current
+    if (!element) return
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const start = () => setPhase('playing')
+    if (motion.matches || !('IntersectionObserver' in window)) {
+      const timeout = window.setTimeout(start, 0)
+      return () => window.clearTimeout(timeout)
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting || entry.intersectionRatio < .3) return
+      observer.disconnect()
+      start()
+    }, { threshold: .3 })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [phase])
+
+  useEffect(() => {
+    if (phase !== 'playing') return
     const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650
     const timeout = window.setTimeout(() => {
       const next = delay === 0 ? careSteps.length : completed + 1
       setCompleted(next)
-      if (next === careSteps.length) setRunning(false)
+      if (next === careSteps.length) setPhase('complete')
     }, delay)
     return () => window.clearTimeout(timeout)
-  }, [completed, running])
+  }, [completed, phase])
 
   return (
-    <div className="nc-care-flow">
+    <div className="nc-care-flow" ref={card}>
       <div className="nc-care-flow__heading">
         <h2>Từ nhật ký đến bác sĩ</h2>
         <span>Minh họa</span>
@@ -110,10 +130,11 @@ export function LandingCareFlow() {
       </ol>
       <button
         type="button"
-        disabled={running}
-        onClick={() => { setCompleted(0); setRunning(true) }}
+        disabled={phase === 'playing'}
+        onClick={() => { setCompleted(0); setPhase('playing') }}
       >
-        <Play size={13} aria-hidden="true" /> {running ? 'Đang minh họa…' : 'Chạy lại minh họa'}
+        <Play size={13} aria-hidden="true" />
+        {phase === 'playing' ? 'Đang minh họa…' : phase === 'idle' ? 'Chạy minh họa' : 'Chạy lại minh họa'}
       </button>
     </div>
   )

@@ -1,0 +1,47 @@
+.progress-page, .progress-page__sections, .progress-subsection { display: grid; min-width: 0; gap: clamp(.85rem, 1.85vw, 1.35rem); }
+.nc-care-content .progress-page > .progress-page__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(3.2rem, 12vw, 8rem);
+  gap: .75rem 1rem;
+  align-items: center;
+  padding: clamp(1.1rem, 3vw, 2.1rem);
+  border: 1px solid #453b60;
+  border-radius: 1.45rem;
+  background: radial-gradient(ellipse at 100% 0, #6b567f, transparent 65%), #312442;
+  color: #fcf4ff;
+}
+.progress-page__header h1 { color: inherit; }
+.progress-page__header p { margin-top: .45rem; color: #eee4f3; font-size: .875rem; }
+.progress-page__header > svg { width: 100%; height: auto; }
+.progress-page__period { grid-column: 1 / -1; }
+.nc-care-content .progress-page__period .button { background: #3d2d51; border-color: #b6a5c4; color: #fcf4ff; }
+.nc-care-content .progress-page__period .button[aria-pressed="true"] { background: #e9d9f6; border-color: #e9d9f6; color: #30233e; }
+
+.progress-subsection > h2 { font-size: clamp(1.25rem, 2.25vw, 1.7rem); font-weight: 780; }
+.progress-vitals-board, .progress-nutrition-board { display: grid; min-width: 0; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.progress-page .trend-card { min-width: 0; padding: clamp(.85rem, 2vw, 1.25rem); }
+.progress-page .trend-card[data-kind="weight"] { background: #f7f0fb; border-color: #cdbbdd; }
+.progress-page .trend-card[data-kind="weight"] .trend-card__reading { background: #493566; color: #fff8ff; }
+.progress-page .trend-card[data-kind="weight"] :is(.trend-card__reading-info, .trend-card__delta) { color: #f5e8fb; }
+.progress-page .trend-card[data-kind="weight"] .trend-card__plot { height: clamp(14rem, 24vw, 20rem); }
+.progress-page .health-chart { border-color: #d6cbe0; background: #fdfafc; }
+.progress-page .health-chart__heading { border-color: #d6cbe0; background: #f1e7f7; }
+.progress-page .health-chart:nth-child(2) .health-chart__heading { background: #e2edf5; }
+
+@media(min-width: 48rem) {
+  .progress-vitals-board, .progress-nutrition-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .progress-vitals-board > [data-kind="weight"] { grid-column: 1 / -1; }
+}
+@media(min-width: 62rem) {
+  .progress-vitals-board > [data-kind="weight"]:has(.trend-card__plot) {
+    grid-template-columns: minmax(14rem, .65fr) minmax(0, 1.65fr);
+    grid-template-areas: 'heading chart-tools' 'reading plot' 'reading plot' 'link navigation';
+    gap: .6rem 1.4rem;
+  }
+  .progress-vitals-board > [data-kind="weight"] .trend-card__header { grid-area: heading; }
+  .progress-vitals-board > [data-kind="weight"] .trend-card__reading { grid-area: reading; align-content: center; align-items: start; padding: 1.2rem; }
+  .progress-vitals-board > [data-kind="weight"] .trend-card__chart-header { grid-area: chart-tools; }
+  .progress-vitals-board > [data-kind="weight"] .trend-card__plot { grid-area: plot; }
+  .progress-vitals-board > [data-kind="weight"] .trend-card__navigation { grid-area: navigation; }
+  .progress-vitals-board > [data-kind="weight"] .trend-card__link { grid-area: link; }
+}

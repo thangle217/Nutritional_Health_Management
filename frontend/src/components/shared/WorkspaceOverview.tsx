@@ -10,11 +10,11 @@ import { adminUsersApi } from '@/features/admin-users/api'
 import { getAssignmentCandidates, getDoctorsLoad, getMyDoctorDashboard } from '@/features/assignments/api'
 import { listHeadDoctorIntakes, listMyIntakes } from '@/features/intake/api'
 import { intakeStatusMeta, OPEN_INTAKE_STATUSES } from '@/features/intake/status'
-import { journalApi } from '@/features/journals/api'
 import type { CurrentUser } from '@/types/auth'
 import { formatVietnamDate } from '@/utils/format'
-import { EnergyCounter, HealthIllustration } from './HealthIllustration'
+import { HealthIllustration } from './HealthIllustration'
 import type { HealthArt } from './HealthIllustration'
+import { PatientDailySummary } from './PatientDailySummary'
 import { StatusBadge } from './StatusBadge'
 
 interface Task {
@@ -64,8 +64,9 @@ function getTasks(user: CurrentUser): Task[] {
   return tasks.slice(0, 3)
 }
 
-function OverviewSignal({ label, value, detail, progress, isPending, isError, retry, extra }: {
+function OverviewSignal({ label, icon: Icon, value, detail, progress, isPending, isError, retry, extra }: {
   label: string
+  icon?: LucideIcon
   value?: string | number
   detail?: string
   progress?: { value: number; max: number }
@@ -76,7 +77,7 @@ function OverviewSignal({ label, value, detail, progress, isPending, isError, re
 }) {
   return (
     <div className="nc-overview__signal">
-      <p>{label}</p>
+      <p>{Icon && <Icon size={17} aria-hidden="true" />}{label}</p>
       {isPending ? <p className="nc-overview__signal-note" role="status">Đang tải…</p> : isError ? (
         <div className="nc-overview__signal-note">
           <p>Chưa tải được dữ liệu.</p>
@@ -94,31 +95,6 @@ function OverviewSignal({ label, value, detail, progress, isPending, isError, re
       )}
     </div>
   )
-}
-
-function TodaySignal() {
-  const query = useQuery({ queryKey: ['journal-today-summary'], queryFn: journalApi.getTodaySummary })
-  const data = query.data
-  const amount = new Intl.NumberFormat('vi-VN')
-  return <OverviewSignal label="Bữa ăn đã ghi hôm nay" value={data ? `${data.recordedMealsCount} / ${data.totalMealSlots}` : undefined}
-    progress={data ? { value: data.recordedMealsCount, max: data.totalMealSlots } : undefined}
-    extra={data && <>
-      <div className="health-overview-figures">
-        <EnergyCounter value={data.totalKcal} target={data.targetKcal} compact />
-        <div className="health-overview-water">
-          <HealthIllustration kind="water" />
-          <strong>{amount.format(data.totalWaterMl)} ml</strong>
-          <span>Nước đã ghi</span>
-        </div>
-      </div>
-      {data.journalState === 'SUBMITTED' && <StatusBadge label="Đã gửi nhật ký" tone="success" />}
-      {data.requiredVitalsCount > 0 && <p className="nc-overview__signal-note">Chỉ số được yêu cầu hôm nay: {data.requiredVitalsCount}</p>}
-      {data.calorieState === 'YELLOW' && <div>
-        <StatusBadge label="Năng lượng lệch mục tiêu trên 15%" tone="warning" />
-        <p className="mt-1 text-xs text-quiet">Cảnh báo theo ngưỡng cấu hình, không phải chẩn đoán y khoa.</p>
-      </div>}
-    </>}
-    isPending={query.isPending} isError={query.isError} retry={query.refetch} />
 }
 
 function IntakeSignal() {
@@ -143,7 +119,7 @@ function HeadDoctorSignal() {
     queryKey: ['head-doctor-intakes', 'workspace-submitted'],
     queryFn: () => listHeadDoctorIntakes({ status: 'SUBMITTED', size: 1 }),
   })
-  return <OverviewSignal label="Hồ sơ chờ duyệt" value={query.data?.totalElements}
+  return <OverviewSignal label="Hồ sơ chờ duyệt" icon={ClipboardCheck} value={query.data?.totalElements}
     isPending={query.isPending} isError={query.isError} retry={query.refetch} />
 }
 
@@ -156,7 +132,7 @@ function AdminSignal() {
 
 function WorkspaceSignal({ user }: { user: CurrentUser }) {
   switch (user.role) {
-    case 'PATIENT': return user.portalAccess === 'FULL' ? <TodaySignal /> : <IntakeSignal />
+    case 'PATIENT': return user.portalAccess === 'FULL' ? <PatientDailySummary /> : <IntakeSignal />
     case 'DOCTOR': return <DoctorSignal />
     case 'HEAD_DOCTOR': return <HeadDoctorSignal />
     case 'ADMIN': return <AdminSignal />
@@ -168,28 +144,28 @@ function DepartmentMetrics() {
   const candidates = useQuery({ queryKey: ['assignment-candidates'], queryFn: getAssignmentCandidates })
   const metrics = [
     {
-      label: 'Ca đang theo dõi toàn khoa',
+      label: 'Ca đang theo dõi toàn khoa', icon: Activity,
       value: load.data?.reduce((total, doctor) => total + doctor.trackingCount, 0),
       pending: load.isPending, error: load.isError, retry: load.refetch,
     },
     {
-      label: 'Suất theo dõi còn trống',
+      label: 'Suất theo dõi còn trống', icon: Users,
       value: load.data?.reduce((total, doctor) => total + Math.max(0, doctor.maxSlots - doctor.trackingCount), 0),
       pending: load.isPending, error: load.isError, retry: load.refetch,
     },
     {
-      label: 'Hồ sơ đủ điều kiện phân công',
+      label: 'Hồ sơ đủ điều kiện phân công', icon: UserCheck,
       value: candidates.data?.length,
       pending: candidates.isPending, error: candidates.isError, retry: candidates.refetch,
     },
   ]
   return (
-    <section aria-labelledby="department-metrics" className="nc-dashboard-details">
+    <section aria-labelledby="department-metrics" className="nc-dashboard-details nc-dashboard-details--department">
       <h2 id="department-metrics">Theo dõi toàn khoa</h2>
       <ul className="nc-department-metrics">
-        {metrics.map(({ label, value, pending, error, retry }) => (
+        {metrics.map(({ label, icon, value, pending, error, retry }) => (
           <li key={label}>
-            <OverviewSignal label={label} value={value} isPending={pending} isError={error} retry={retry} />
+            <OverviewSignal label={label} icon={icon} value={value} isPending={pending} isError={error} retry={retry} />
           </li>
         ))}
       </ul>
@@ -200,10 +176,13 @@ function DepartmentMetrics() {
 export function WorkspaceOverview({ user, title }: { user: CurrentUser; title: string }) {
   const tasks = getTasks(user)
   const [primary, ...shortcuts] = tasks
+  let overviewClass = 'nc-overview'
+  if (user.role === 'PATIENT' && user.portalAccess === 'FULL') overviewClass += ' nc-overview--patient'
+  if (user.role === 'HEAD_DOCTOR') overviewClass += ' nc-overview--department'
 
   return (
     <>
-      <div className="nc-overview">
+      <div className={overviewClass}>
         <div className="nc-overview__copy">
           <h1>{title}</h1>
           <p className="nc-overview__date">{formatVietnamDate(new Date())}</p>
