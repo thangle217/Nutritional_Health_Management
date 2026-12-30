@@ -289,11 +289,23 @@ export function TemplatesPage() {
                   {previewNutrition.sodiumMg != null && <> · Natri {previewNutrition.sodiumMg} mg</>}
                 </p>
               )}
+              {foods.isPending && <p className="text-xs text-quiet" role="status">Đang tải danh sách món ăn…</p>}
+              {foods.isError && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900" role="alert">
+                  <span>Không tải được danh sách món ăn để thêm vào thực đơn.</span>
+                  <Button type="button" variant="outline" className="min-h-8 px-2.5 py-1 text-xs" onClick={() => void foods.refetch()}>
+                    Thử lại
+                  </Button>
+                </div>
+              )}
+              {!foods.isPending && !foods.isError && (foods.data ?? []).length === 0 && (
+                <p className="text-xs text-quiet">Chưa có món đã công bố để thêm vào thực đơn mẫu.</p>
+              )}
               {itemError && <p className="form-error" role="alert">{itemError}</p>}
               <div className="flex flex-wrap items-center gap-3">
                 <Button
                   type="button"
-                  disabled={!foodVersionId || addItem.isPending}
+                  disabled={!foodVersionId || addItem.isPending || foods.isPending || foods.isError}
                   onClick={() => {
                     const dayNum = Number(dayNumber)
                     const qtyNum = Number(quantity)
@@ -318,7 +330,7 @@ export function TemplatesPage() {
                     addItem.mutate({ dayOffset: dayNum - 1, quantity: qtyNum, unit: cleanUnit })
                   }}
                 >
-                  Thêm món
+                  {addItem.isPending ? 'Đang thêm món…' : 'Thêm món'}
                 </Button>
                 {!foodVersionId && <span className="text-xs text-quiet">Chọn một món ăn ở trên để bật nút Thêm món.</span>}
               </div>

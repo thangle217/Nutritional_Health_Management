@@ -206,6 +206,14 @@ function StaffFoodsPage() {
 
       {role === 'ADMIN' && (
         <div className="grid gap-4 rounded-2xl border border-line bg-paper p-5">
+          {groups.isError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900" role="alert">
+              <span>Không tải được nhóm thực phẩm; các món mới chưa thể chọn nhóm.</span>
+              <Button type="button" variant="outline" className="min-h-9 px-3 py-1.5 text-xs" onClick={() => void groups.refetch()}>
+                Thử lại
+              </Button>
+            </div>
+          )}
           <form
             noValidate
             className="flex flex-wrap items-end gap-3"
@@ -357,9 +365,10 @@ function StaffFoodsPage() {
                 id="new-food-group"
                 className={fieldInput}
                 value={selectedGroup}
+                disabled={groups.isPending || groups.isError}
                 onChange={e => setSelectedGroup(e.target.value)}
               >
-                <option value="">-- Chọn nhóm --</option>
+                <option value="">{groups.isPending ? 'Đang tải nhóm…' : '-- Chọn nhóm --'}</option>
                 {groupList.map(g => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
@@ -426,8 +435,18 @@ function StaffFoodsPage() {
             </div>
           </div>
           {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
+          {groups.isError && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900" role="alert">
+              <span>Không tải được nhóm thực phẩm để gửi đề xuất.</span>
+              <Button type="button" variant="outline" className="min-h-8 px-2.5 py-1 text-xs" onClick={() => void groups.refetch()}>
+                Thử lại
+              </Button>
+            </div>
+          )}
           <div>
-            <Button type="submit" disabled={foodMutation.isPending}>Gửi duyệt món</Button>
+            <Button type="submit" disabled={foodMutation.isPending || groups.isPending || groups.isError}>
+              {foodMutation.isPending ? 'Đang gửi…' : 'Gửi duyệt món'}
+            </Button>
           </div>
         </form>
       )}
