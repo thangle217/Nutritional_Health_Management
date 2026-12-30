@@ -30,10 +30,13 @@ export function DoctorAppointmentsPage() {
     <div className="space-y-6">
       <header className="border-b border-line pb-4">
         <h1 className="text-2xl font-extrabold text-ink">Lịch khám phụ trách</h1>
+        <p className="mt-1 text-sm text-quiet">
+          Hiển thị các lịch khám đã được Trưởng khoa xác nhận và phân công cho bạn.
+        </p>
       </header>
 
       {items.length === 0 ? (
-        <EmptyState message="Bạn chưa có lịch khám nào được phân công." />
+        <EmptyState message="Bạn chưa có lịch khám nào được Trưởng khoa xác nhận và phân công." />
       ) : (
         <div className="grid gap-4">
           {items.map(appt => {

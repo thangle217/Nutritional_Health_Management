@@ -19,7 +19,7 @@ const dockLinks = [
   { to: '/patient/metrics', label: 'Sinh hiệu', shortLabel: 'Sinh hiệu', Icon: Heart, end: false, fullOnly: true },
   { to: '/patient/journal', label: 'Nhật ký', shortLabel: 'Nhật ký', Icon: BookOpen, end: false, fullOnly: true },
   { to: '/patient/progress', label: 'Tiến độ', shortLabel: 'Tiến độ', Icon: TrendingUp, end: false, fullOnly: true },
-  { to: '/patient/appointments', label: 'Lịch hẹn', shortLabel: 'Lịch hẹn', Icon: Calendar, end: false, fullOnly: false },
+  { to: '/patient/appointments', label: 'Lịch hẹn & Tạm dừng', shortLabel: 'Lịch hẹn', Icon: Calendar, end: false, fullOnly: false },
   { to: '/patient/chat', label: 'Tin nhắn', shortLabel: 'Tin nhắn', Icon: MessageCircle, end: false, fullOnly: true },
   { to: '/patient/profile', label: 'Hồ sơ', shortLabel: 'Hồ sơ', Icon: User, end: false, fullOnly: false },
   { to: '/patient/notifications', label: 'Thông báo', shortLabel: 'Thông báo', Icon: Bell, end: false, fullOnly: false },

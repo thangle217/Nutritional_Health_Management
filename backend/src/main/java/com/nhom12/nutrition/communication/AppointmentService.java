@@ -2,7 +2,10 @@ package com.nhom12.nutrition.communication;
 
 import com.nhom12.nutrition.auth.AppUser;
 import com.nhom12.nutrition.auth.AppUserRepository;
+import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.auth.UserStatus;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.communication.dto.AppointmentResponse;
 import com.nhom12.nutrition.communication.dto.CreateAppointmentRequest;
 import com.nhom12.nutrition.communication.dto.ManageAppointmentRequest;
@@ -17,11 +20,13 @@ import com.nhom12.nutrition.intake.AuditEventRecorder;
 import com.nhom12.nutrition.patient.Patient;
 import com.nhom12.nutrition.patient.PatientRepository;
 import com.nhom12.nutrition.shared.error.BusinessException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -40,14 +45,40 @@ public class AppointmentService {
     private final PatientRepository patientRepository;
     private final AppUserRepository appUserRepository;
     private final AuditEventRecorder auditEventRecorder;
+    private final NotificationOutboxService notificationOutboxService;
+    private final Clock clock;
 
+    @Autowired
     public AppointmentService(
             AppointmentRepository appointmentRepository,
             AssignmentRepository assignmentRepository,
             ClinicianRepository clinicianRepository,
             PatientRepository patientRepository,
             AppUserRepository appUserRepository,
-            AuditEventRecorder auditEventRecorder
+            AuditEventRecorder auditEventRecorder,
+            NotificationOutboxService notificationOutboxService
+    ) {
+        this(
+                appointmentRepository,
+                assignmentRepository,
+                clinicianRepository,
+                patientRepository,
+                appUserRepository,
+                auditEventRecorder,
+                notificationOutboxService,
+                Clock.systemUTC()
+        );
+    }
+
+    AppointmentService(
+            AppointmentRepository appointmentRepository,
+            AssignmentRepository assignmentRepository,
+            ClinicianRepository clinicianRepository,
+            PatientRepository patientRepository,
+            AppUserRepository appUserRepository,
+            AuditEventRecorder auditEventRecorder,
+            NotificationOutboxService notificationOutboxService,
+            Clock clock
     ) {
         this.appointmentRepository = appointmentRepository;
         this.assignmentRepository = assignmentRepository;
@@ -55,6 +86,8 @@ public class AppointmentService {
         this.patientRepository = patientRepository;
         this.appUserRepository = appUserRepository;
         this.auditEventRecorder = auditEventRecorder;
+        this.notificationOutboxService = notificationOutboxService;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -112,7 +145,7 @@ public class AppointmentService {
                 .map(Assignment::getId)
                 .orElse(null);
 
-        Appointment saved = appointmentRepository.save(Appointment.requested(
+        Appointment saved = appointmentRepository.saveAndFlush(Appointment.requested(
                 patientId,
                 assignmentId,
                 patientId,
@@ -121,6 +154,7 @@ public class AppointmentService {
                 req.preferredEnd(),
                 trimToNull(req.patientReason())
         ));
+        notifyActiveHeadDoctors(saved.getId(), "APPT_REQUESTED:" + saved.getId());
         return toResponse(saved, false);
     }
 
@@ -137,7 +171,17 @@ public class AppointmentService {
             );
         }
         appt.setStatus(AppointmentStatus.CANCELLED);
-        return toResponse(appointmentRepository.save(appt), false);
+        Appointment saved = appointmentRepository.save(appt);
+        String cancelEventKey = "APPT_CANCELLED:" + saved.getId();
+        notifyUser(saved.getConfirmedDoctorId(), saved.getId(), cancelEventKey);
+        if (saved.getConfirmedBy() != null) {
+            if (!saved.getConfirmedBy().equals(saved.getConfirmedDoctorId())) {
+                notifyUser(saved.getConfirmedBy(), saved.getId(), cancelEventKey);
+            }
+        } else {
+            notifyActiveHeadDoctors(saved.getId(), cancelEventKey);
+        }
+        return toResponse(saved, false);
     }
 
     @Transactional
@@ -153,6 +197,22 @@ public class AppointmentService {
                     "Lịch hẹn chưa có khung giờ đề xuất hợp lệ để xác nhận"
             );
         }
+        if (appt.getConfirmedStart().isBefore(clock.instant())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "APPOINTMENT_IN_PAST",
+                    "Thời gian hẹn khám đã qua, vui lòng chọn khung giờ khác"
+            );
+        }
+        if (appt.getConfirmedDoctorId() != null
+                && appointmentRepository.existsDoctorConflict(
+                        appt.getConfirmedDoctorId(), appt.getId(), appt.getConfirmedStart(), appt.getConfirmedEnd())) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "DOCTOR_SCHEDULE_CONFLICT",
+                    "Bác sĩ đã có lịch khám khác trùng khung giờ này"
+            );
+        }
         appt.setStatus(AppointmentStatus.CONFIRMED);
         Appointment saved = appointmentRepository.save(appt);
 
@@ -165,6 +225,11 @@ public class AppointmentService {
                 null,
                 Map.of("confirmedStart", saved.getConfirmedStart().toString())
         );
+        String acceptedEventKey = "APPT_ACCEPTED:" + saved.getId();
+        notifyUser(saved.getConfirmedBy(), saved.getId(), acceptedEventKey);
+        if (saved.getConfirmedDoctorId() != null && !saved.getConfirmedDoctorId().equals(saved.getConfirmedBy())) {
+            notifyUser(saved.getConfirmedDoctorId(), saved.getId(), acceptedEventKey);
+        }
         return toResponse(saved, false);
     }
 
@@ -215,6 +280,18 @@ public class AppointmentService {
                 req.response(),
                 Map.of("status", saved.getStatus().name())
         );
+        String patientEventKey = "APPT_" + saved.getStatus().name() + ":" + saved.getId() + ":"
+                + (saved.getConfirmedStart() != null
+                        ? saved.getConfirmedStart().toEpochMilli()
+                        : Math.abs(String.valueOf(saved.getResponse()).hashCode()));
+        notifyUser(saved.getPatientId(), saved.getId(), patientEventKey);
+        if (action == AppointmentAction.CONFIRMED && saved.getConfirmedDoctorId() != null) {
+            notifyUser(
+                    saved.getConfirmedDoctorId(),
+                    saved.getId(),
+                    "APPT_ASSIGNED:" + saved.getId() + ":" + saved.getConfirmedDoctorId()
+            );
+        }
         return toResponse(saved, true);
     }
 
@@ -245,11 +322,35 @@ public class AppointmentService {
             );
         }
         validateDoctorExists(req.confirmedDoctorId());
+        if (appointmentRepository.existsDoctorConflict(
+                req.confirmedDoctorId(), appt.getId(), req.confirmedStart(), req.confirmedEnd())) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "DOCTOR_SCHEDULE_CONFLICT",
+                    "Bác sĩ đã có lịch khám khác trùng khung giờ này"
+            );
+        }
 
         appt.setConfirmedStart(req.confirmedStart());
         appt.setConfirmedEnd(req.confirmedEnd());
         appt.setConfirmedDoctorId(req.confirmedDoctorId());
         appt.setConfirmedBy(headDoctorId);
+        if (appt.getConfirmedStart().isBefore(clock.instant())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "APPOINTMENT_IN_PAST",
+                    "Thời gian hẹn khám đã qua, vui lòng chọn khung giờ khác"
+            );
+        }
+        if (appt.getConfirmedDoctorId() != null
+                && appointmentRepository.existsDoctorConflict(
+                        appt.getConfirmedDoctorId(), appt.getId(), appt.getConfirmedStart(), appt.getConfirmedEnd())) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "DOCTOR_SCHEDULE_CONFLICT",
+                    "Bác sĩ đã có lịch khám khác trùng khung giờ này"
+            );
+        }
         appt.setStatus(AppointmentStatus.CONFIRMED);
         if (trimToNull(req.response()) != null) {
             appt.setResponse(req.response().trim());
@@ -340,6 +441,13 @@ public class AppointmentService {
     }
 
     private void validatePreferredWindow(Instant start, Instant end) {
+        if (start != null && start.isBefore(clock.instant())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "APPOINTMENT_IN_PAST",
+                    "Thời gian mong muốn không thể nằm trong quá khứ"
+            );
+        }
         if (end != null && (start == null || !end.isAfter(start))) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
@@ -355,6 +463,13 @@ public class AppointmentService {
                     HttpStatus.BAD_REQUEST,
                     "INVALID_TIME_RANGE",
                     "Vui lòng nhập đầy đủ thời gian bắt đầu và kết thúc"
+            );
+        }
+        if (start != null && start.isBefore(clock.instant())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "APPOINTMENT_IN_PAST",
+                    "Thời gian hẹn khám không thể nằm trong quá khứ"
             );
         }
         if (start != null && end != null && !end.isAfter(start)) {
@@ -419,6 +534,18 @@ public class AppointmentService {
                 appt.getResponse(),
                 appt.getCreatedAt()
         );
+    }
+
+    private void notifyActiveHeadDoctors(UUID appointmentId, String eventKey) {
+        for (AppUser headDoctor : appUserRepository.findByRoleAndStatus(Role.HEAD_DOCTOR, UserStatus.ACTIVE)) {
+            notifyUser(headDoctor.getId(), appointmentId, eventKey);
+        }
+    }
+
+    private void notifyUser(UUID userId, UUID appointmentId, String eventKey) {
+        if (userId != null) {
+            notificationOutboxService.enqueue(userId, Channel.IN_APP, eventKey, Source.APPOINTMENT, appointmentId);
+        }
     }
 
     private String trimToNull(String value) {

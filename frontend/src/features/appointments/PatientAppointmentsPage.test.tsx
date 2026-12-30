@@ -6,12 +6,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { AuthContext } from '@/app/authContext'
 import { ToastProvider } from '@/components/ToastProvider'
 import type { CurrentUser } from '@/types/auth'
+import { todayVietnamIso } from '@/features/journals/api'
 import { PatientAppointmentsPage } from './PatientAppointmentsPage'
+import { combineVietnamDateTimeToIso, shiftVietnamDateIso } from './status'
 import type { AppointmentResponse, SpecialistDirectoryItemResponse } from './types'
 
 afterEach(() => vi.unstubAllGlobals())
 
-function renderPage(userOverrides: Partial<CurrentUser> = {}) {
+function renderPage(userOverrides: Partial<CurrentUser> = {}, initialEntries: string[] = ['/patient/appointments']) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const user: CurrentUser = {
     userId: '11111111-1111-4111-8111-111111111111',
@@ -28,7 +30,7 @@ function renderPage(userOverrides: Partial<CurrentUser> = {}) {
     <QueryClientProvider client={client}>
       <AuthContext.Provider value={{ user, loading: false, error: null, retry: vi.fn() }}>
         <ToastProvider>
-          <MemoryRouter>
+          <MemoryRouter initialEntries={initialEntries}>
             <PatientAppointmentsPage />
           </MemoryRouter>
         </ToastProvider>
@@ -136,4 +138,77 @@ it('keeps REQUESTED out of official schedule and lets patient accept proposed sl
       'tel:02838123456',
     )
   })
+})
+
+it('uses separate start date and time controls, validates missing date, and submits preferredEnd null', async () => {
+  let submittedBody: Record<string, unknown> | null = null
+  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input)
+    if (url.endsWith('/specialists')) return jsonResponse([specialist])
+    if (url.endsWith('/appointments') && init?.method === 'POST') {
+      submittedBody = JSON.parse(String(init.body)) as Record<string, unknown>
+      return jsonResponse({
+        id: '10000000-0000-4000-8000-000000000099',
+        patientId: '11111111-1111-4111-8111-111111111111',
+        patientCode: 1001,
+        patientFullName: 'Nguyễn Văn A',
+        patientVerifiedPhone: null,
+        assignmentId: null,
+        requestType: 'INITIAL_EXAM',
+        preferredStart: submittedBody.preferredStart,
+        preferredEnd: null,
+        patientReason: submittedBody.patientReason,
+        confirmedStart: null,
+        confirmedEnd: null,
+        confirmedDoctorId: null,
+        confirmedDoctorName: null,
+        doctorWorkContact: null,
+        status: 'REQUESTED',
+        response: null,
+        createdAt: '2026-12-29T10:00:00Z',
+      }, 201)
+    }
+    return jsonResponse([])
+  })
+  vi.stubGlobal('fetch', fetchMock)
+
+  const user = userEvent.setup()
+  renderPage({ phoneVerified: true })
+
+  expect(await screen.findByLabelText(/Ngày bắt đầu mong muốn/)).toBeInTheDocument()
+  expect(screen.getByLabelText(/Giờ bắt đầu mong muốn/)).toBeInTheDocument()
+  expect(screen.queryByLabelText(/Kết thúc mong muốn/i)).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: '09:00' }))
+  await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu đặt lịch' }))
+  expect(
+    await screen.findByText('Vui lòng chọn ngày bắt đầu mong muốn khi đã chọn giờ khám.'),
+  ).toBeInTheDocument()
+  expect(submittedBody).toBeNull()
+
+  const tomorrowIso = shiftVietnamDateIso(todayVietnamIso(), 1)
+  await user.click(screen.getByRole('button', { name: 'Ngày mai' }))
+  await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu đặt lịch' }))
+
+  await waitFor(() => {
+    expect(submittedBody).not.toBeNull()
+  })
+  expect(submittedBody).toMatchObject({
+    requestType: 'INITIAL_EXAM',
+    preferredStart: combineVietnamDateTimeToIso(tomorrowIso, '09:00'),
+    preferredEnd: null,
+  })
+})
+
+it('opens tracking pause tab directly when visiting ?tab=pauses', async () => {
+  const fetchMock = vi.fn<typeof fetch>(async input => {
+    const url = String(input)
+    if (url.endsWith('/specialists')) return jsonResponse([specialist])
+    return jsonResponse([])
+  })
+  vi.stubGlobal('fetch', fetchMock)
+
+  renderPage({ phoneVerified: true }, ['/patient/appointments?tab=pauses'])
+
+  expect(await screen.findByText('Gửi đơn xin tạm dừng theo dõi')).toBeVisible()
 })

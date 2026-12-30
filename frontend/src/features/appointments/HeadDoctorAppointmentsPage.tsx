@@ -108,10 +108,24 @@ export function HeadDoctorAppointmentsPage() {
   })
 
   function getDraft(item: AppointmentResponse): DraftRowState {
-    return drafts[item.id] ?? {
+    const existing = drafts[item.id]
+    if (existing) return existing
+    const defaultEndIso = item.preferredEnd
+      ?? (item.preferredStart
+        ? (() => {
+            const ms = new Date(item.preferredStart).getTime()
+            return Number.isNaN(ms) ? null : new Date(ms + 30 * 60_000).toISOString()
+          })()
+        : null)
+    const wantedMatch = /\[Chuyên gia mong muốn:\s*([^\]]+)\]/i.exec(item.patientReason ?? '')
+    const wantedName = wantedMatch?.[1]?.trim().toLowerCase() ?? ''
+    const matchedDoctorId = wantedName
+      ? (doctorsQuery.data ?? []).find(doc => doc.fullName.trim().toLowerCase() === wantedName)?.doctorId ?? ''
+      : ''
+    return {
       start: toVietnamLocalInput(item.preferredStart),
-      end: toVietnamLocalInput(item.preferredEnd),
-      doctorId: '',
+      end: toVietnamLocalInput(defaultEndIso),
+      doctorId: matchedDoctorId,
       response: '',
       error: '',
     }
