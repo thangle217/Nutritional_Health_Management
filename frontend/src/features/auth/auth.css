@@ -50,6 +50,56 @@
 .nc-auth-field input[aria-invalid='true'] { border-color: #b44740; }
 .nc-auth-field .password-toggle { right: .25rem; width: 2.75rem; height: 2.75rem; }
 
+.nc-phone-group {
+  display: flex;
+  min-height: 3rem;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid #ddd3bd;
+  border-radius: .75rem;
+  background: #f3ede0;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+
+.nc-phone-group:focus-within {
+  border-color: #1e5f54;
+  background: #faf6ee;
+}
+
+.nc-phone-group[data-invalid='true'] {
+  border-color: #b44740;
+}
+
+.nc-phone-group__prefix {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  border-right: 1px solid #ddd3bd;
+  background: #efe8d8;
+  padding: 0 .875rem;
+  color: #123832;
+  font-size: .9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.nc-auth-field .nc-phone-group input {
+  min-height: 3rem;
+  flex: 1 1 0%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 .875rem;
+  box-shadow: none;
+  outline: none;
+}
+
+.nc-auth-field .nc-phone-group input:focus {
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+
 .nc-auth-recovery {
   display: inline-flex;
   min-height: 2.75rem;

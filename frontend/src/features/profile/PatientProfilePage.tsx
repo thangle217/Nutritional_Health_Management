@@ -1,5 +1,5 @@
 import { HealthIllustration } from '@/components/shared/HealthIllustration'
-import { useEffect, useState } from 'react'
+import { Activity, useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -96,6 +96,7 @@ export function PatientProfilePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState<ProfileTab>('basic')
+  const [visitedDeclarations, setVisitedDeclarations] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
 
@@ -141,7 +142,7 @@ export function PatientProfilePage() {
 
   const profile = profileQuery.data
   useEffect(() => {
-    if (!profile) return
+    if (!profile || profileForm.formState.isDirty) return
     profileForm.reset({
       fullName: profile.fullName ?? '',
       dateOfBirth: profile.dateOfBirth ?? '',
@@ -170,6 +171,17 @@ export function PatientProfilePage() {
       }),
     onSuccess: async updated => {
       setProfileError(null)
+      profileForm.reset({
+        fullName: updated.fullName ?? '',
+        dateOfBirth: updated.dateOfBirth ?? '',
+        sex: updated.sex ?? '',
+        address: updated.address ?? '',
+        baselineHeightCm: updated.baselineHeightCm != null ? String(updated.baselineHeightCm) : '',
+        baselineWeightKg: updated.baselineWeightKg != null ? String(updated.baselineWeightKg) : '',
+        activityLevel: updated.activityLevel ?? '',
+        goals: updated.goals ?? '',
+        medicalHistory: updated.medicalHistory ?? '',
+      })
       queryClient.setQueryData(['my-profile'], updated)
       await queryClient.invalidateQueries({ queryKey: ['my-onboarding'] })
       try {
@@ -278,6 +290,7 @@ export function PatientProfilePage() {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
           event.preventDefault()
           const next = event.key === 'Home' || (event.key !== 'End' && activeTab === 'declarations') ? 'basic' : 'declarations'
+          if (next === 'declarations') setVisitedDeclarations(true)
           setActiveTab(next)
           event.currentTarget.querySelector<HTMLButtonElement>(`#profile-tab-${next}`)?.focus()
         }}
@@ -286,7 +299,7 @@ export function PatientProfilePage() {
           type="button"
           role="tab"
           id="profile-tab-basic"
-          aria-controls="profile-panel"
+          aria-controls="profile-panel-basic"
           tabIndex={activeTab === 'basic' ? 0 : -1}
           aria-selected={activeTab === 'basic'}
           onClick={() => setActiveTab('basic')}
@@ -301,10 +314,13 @@ export function PatientProfilePage() {
           type="button"
           role="tab"
           id="profile-tab-declarations"
-          aria-controls="profile-panel"
+          aria-controls="profile-panel-declarations"
           tabIndex={activeTab === 'declarations' ? 0 : -1}
           aria-selected={activeTab === 'declarations'}
-          onClick={() => setActiveTab('declarations')}
+          onClick={() => {
+            setVisitedDeclarations(true)
+            setActiveTab('declarations')
+          }}
           className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${
             activeTab === 'declarations' ? 'bg-pine text-paper' : 'text-ink hover:bg-cream'
           }`}
@@ -314,8 +330,8 @@ export function PatientProfilePage() {
         </button>
       </div>
 
-      {activeTab === 'basic' ? (
-        <div role="tabpanel" id="profile-panel" aria-labelledby="profile-tab-basic" className="grid gap-5 lg:grid-cols-12">
+      <Activity mode={activeTab === 'basic' ? 'visible' : 'hidden'}>
+        <div role="tabpanel" id="profile-panel-basic" aria-labelledby="profile-tab-basic" className="grid gap-5 lg:grid-cols-12">
           {/* Basic Profile Form */}
           <section className="rounded-3xl border border-line bg-paper p-6 shadow-xs sm:p-8 lg:col-span-8">
             <h2 className="text-lg font-bold text-ink">Thông tin cá nhân</h2>
@@ -573,8 +589,10 @@ export function PatientProfilePage() {
             </details>
           </div>
         </div>
-      ) : (
-        <section role="tabpanel" id="profile-panel" aria-labelledby="profile-tab-declarations" className="rounded-xl border border-line bg-paper p-5 sm:p-6">
+      </Activity>
+      {visitedDeclarations && (
+        <Activity mode={activeTab === 'declarations' ? 'visible' : 'hidden'}>
+          <section role="tabpanel" id="profile-panel-declarations" aria-labelledby="profile-tab-declarations" className="rounded-xl border border-line bg-paper p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-ink">Khai báo Bệnh lý &amp; Dị ứng</h2>
@@ -633,7 +651,8 @@ export function PatientProfilePage() {
           <div className="mt-6">
             <MedicationsSection readOnly />
           </div>
-        </section>
+          </section>
+        </Activity>
       )}
     </div>
   )
