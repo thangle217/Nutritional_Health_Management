@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ShieldAlert } from 'lucide-react'
+import { Check, Search, ShieldAlert, X } from 'lucide-react'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { ApiError } from '@/services/apiClient'
+import { formatDateDMY, formatDateTimeDMY } from '@/utils/format'
+import { normalizeVietnamese } from '@/utils/vietnamese'
 import { alertsApi } from './api'
 
 const ALERT_STATUS_LABELS: Record<string, string> = {
@@ -17,6 +19,7 @@ const ALERT_STATUS_LABELS: Record<string, string> = {
 export function AlertsQueuePage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
+  const [searchFilter, setSearchFilter] = useState('')
   const [resolutions, setResolutions] = useState<Record<string, string>>({})
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const toast = useToast()
@@ -53,6 +56,17 @@ export function AlertsQueuePage() {
   if (query.error instanceof ApiError && query.error.response.status === 403) return <ForbiddenState />
   if (query.isError) return <ErrorState message="Chưa tải được danh sách cảnh báo." onRetry={() => void query.refetch()} />
 
+  const normalizedSearch = normalizeVietnamese(searchFilter)
+  const visibleAlerts = normalizedSearch
+    ? query.data.filter(alert => {
+        const typeLabel = alert.type === 'RED_VITAL' ? 'Cảnh báo Đỏ' : 'Cảnh báo Vàng'
+        const haystack = normalizeVietnamese(
+          `${alert.patientName} ${alert.detailSummary ?? ''} ${alert.resolution ?? ''} ${typeLabel}`,
+        )
+        return haystack.includes(normalizedSearch)
+      })
+    : query.data
+
   return (
     <section className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-paper p-5">
@@ -65,6 +79,27 @@ export function AlertsQueuePage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <div className="relative w-full min-w-[260px] sm:w-72">
+            <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-quiet" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Tìm theo tên bệnh nhân hoặc nội dung cảnh báo"
+              placeholder="Tìm tên BN (không cần dấu)..."
+              value={searchFilter}
+              onChange={(e) => setSearchFilter(e.target.value)}
+              className="min-h-11 w-full rounded-xl border border-input bg-cream pr-9 pl-9 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
+            />
+            {searchFilter && (
+              <button
+                type="button"
+                aria-label="Xóa từ khóa tìm kiếm"
+                onClick={() => setSearchFilter('')}
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 text-quiet transition-colors hover:bg-cream-soft hover:text-ink"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
           <select
             aria-label="Lọc theo loại cảnh báo"
             value={typeFilter}
@@ -91,11 +126,11 @@ export function AlertsQueuePage() {
 
       {errorMsg && <p className="form-error" role="alert">{errorMsg}</p>}
 
-      {query.data.length === 0 ? (
+      {visibleAlerts.length === 0 ? (
         <EmptyState message="Không có cảnh báo nào phù hợp bộ lọc." />
       ) : (
         <div className="grid gap-3">
-          {query.data.map(alert => (
+          {visibleAlerts.map(alert => (
             <article key={alert.id} className="grid gap-3 rounded-2xl border border-line bg-paper p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -111,7 +146,7 @@ export function AlertsQueuePage() {
                     <StatusBadge label="Quá hạn SLA" tone="danger" />
                   )}
                 </div>
-                <span className="text-xs text-quiet">Phát sinh: {new Date(alert.occurredAt).toLocaleString('vi-VN')}</span>
+                <span className="text-xs text-quiet">Phát sinh: {formatDateTimeDMY(alert.occurredAt)}</span>
               </div>
 
               <div>
@@ -123,13 +158,13 @@ export function AlertsQueuePage() {
                 </p>
                 {alert.type === 'RED_VITAL' && alert.acknowledgeDueAt && alert.resolveDueAt && (
                   <p className="text-xs text-quiet">
-                    Hạn tiếp nhận (60p): {new Date(alert.acknowledgeDueAt).toLocaleString('vi-VN')} •
-                    Hạn giải quyết (2h): {new Date(alert.resolveDueAt).toLocaleString('vi-VN')}
+                    Hạn tiếp nhận (60p): {formatDateTimeDMY(alert.acknowledgeDueAt)} •
+                    Hạn giải quyết (2h): {formatDateTimeDMY(alert.resolveDueAt)}
                   </p>
                 )}
                 {alert.journalDate && (
                   <p className="text-xs text-quiet">
-                    Ngày nhật ký: {new Date(alert.journalDate + 'T00:00:00').toLocaleDateString('vi-VN')}
+                    Ngày nhật ký: {formatDateDMY(alert.journalDate)}
                   </p>
                 )}
                 {alert.resolution && <p className="mt-1 text-sm text-ink">Kết luận xử lý: {alert.resolution}</p>}
@@ -139,9 +174,21 @@ export function AlertsQueuePage() {
               </div>
 
               {alert.status !== 'RESOLVED' && (
-                <div className="flex flex-wrap items-center gap-2">
+                <form
+                  noValidate
+                  className="flex flex-wrap items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const text = (resolutions[alert.id] ?? '').trim()
+                    if (!text) {
+                      setErrorMsg('Bắt buộc nhập kết luận xử lý khi giải quyết cảnh báo.')
+                      return
+                    }
+                    resolveMutation.mutate({ id: alert.id, resolution: text })
+                  }}
+                >
                   {alert.status === 'OPEN' && (
-                    <Button variant="outline" disabled={ackMutation.isPending} onClick={() => ackMutation.mutate(alert.id)}>
+                    <Button type="button" variant="outline" disabled={ackMutation.isPending} onClick={() => ackMutation.mutate(alert.id)}>
                       <Check size={16} /> Tiếp nhận
                     </Button>
                   )}
@@ -151,20 +198,10 @@ export function AlertsQueuePage() {
                     onChange={(e) => setResolutions(prev => ({ ...prev, [alert.id]: e.target.value }))}
                     className="min-h-10 flex-1 rounded-xl border border-input bg-cream px-3 text-sm text-ink transition-colors focus:border-pine focus:bg-paper"
                   />
-                  <Button
-                    disabled={resolveMutation.isPending}
-                    onClick={() => {
-                      const text = (resolutions[alert.id] ?? '').trim()
-                      if (!text) {
-                        setErrorMsg('Bắt buộc nhập kết luận xử lý khi giải quyết cảnh báo.')
-                        return
-                      }
-                      resolveMutation.mutate({ id: alert.id, resolution: text })
-                    }}
-                  >
+                  <Button type="submit" disabled={resolveMutation.isPending}>
                     Giải quyết
                   </Button>
-                </div>
+                </form>
               )}
             </article>
           ))}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Activity, AlertTriangle, BarChart3, Bell, Calendar, ClipboardList, FileText, LayoutDashboard, LogOut, MessageCircle, PauseCircle, SlidersHorizontal } from 'lucide-react'
+import { Activity, AlertTriangle, BarChart3, Bell, Calendar, ClipboardList, FileText, LayoutDashboard, LogOut, MessageCircle, PauseCircle, SlidersHorizontal, Users } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { Brand } from '@/components/Brand'
@@ -14,6 +14,7 @@ import { ApiError, logout } from '@/services/apiClient'
 
 const doctorNav = [
   { to: '/doctor', label: 'Tổng quan theo dõi', Icon: LayoutDashboard, end: true },
+  { to: '/doctor/patients', label: 'Theo dõi bệnh nhân', Icon: Users, end: false },
   { to: '/doctor/declarations', label: 'Bệnh lý & Dị ứng', Icon: ClipboardList, end: false },
   { to: '/doctor/prescriptions', label: 'Phiếu thực đơn', Icon: FileText, end: false },
   { to: '/doctor/templates', label: 'Thực đơn mẫu', Icon: Activity, end: false },

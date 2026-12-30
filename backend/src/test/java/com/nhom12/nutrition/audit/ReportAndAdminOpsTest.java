@@ -12,6 +12,10 @@ import com.nhom12.nutrition.report.ReportDtos;
 import com.nhom12.nutrition.report.ReportService;
 import com.nhom12.nutrition.shared.error.BusinessException;
 import java.nio.charset.StandardCharsets;
+import java.sql.Date;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,6 +55,26 @@ class ReportAndAdminOpsTest {
         assertThat(bytes[2]).isEqualTo((byte) 0xBF);
         String text = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8);
         assertThat(text).contains("'=CMD()");
+    }
+
+    @Test
+    void csvExporterFormatsDatesAndTimestampsInVietnamDMY() {
+        byte[] bytes = CsvExporter.toCsvBytes(
+                List.of(
+                        new ReportDtos.ReportColumn("d1", "Ngày"),
+                        new ReportDtos.ReportColumn("d2", "SQL Date"),
+                        new ReportDtos.ReportColumn("t1", "Instant"),
+                        new ReportDtos.ReportColumn("t2", "Timestamp")
+                ),
+                List.of(Map.of(
+                        "d1", LocalDate.of(2026, 12, 5),
+                        "d2", Date.valueOf(LocalDate.of(2026, 1, 9)),
+                        "t1", Instant.parse("2026-12-05T18:30:00Z"),
+                        "t2", Timestamp.from(Instant.parse("2026-12-05T17:00:00Z"))
+                ))
+        );
+        String text = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8);
+        assertThat(text).contains("05/12/2026,09/01/2026,06/12/2026 01:30,06/12/2026 00:00");
     }
 
     @Test

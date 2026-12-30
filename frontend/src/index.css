@@ -58,6 +58,13 @@
     @apply outline-offset-4;
   }
 
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+
   :focus-visible {
     @apply outline-2 outline-ring;
   }
@@ -346,15 +353,23 @@
 
   /* Toast & Dialog */
   .toast-region {
-    @apply pointer-events-none fixed right-5 bottom-24 left-5 z-50 flex justify-end sm:left-auto md:bottom-5;
+    @apply pointer-events-none fixed top-5 right-5 left-5 z-[70] flex flex-col items-end gap-2 sm:left-auto;
   }
 
   .toast {
-    @apply pointer-events-auto flex items-center gap-3 rounded-2xl bg-ink px-5 py-3 text-sm font-semibold text-paper shadow-xl;
+    @apply pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-ink px-5 py-3 text-sm font-semibold text-paper shadow-xl sm:w-auto;
   }
 
   .toast button {
     @apply grid size-9 shrink-0 place-items-center rounded-lg hover:bg-white/15 focus-visible:outline-white;
+  }
+
+  .toast-error {
+    @apply border border-[#fca5a5] bg-[#fef2f2] text-[#991b1b] shadow-xl;
+  }
+
+  .toast-error button {
+    @apply text-[#991b1b] hover:bg-[#fee2e2] focus-visible:outline-[#dc2626];
   }
 
   .dialog-overlay {

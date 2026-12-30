@@ -7,6 +7,7 @@ import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { ApiError } from '@/services/apiClient'
+import { formatDateTimeDMY } from '@/utils/format'
 import { adminOpsApi } from './api'
 
 const TASK_LABELS: Record<string, string> = {
@@ -73,6 +74,8 @@ export function AdminSettingsOpsPage() {
   const [valueText, setValueText] = useState('')
   const [changeReason, setChangeReason] = useState('')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [pendingPayload, setPendingPayload] = useState<{ key: string; parsed: unknown; reason: string } | null>(null)
   const toast = useToast()
   const qc = useQueryClient()
 
@@ -80,21 +83,12 @@ export function AdminSettingsOpsPage() {
   const opsQuery = useQuery({ queryKey: ['admin-operations'], queryFn: adminOpsApi.listOperations })
 
   const updateMutation = useMutation({
-    mutationFn: () => {
-      if (!selectedKey.trim() || !changeReason.trim()) {
-        throw new Error('Bắt buộc chọn tham số và nhập lý do thay đổi.')
-      }
-      let parsed: unknown
-      try {
-        parsed = JSON.parse(valueText)
-      } catch {
-        throw new Error('Giá trị JSON không hợp lệ. Vui lòng kiểm tra cú pháp (ví dụ: 60, true, "văn bản" hoặc {"key": 1}).')
-      }
-      return adminOpsApi.updateSetting(selectedKey.trim(), { valueJson: parsed, changeReason: changeReason.trim() })
-    },
+    mutationFn: (payload: { key: string; parsed: unknown; reason: string }) =>
+      adminOpsApi.updateSetting(payload.key, { valueJson: payload.parsed, changeReason: payload.reason }),
     onSuccess: () => {
       setErrorMsg(null)
       setChangeReason('')
+      setPendingPayload(null)
       toast('Đã cập nhật tham số hệ thống và lưu lịch sử thay đổi.')
       void qc.invalidateQueries({ queryKey: ['admin-settings'] })
     },
@@ -157,10 +151,24 @@ export function AdminSettingsOpsPage() {
         </div>
 
         <form
+          noValidate
           className="grid content-start gap-3 rounded-2xl border border-line bg-paper p-5"
           onSubmit={(e) => {
             e.preventDefault()
-            updateMutation.mutate()
+            if (!selectedKey.trim() || !changeReason.trim()) {
+              setErrorMsg('Bắt buộc chọn tham số và nhập lý do thay đổi.')
+              return
+            }
+            let parsed: unknown
+            try {
+              parsed = JSON.parse(valueText)
+            } catch {
+              setErrorMsg('Giá trị JSON không hợp lệ. Vui lòng kiểm tra cú pháp (ví dụ: 60, true, "văn bản" hoặc {"key": 1}).')
+              return
+            }
+            setErrorMsg(null)
+            setPendingPayload({ key: selectedKey.trim(), parsed, reason: changeReason.trim() })
+            setConfirmOpen(true)
           }}
         >
           <h2 className="text-lg font-bold text-ink">Cập nhật tham số</h2>
@@ -223,7 +231,7 @@ export function AdminSettingsOpsPage() {
               <div key={op.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3 text-sm">
                 <div className="min-w-0 [overflow-wrap:anywhere]">
                   <p className="font-bold text-ink">#{op.id} — {TASK_LABELS[op.taskCode] ?? op.taskCode}</p>
-                  <p className="text-xs text-quiet">Bắt đầu: {new Date(op.startedAt).toLocaleString('vi-VN')}</p>
+                  <p className="text-xs text-quiet">Bắt đầu: {formatDateTimeDMY(op.startedAt)}</p>
                 </div>
                 <StatusBadge
                   label={OP_STATUS_LABELS[op.status] ?? op.status}
@@ -234,6 +242,22 @@ export function AdminSettingsOpsPage() {
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={(open) => {
+          setConfirmOpen(open)
+          if (!open) setPendingPayload(null)
+        }}
+        title={pendingPayload ? `Lưu tham số "${SETTING_LABELS[pendingPayload.key] ?? pendingPayload.key}"?` : 'Lưu tham số hệ thống?'}
+        description={pendingPayload
+          ? `Mã: ${pendingPayload.key} · Giá trị mới: ${formatSettingValue(pendingPayload.key, pendingPayload.parsed)} · Lý do: "${pendingPayload.reason}". Thay đổi sẽ tạo phiên bản mới và ghi vào nhật ký kiểm toán.`
+          : 'Thay đổi sẽ được lưu vào lịch sử cấu hình.'}
+        confirmLabel="Xác nhận lưu"
+        confirmVariant="primary"
+        onConfirm={() => {
+          if (pendingPayload) updateMutation.mutate(pendingPayload)
+        }}
+      />
     </section>
   )
 }

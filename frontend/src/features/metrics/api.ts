@@ -39,6 +39,11 @@ export interface ProgressResponse {
 export const metricsApi = {
   list: (kind?: VitalKind) =>
     apiClient<VitalMeasurementView[]>(kind ? `/health-metrics?kind=${kind}` : '/health-metrics'),
+  listByPatient: (patientId: string, kind?: VitalKind) => {
+    const qs = new URLSearchParams({ patientId })
+    if (kind) qs.set('kind', kind)
+    return apiClient<VitalMeasurementView[]>(`/health-metrics?${qs.toString()}`)
+  },
   create: (body: {
     kind: VitalKind
     measuredAt: string
@@ -50,4 +55,6 @@ export const metricsApi = {
     replacesId?: string | null
   }) => apiClient<VitalMeasurementView>('/health-metrics', { method: 'POST', body }),
   myProgress: (days = 30) => apiClient<ProgressResponse>(`/patients/me/progress?days=${days}`),
+  patientProgress: (patientId: string, days = 30) =>
+    apiClient<ProgressResponse>(`/patients/${encodeURIComponent(patientId)}/progress?days=${days}`),
 }

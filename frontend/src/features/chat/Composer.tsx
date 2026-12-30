@@ -40,12 +40,26 @@ export function Composer({ threadId, clinician, onSent }: { threadId: string; cl
     },
   })
   const errors = form.formState.errors
-  return <form className="space-y-3 border-t border-line pt-4" onChange={() => { requestId.current = null; send.reset() }}
+  return <form noValidate className="space-y-3 border-t border-line pt-4" onChange={() => { requestId.current = null; send.reset() }}
     onSubmit={form.handleSubmit(draft => send.mutate(draft))}>
     <fieldset disabled={send.isPending} className="min-w-0 space-y-3">
       <label className="block text-sm font-semibold">Nội dung tin nhắn
-        <textarea {...form.register('body')} rows={3} maxLength={4000} className="mt-1 block w-full rounded-xl border border-line bg-cream-soft p-3" />
+        <textarea
+          {...form.register('body')}
+          rows={3}
+          maxLength={4000}
+          className="mt-1 block w-full rounded-xl border border-line bg-cream-soft p-3"
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              if (!send.isPending) {
+                void form.handleSubmit(draft => send.mutate(draft))()
+              }
+            }
+          }}
+        />
       </label>
+      <p className="text-xs text-quiet">Nhấn Enter để gửi · Shift + Enter để xuống dòng</p>
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="button button-outline min-h-9 cursor-pointer px-3.5 py-1.5 text-xs">
           <Paperclip size={14} aria-hidden="true" />

@@ -6,6 +6,7 @@ import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { ApiError } from '@/services/apiClient'
+import { formatDateDMY, formatDateTimeDMY } from '@/utils/format'
 import { reportsApi } from './api'
 
 const CLINICAL_REPORTS = [
@@ -65,12 +66,10 @@ function formatReportCell(key: string, val: unknown): string {
   }
   const str = String(val)
   if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
-    const [y, m, d] = str.split('-')
-    return `${d}/${m}/${y}`
+    return formatDateDMY(str)
   }
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(str)) {
-    const dt = new Date(str)
-    if (!Number.isNaN(dt.getTime())) return dt.toLocaleString('vi-VN')
+    return formatDateTimeDMY(str, str)
   }
   if (/^\d+\.\d+$/.test(str)) {
     return String(Number(str))

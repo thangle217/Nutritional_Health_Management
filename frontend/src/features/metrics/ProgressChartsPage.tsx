@@ -7,13 +7,9 @@ import type { HealthArt } from '@/components/shared/HealthIllustration'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { ApiError } from '@/services/apiClient'
-import { APP_TIME_ZONE } from '@/utils/format'
+import { formatDateDMY, formatDateTimeDMY } from '@/utils/format'
 import { metricsApi } from './api'
 
-const shortDate = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', timeZone: APP_TIME_ZONE })
-const shortDateTime = new Intl.DateTimeFormat('vi-VN', {
-  day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: APP_TIME_ZONE,
-})
 const pine = '#205e50'
 const blue = '#31559a'
 const coral = '#a1393f'
@@ -42,13 +38,13 @@ export function ProgressChartsPage() {
     queryFn: () => metricsApi.myProgress(days),
   })
   const data = query.data
-  const weight = data?.weightSeries.map(p => ({ date: shortDateTime.format(new Date(p.measuredAt)), value: p.weightKg, bmi: p.bmi })) ?? []
-  const bp = data?.bpSeries.map(p => ({ date: shortDateTime.format(new Date(p.measuredAt)), systolic: p.systolic, diastolic: p.diastolic })) ?? []
+  const weight = data?.weightSeries.map(p => ({ date: formatDateTimeDMY(p.measuredAt), value: p.weightKg, bmi: p.bmi })) ?? []
+  const bp = data?.bpSeries.map(p => ({ date: formatDateTimeDMY(p.measuredAt), systolic: p.systolic, diastolic: p.diastolic })) ?? []
   const glucose = data?.glucoseSeries.map(p => ({
-    date: shortDateTime.format(new Date(p.measuredAt)),
+    date: formatDateTimeDMY(p.measuredAt),
     value: p.unit === 'MG_DL' ? Number((p.value / 18).toFixed(1)) : p.value,
   })) ?? []
-  const nutrition = data?.nutritionSeries.map(p => ({ ...p, date: shortDate.format(new Date(p.date)) })) ?? []
+  const nutrition = data?.nutritionSeries.map(p => ({ ...p, date: formatDateDMY(p.date) })) ?? []
 
   return (
     <section className="grid gap-5">
