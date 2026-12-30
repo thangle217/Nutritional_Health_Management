@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { ApiError } from '@/services/apiClient'
+import { formatDateTimeDMY } from '@/utils/format'
 import { adminOpsApi } from './api'
 
 const ACTION_LABELS: Record<string, string> = {
@@ -28,6 +29,8 @@ const ACTION_LABELS: Record<string, string> = {
   REPORT_EXPORT_CSV: 'Xuất báo cáo CSV',
   PRESCRIPTION_PUBLISHED: 'Ban hành phiếu thực đơn',
   PRESCRIPTION_VERSION_PUBLISHED: 'Ban hành phiên bản thực đơn',
+  PRESCRIPTION_CLOSED: 'Đóng phiếu thực đơn',
+  PRESCRIPTION_CANCELLED: 'Hủy phiếu thực đơn',
   PRESCRIPTION_STOPPED_EARLY: 'Dừng sớm phiếu thực đơn',
   THRESHOLD_APPROVED: 'Ban hành ngưỡng cảnh báo',
   THRESHOLD_RETIRED: 'Ngừng áp dụng ngưỡng',
@@ -175,7 +178,7 @@ export function AuditLogsPage() {
                     <StatusBadge label={OBJECT_TYPE_LABELS[log.objectType] ?? log.objectType} tone="info" />
                     {log.clinicalMasked && <StatusBadge label="Đã che lâm sàng" tone="muted" />}
                   </div>
-                  <span className="text-xs text-quiet">{new Date(log.occurredAt).toLocaleString('vi-VN')}</span>
+                  <span className="text-xs text-quiet">{formatDateTimeDMY(log.occurredAt)}</span>
                 </div>
                 <p className="text-xs text-quiet">
                   Người thực hiện: {log.actorName ?? log.actorId ?? 'Hệ thống'} • Lý do: {log.reason ?? '—'}

@@ -198,6 +198,54 @@ class PrescriptionFoodSafetyE2EIntegrationTest {
                 .andExpect(jsonPath("$[0].items[0].slot").value("BREAKFAST"));
     }
 
+    @Test
+    void stopEarlyOnStartDayWithoutJournalConvertsToCancelledAndAllowsRepublish() throws Exception {
+        UUID patientId = UUID.randomUUID();
+        UUID assignmentId = seedPatientAndAssignment(patientId);
+        UUID allergenId = UUID.randomUUID();
+        UUID foodVersionId = seedPublishedFood(allergenId);
+        LocalDate start = LocalDate.now(VIETNAM_ZONE);
+        UUID firstPrescriptionId = seedDraftPrescription(patientId, assignmentId, foodVersionId, start);
+        UUID firstVersionId = jdbc.queryForObject(
+                "SELECT id FROM nutrition.prescription_version WHERE prescription_id = ?",
+                UUID.class, firstPrescriptionId);
+
+        procedures.publishPrescription(firstVersionId, DOCTOR_ID);
+        assertThat(statusOf(firstPrescriptionId)).isEqualTo("ISSUED");
+        assertThat(count("SELECT count(*) FROM nutrition.applied_prescription_day WHERE patient_id = ?", patientId))
+                .isEqualTo(7);
+
+        procedures.closeOrStopPrescription(
+                firstPrescriptionId,
+                DOCTOR_ID,
+                PrescriptionStatus.STOPPED_EARLY,
+                "Đổi phác đồ trước khi bệnh nhân ghi nhật ký",
+                null
+        );
+        assertThat(statusOf(firstPrescriptionId)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject(
+                "SELECT actual_end_date FROM nutrition.prescription WHERE id = ?",
+                Date.class, firstPrescriptionId)).isNull();
+        assertThat(count("SELECT count(*) FROM nutrition.applied_prescription_day WHERE patient_id = ?", patientId))
+                .isEqualTo(0);
+        assertThat(count("""
+                SELECT count(*) FROM nutrition.audit_event
+                WHERE object_id = ? AND action = 'PRESCRIPTION_CANCELLED'
+                """, firstPrescriptionId)).isEqualTo(1);
+
+        UUID secondPrescriptionId = seedDraftPrescription(patientId, assignmentId, foodVersionId, start);
+        UUID secondVersionId = jdbc.queryForObject(
+                "SELECT id FROM nutrition.prescription_version WHERE prescription_id = ?",
+                UUID.class, secondPrescriptionId);
+        String doctorToken = loginToken("bacsi1@nhom12.local");
+        mvc.perform(post("/api/v1/prescriptions/versions/" + secondVersionId + "/publish")
+                        .header("Authorization", "Bearer " + doctorToken))
+                .andExpect(status().isOk());
+        assertThat(statusOf(secondPrescriptionId)).isEqualTo("ISSUED");
+        assertThat(count("SELECT count(*) FROM nutrition.applied_prescription_day WHERE patient_id = ?", patientId))
+                .isEqualTo(7);
+    }
+
     private UUID seedPatientAndAssignment(UUID patientId) {
         String email = "e2e3-" + patientId + "@test.local";
         jdbc.update("""
