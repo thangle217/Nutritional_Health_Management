@@ -9,10 +9,15 @@ import static org.mockito.Mockito.when;
 
 import com.nhom12.nutrition.auth.AppUser;
 import com.nhom12.nutrition.auth.AppUserRepository;
+import com.nhom12.nutrition.auth.Role;
+import com.nhom12.nutrition.auth.UserStatus;
 import com.nhom12.nutrition.communication.Attachment;
 import com.nhom12.nutrition.communication.AttachmentRepository;
 import com.nhom12.nutrition.communication.FileStorageService;
 import com.nhom12.nutrition.communication.FileStorageService.StoredFile;
+import com.nhom12.nutrition.communication.NotificationOutboxService;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.doctor.AssignmentRepository;
 import com.nhom12.nutrition.doctor.ClinicianRepository;
 import com.nhom12.nutrition.intake.dto.AttachmentResponse;
@@ -60,6 +65,8 @@ class IntakeServiceTest {
     private AssignmentRepository assignmentRepository;
     @Mock
     private AuditEventRecorder auditEventRecorder;
+    @Mock
+    private NotificationOutboxService notificationOutboxService;
 
     private IntakeService intakeService;
 
@@ -77,7 +84,8 @@ class IntakeServiceTest {
                 appUserRepository,
                 clinicianRepository,
                 assignmentRepository,
-                auditEventRecorder
+                auditEventRecorder,
+                notificationOutboxService
         );
     }
 
@@ -125,8 +133,13 @@ class IntakeServiceTest {
         AppUser user = BeanUtils.instantiateClass(AppUser.class);
         user.setPhoneVerifiedAt(Instant.now());
 
+        AppUser headDoctor = BeanUtils.instantiateClass(AppUser.class);
+        ReflectionTestUtils.setField(headDoctor, "id", headDoctorId);
+
         when(patientIntakeRepository.findById(intakeId)).thenReturn(Optional.of(draft));
         when(appUserRepository.findById(patientId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByRoleAndStatus(Role.HEAD_DOCTOR, UserStatus.ACTIVE))
+                .thenReturn(List.of(headDoctor));
         when(patientIntakeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(attachmentRepository.findByIntakeIdOrderByUploadedAtAsc(intakeId)).thenReturn(List.of());
 
@@ -134,6 +147,33 @@ class IntakeServiceTest {
 
         assertThat(res.status()).isEqualTo(IntakeStatus.SUBMITTED);
         assertThat(res.submittedAt()).isNotNull();
+        verify(notificationOutboxService).enqueue(
+                eq(headDoctorId),
+                eq(Channel.IN_APP),
+                org.mockito.ArgumentMatchers.startsWith("INTAKE_SUBMITTED:" + intakeId + ":"),
+                eq(Source.WORKFLOW),
+                eq(intakeId)
+        );
+    }
+
+    @Test
+    void withdrawSubmittedIntakeNotifiesHeadDoctors() {
+        UUID intakeId = UUID.randomUUID();
+        PatientIntake submitted = newIntake(intakeId, patientId, IntakeStatus.SUBMITTED);
+        AppUser headDoctor = BeanUtils.instantiateClass(AppUser.class);
+        ReflectionTestUtils.setField(headDoctor, "id", headDoctorId);
+
+        when(patientIntakeRepository.findById(intakeId)).thenReturn(Optional.of(submitted));
+        when(appUserRepository.findByRoleAndStatus(Role.HEAD_DOCTOR, UserStatus.ACTIVE))
+                .thenReturn(List.of(headDoctor));
+        when(patientIntakeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(attachmentRepository.findByIntakeIdOrderByUploadedAtAsc(intakeId)).thenReturn(List.of());
+
+        IntakeResponse res = intakeService.withdrawIntake(intakeId, patientId);
+
+        assertThat(res.status()).isEqualTo(IntakeStatus.WITHDRAWN);
+        verify(notificationOutboxService).enqueue(
+                headDoctorId, Channel.IN_APP, "INTAKE_WITHDRAWN:" + intakeId, Source.WORKFLOW, intakeId);
     }
 
     @Test
@@ -206,6 +246,13 @@ class IntakeServiceTest {
                 eq(patientId),
                 eq("Đủ điều kiện"),
                 eq(Map.of("decision", "VERIFIED"))
+        );
+        verify(notificationOutboxService).enqueue(
+                eq(patientId),
+                eq(Channel.IN_APP),
+                org.mockito.ArgumentMatchers.startsWith("INTAKE_VERIFIED:" + intakeId + ":"),
+                eq(Source.WORKFLOW),
+                eq(intakeId)
         );
     }
 
