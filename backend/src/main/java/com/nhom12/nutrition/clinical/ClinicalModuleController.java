@@ -3,6 +3,9 @@ package com.nhom12.nutrition.clinical;
 import com.nhom12.nutrition.auth.CurrentUser;
 import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.auth.SecurityContextHelper;
+import com.nhom12.nutrition.communication.NotificationOutboxService;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.shared.error.BusinessException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -18,13 +21,18 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1")
 public class ClinicalModuleController {
     private final JdbcTemplate jdbc;
-    public ClinicalModuleController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final NotificationOutboxService outbox;
+    public ClinicalModuleController(JdbcTemplate jdbc, NotificationOutboxService outbox) {
+        this.jdbc = jdbc;
+        this.outbox = outbox;
+    }
 
     @GetMapping("/condition-catalog")
     public List<CatalogResponse> conditions() {
@@ -93,21 +101,51 @@ public class ClinicalModuleController {
                 VALUES (?,?,?,?,?,?,?)""",
                 id, user.patientId(), kind, r.conditionId(), r.allergenId(),
                 hasDescription ? r.description().trim() : null, severity);
+        UUID activeDoctorId = findActiveDoctorId(user.patientId());
+        String eventKey = "DECLARATION_SUBMITTED:" + id;
+        if (activeDoctorId != null) {
+            outbox.enqueue(activeDoctorId, Channel.IN_APP, eventKey, Source.WORKFLOW, id);
+        } else {
+            for (UUID headDoctorId : findActiveHeadDoctorIds()) {
+                outbox.enqueue(headDoctorId, Channel.IN_APP, eventKey, Source.WORKFLOW, id);
+            }
+        }
         return declarationResponse(jdbc.queryForMap(DECLARATION_SELECT + " WHERE hd.id=?", id));
     }
 
     @GetMapping("/declarations")
-    public List<DeclarationResponse> assignedDeclarations() {
+    public List<DeclarationResponse> assignedDeclarations(@RequestParam(required = false) String status) {
         CurrentUser user = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        String normalizedStatus = (status == null || status.isBlank()) ? null : status.trim().toUpperCase();
+        if (normalizedStatus != null && !List.of("OPEN", "PENDING", "NEEDS_INFORMATION", "CONFIRMED", "DECLINED", "INACTIVE", "ALL").contains(normalizedStatus)) {
+            throw bad("INVALID_STATUS_FILTER", "Bộ lọc trạng thái khai báo không hợp lệ");
+        }
         if (user.role() == Role.HEAD_DOCTOR) {
-            return jdbc.queryForList(DECLARATION_SELECT + " WHERE hd.status IN ('PENDING','NEEDS_INFORMATION') ORDER BY hd.submitted_at")
+            if (normalizedStatus == null || "OPEN".equals(normalizedStatus)) {
+                return jdbc.queryForList(DECLARATION_SELECT + " WHERE hd.status IN ('PENDING','NEEDS_INFORMATION') ORDER BY hd.submitted_at DESC")
+                        .stream().map(this::declarationResponse).toList();
+            }
+            if ("ALL".equals(normalizedStatus)) {
+                return jdbc.queryForList(DECLARATION_SELECT + " ORDER BY hd.submitted_at DESC")
+                        .stream().map(this::declarationResponse).toList();
+            }
+            return jdbc.queryForList(DECLARATION_SELECT + " WHERE hd.status = ? ORDER BY hd.submitted_at DESC", normalizedStatus)
                     .stream().map(this::declarationResponse).toList();
         }
-        return jdbc.queryForList(DECLARATION_SELECT + """
+        String doctorBase = DECLARATION_SELECT + """
                 JOIN nutrition.assignment a ON a.patient_id=hd.patient_id
                 WHERE a.doctor_id=? AND a.status='TRACKING' AND a.ended_at IS NULL
-                ORDER BY hd.submitted_at
-                """, user.clinicianId()).stream().map(this::declarationResponse).toList();
+                """;
+        if ("OPEN".equals(normalizedStatus)) {
+            return jdbc.queryForList(doctorBase + " AND hd.status IN ('PENDING','NEEDS_INFORMATION') ORDER BY hd.submitted_at DESC", user.clinicianId())
+                    .stream().map(this::declarationResponse).toList();
+        }
+        if (normalizedStatus != null && !"ALL".equals(normalizedStatus)) {
+            return jdbc.queryForList(doctorBase + " AND hd.status = ? ORDER BY hd.submitted_at DESC", user.clinicianId(), normalizedStatus)
+                    .stream().map(this::declarationResponse).toList();
+        }
+        return jdbc.queryForList(doctorBase + " ORDER BY hd.submitted_at DESC", user.clinicianId())
+                .stream().map(this::declarationResponse).toList();
     }
 
     @PostMapping("/declarations/{id}/reviews")
@@ -122,6 +160,11 @@ public class ClinicalModuleController {
             throw bad("REPLY_REQUIRED", "Bắt buộc nhập phản hồi/lý do khi yêu cầu bổ sung hoặc từ chối");
         }
         Map<String, Object> declaration = declaration(id);
+        String currentStatus = (String) declaration.get("status");
+        if (!List.of("PENDING", "NEEDS_INFORMATION").contains(currentStatus) && !"INACTIVE".equals(result)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "DECLARATION_ALREADY_REVIEWED",
+                    "Khai báo này đã được xử lý trước đó");
+        }
         UUID patientId = (UUID) declaration.get("patient_id");
         if (user.role() == Role.DOCTOR) {
             Integer allowed = jdbc.queryForObject("""
@@ -135,11 +178,13 @@ public class ClinicalModuleController {
                 throw bad("INVALID_SEVERITY", "Mức độ dị ứng không hợp lệ");
             }
         }
+        UUID reviewId = UUID.randomUUID();
         jdbc.update("INSERT INTO nutrition.declaration_review(id,declaration_id,clinician_id,result,severity,patient_reply) VALUES (?,?,?,?,?,?)",
-                UUID.randomUUID(), id, user.clinicianId(), result, severity, r.reply() == null ? null : r.reply().trim());
+                reviewId, id, user.clinicianId(), result, severity, r.reply() == null ? null : r.reply().trim());
         jdbc.update("UPDATE nutrition.health_declaration SET status=?, severity=COALESCE(?,severity) WHERE id=?", result, severity, id);
+        outbox.enqueue(patientId, Channel.IN_APP, "DECLARATION_REVIEWED:" + id + ":" + reviewId, Source.WORKFLOW, id);
         if ("CONFIRMED".equals(result) && "ALLERGY".equals(declaration.get("kind"))) {
-            jdbc.update("""
+            List<UUID> createdReviewIds = jdbc.queryForList("""
                     INSERT INTO nutrition.food_safety_review(id,patient_id,declaration_id,day_id,plan_date,assignee_id)
                     SELECT gen_random_uuid(), hd.patient_id, hd.id, apd.day_id, apd.plan_date, ?
                     FROM nutrition.health_declaration hd
@@ -147,7 +192,18 @@ public class ClinicalModuleController {
                     JOIN nutrition.prescription_item pi ON pi.day_id=apd.day_id
                     JOIN nutrition.food_allergen fa ON fa.food_version_id=pi.food_version_id AND fa.allergen_id=hd.allergen_id
                     WHERE hd.id=?
-                    ON CONFLICT (declaration_id,day_id) DO NOTHING""", user.clinicianId(), id);
+                      AND apd.plan_date >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                    ON CONFLICT (declaration_id,day_id) DO NOTHING
+                    RETURNING id""", UUID.class, user.clinicianId(), id);
+            UUID targetDoctor = findActiveDoctorId(patientId);
+            if (targetDoctor == null) {
+                targetDoctor = user.clinicianId();
+            }
+            for (UUID fsrId : createdReviewIds) {
+                if (targetDoctor != null) {
+                    outbox.enqueue(targetDoctor, Channel.IN_APP, "SAFETY_REVIEW:" + fsrId, Source.SAFETY_REVIEW, fsrId);
+                }
+            }
         }
         return declarationResponse(jdbc.queryForMap(DECLARATION_SELECT + " WHERE hd.id=?", id));
     }
@@ -175,11 +231,19 @@ public class ClinicalModuleController {
     public SafetyReviewResponse resolve(@PathVariable UUID id, @Valid @RequestBody ResolveRequest r) {
         CurrentUser user = require(Role.DOCTOR, Role.HEAD_DOCTOR);
         int count = user.role() == Role.HEAD_DOCTOR
-                ? jdbc.update("UPDATE nutrition.food_safety_review SET state='CLOSED',resolved_at=now(),resolution=?,assignee_id=? WHERE id=?", r.resolution(), user.clinicianId(), id)
+                ? jdbc.update("UPDATE nutrition.food_safety_review SET state='CLOSED',resolved_at=now(),resolution=?,assignee_id=? WHERE id=? AND state <> 'CLOSED'", r.resolution(), user.clinicianId(), id)
                 : jdbc.update("""
                     UPDATE nutrition.food_safety_review fsr SET state='CLOSED',resolved_at=now(),resolution=?,assignee_id=?
-                    WHERE fsr.id=? AND EXISTS (SELECT 1 FROM nutrition.assignment a WHERE a.patient_id=fsr.patient_id AND a.doctor_id=? AND a.status='TRACKING')""", r.resolution(), user.clinicianId(), id, user.clinicianId());
-        if (count == 0) throw forbidden();
+                    WHERE fsr.id=? AND fsr.state <> 'CLOSED' AND EXISTS (SELECT 1 FROM nutrition.assignment a WHERE a.patient_id=fsr.patient_id AND a.doctor_id=? AND a.status='TRACKING')""", r.resolution(), user.clinicianId(), id, user.clinicianId());
+        if (count == 0) {
+            List<String> states = jdbc.queryForList(
+                    "SELECT state FROM nutrition.food_safety_review WHERE id=?", String.class, id);
+            if (!states.isEmpty() && "CLOSED".equals(states.get(0))) {
+                throw new BusinessException(HttpStatus.CONFLICT, "SAFETY_REVIEW_ALREADY_CLOSED",
+                        "Mục rà soát an toàn này đã được đóng trước đó");
+            }
+            throw forbidden();
+        }
         return safetyResponse(jdbc.queryForMap("""
                 SELECT fsr.id, fsr.patient_id, u.full_name AS patient_name, fsr.declaration_id,
                        fsr.day_id, fsr.plan_date, fsr.state, fsr.created_at, fsr.resolution
@@ -189,6 +253,20 @@ public class ClinicalModuleController {
                 """, id));
     }
 
+    private UUID findActiveDoctorId(UUID patientId) {
+        List<UUID> doctors = jdbc.queryForList("""
+                SELECT doctor_id FROM nutrition.assignment
+                WHERE patient_id = ? AND ended_at IS NULL
+                ORDER BY started_at DESC LIMIT 1
+                """, UUID.class, patientId);
+        return doctors.isEmpty() ? null : doctors.get(0);
+    }
+    private List<UUID> findActiveHeadDoctorIds() {
+        return jdbc.queryForList(
+                "SELECT id FROM nutrition.app_user WHERE role = 'HEAD_DOCTOR' AND status = 'ACTIVE'",
+                UUID.class
+        );
+    }
     private Map<String,Object> declaration(UUID id) { try { return jdbc.queryForMap("SELECT * FROM nutrition.health_declaration WHERE id=?", id); } catch (Exception e) { throw new BusinessException(HttpStatus.NOT_FOUND,"DECLARATION_NOT_FOUND","Không tìm thấy khai báo"); } }
     private DeclarationResponse declarationResponse(Map<String, Object> row) {
         String catalogName = row.get("condition_name") != null
