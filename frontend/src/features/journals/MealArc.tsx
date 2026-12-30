@@ -13,10 +13,11 @@ const stops = {
   EVENING_SNACK: { icon: Moon, caption: 'Phụ tối', x: 91, y: 69 },
 } satisfies Record<MealSlot, { icon: LucideIcon; caption: string; x: number; y: number }>
 
-export function MealArc({ selected, select, recorded }: {
+export function MealArc({ selected, select, recorded, draftSlots }: {
   selected: MealSlot
   select: (slot: MealSlot) => void
   recorded: ReadonlySet<MealSlot>
+  draftSlots?: ReadonlySet<MealSlot>
 }) {
   return (
     <div className="meal-arc" role="group" aria-label="Các bữa theo thời gian trong ngày">
@@ -30,12 +31,14 @@ export function MealArc({ selected, select, recorded }: {
       {MEAL_SLOTS.map(({ slot, label }) => {
         const { icon: Icon, caption, x, y } = stops[slot]
         const saved = recorded.has(slot)
+        const hasDraft = Boolean(draftSlots?.has(slot))
+        const stateLabel = saved ? (hasDraft ? 'Đã sửa nháp' : 'Đã ghi') : (hasDraft ? 'Đang soạn' : 'Chưa ghi')
         return (
           <button key={slot} type="button" className="meal-arc__stop"
             style={{ '--meal-x': `${x}%`, '--meal-y': `${y}%` } as CSSProperties}
             aria-pressed={slot === selected} aria-controls="meal-arc-detail"
-            aria-label={`${label} · ${saved ? 'Đã ghi' : 'Chưa ghi'}`} onClick={() => select(slot)}>
-            <span className="meal-arc__dial" data-recorded={saved || undefined}>
+            aria-label={`${label} · ${stateLabel}`} onClick={() => select(slot)}>
+            <span className="meal-arc__dial" data-recorded={(saved || hasDraft) || undefined}>
               <Icon size={19} aria-hidden="true" />
             </span>
             <span aria-hidden="true" className="meal-arc__caption">{caption}</span>

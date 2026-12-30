@@ -100,11 +100,12 @@
 .health-hydration__info output span { font-size: .9rem; font-weight: 650; }
 .health-hydration__info p { color: #d7f4f4; }
 .health-hydration svg { display: block; width: 100%; max-width: 11rem; height: auto; }
-.health-hydration__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
+.health-hydration__actions { grid-column: 1 / -1; display: grid; gap: .625rem; }
 .health-hydration__actions .button-primary { background: #adebf4; color: #0c3847; box-shadow: none; }
 .health-hydration__actions .button-primary:hover { background: #d5f8f9; }
-.health-hydration__actions .button-ghost { color: #eefaf3; }
-.health-hydration__actions .button-ghost:hover { background: #285b72; }
+.health-hydration__actions .button-ghost { color: #eefaf3; border: 1px solid rgba(238, 250, 243, 0.35); background: rgba(255, 255, 255, 0.1); }
+.health-hydration__actions .button-ghost:hover:not(:disabled) { background: rgba(238, 250, 243, 0.22); }
+.health-hydration__actions .button-ghost:disabled { color: #eefaf3; opacity: 0.65; }
 
 .health-energy {
   display: grid;

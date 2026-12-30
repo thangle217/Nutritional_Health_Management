@@ -11,7 +11,9 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,6 +49,18 @@ public class JournalStore {
                 rs.getObject("id", UUID.class),
                 rs.getObject("doctor_id", UUID.class),
                 rs.getString("status")), patientId);
+    }
+
+    public boolean isDateApprovedPaused(UUID patientId, LocalDate date) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM nutrition.tracking_pause
+                    WHERE patient_id = ?
+                      AND status = 'APPROVED'
+                      AND start_date <= ?
+                      AND end_date >= ?
+                )
+                """, Boolean.class, patientId, Date.valueOf(date), Date.valueOf(date)));
     }
 
     public Optional<AppliedDayTarget> findAppliedPrescriptionTarget(UUID patientId, LocalDate date) {
@@ -417,6 +431,110 @@ public class JournalStore {
         return count == null ? 0 : count;
     }
 
+    public List<JournalHeader> findJournalHeadersBetween(UUID patientId, LocalDate from, LocalDate to) {
+        return jdbc.query("""
+                SELECT patient_id, journal_date, applied_day_id, state, submitted_at
+                FROM nutrition.daily_journal
+                WHERE patient_id = ? AND journal_date BETWEEN ? AND ?
+                ORDER BY journal_date DESC
+                """, (rs, row) -> new JournalHeader(
+                rs.getObject("patient_id", UUID.class),
+                rs.getDate("journal_date").toLocalDate(),
+                rs.getObject("applied_day_id", UUID.class),
+                rs.getString("state"),
+                instant(rs, "submitted_at")), patientId, Date.valueOf(from), Date.valueOf(to));
+    }
+
+    public List<MealRangeRow> findMealsBetween(UUID patientId, LocalDate from, LocalDate to) {
+        return jdbc.query("""
+                SELECT journal_date, slot, outcome, recorded_at
+                FROM nutrition.journal_meal
+                WHERE patient_id = ? AND journal_date BETWEEN ? AND ?
+                ORDER BY journal_date DESC, slot
+                """, (rs, row) -> new MealRangeRow(
+                rs.getDate("journal_date").toLocalDate(),
+                MealSlot.valueOf(rs.getString("slot")),
+                rs.getString("outcome"),
+                instant(rs, "recorded_at")), patientId, Date.valueOf(from), Date.valueOf(to));
+    }
+
+    public List<ItemRangeRow> findItemsBetween(UUID patientId, LocalDate from, LocalDate to) {
+        return jdbc.query("""
+                SELECT journal_date, id, slot, food_version_id, food_name, quantity, unit,
+                       kcal, protein_g, carb_g, fat_g, sodium_mg
+                FROM nutrition.journal_item
+                WHERE patient_id = ? AND journal_date BETWEEN ? AND ?
+                ORDER BY journal_date DESC, slot, id
+                """, (rs, row) -> new ItemRangeRow(
+                rs.getDate("journal_date").toLocalDate(),
+                new JournalDtos.JournalItemView(
+                        rs.getObject("id", UUID.class),
+                        MealSlot.valueOf(rs.getString("slot")),
+                        rs.getObject("food_version_id", UUID.class),
+                        rs.getString("food_name"),
+                        rs.getBigDecimal("quantity"),
+                        rs.getString("unit"),
+                        rs.getBigDecimal("kcal"),
+                        rs.getBigDecimal("protein_g"),
+                        rs.getBigDecimal("carb_g"),
+                        rs.getBigDecimal("fat_g"),
+                        rs.getBigDecimal("sodium_mg"))), patientId, Date.valueOf(from), Date.valueOf(to));
+    }
+
+    public Map<LocalDate, DailySummaryTotals> findSummaryTotalsBetween(UUID patientId, LocalDate from, LocalDate to) {
+        Map<LocalDate, DailySummaryTotals> result = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT journal_date, total_kcal, protein_g, carb_g, fat_g, sodium_mg, COALESCE(water_ml, 0) AS water_ml
+                FROM nutrition.daily_nutrition_summary
+                WHERE patient_id = ? AND journal_date BETWEEN ? AND ?
+                """, (ResultSet rs) -> {
+            result.put(rs.getDate("journal_date").toLocalDate(), new DailySummaryTotals(
+                    rs.getBigDecimal("total_kcal"),
+                    rs.getBigDecimal("protein_g"),
+                    rs.getBigDecimal("carb_g"),
+                    rs.getBigDecimal("fat_g"),
+                    rs.getBigDecimal("sodium_mg"),
+                    rs.getInt("water_ml")));
+        }, patientId, Date.valueOf(from), Date.valueOf(to));
+        return result;
+    }
+
+    public Map<LocalDate, BigDecimal> findAppliedTargetsBetween(UUID patientId, LocalDate from, LocalDate to) {
+        Map<LocalDate, BigDecimal> result = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT apd.plan_date, pv.target_kcal
+                FROM nutrition.applied_prescription_day apd
+                JOIN nutrition.prescription_day pd ON pd.id = apd.day_id
+                JOIN nutrition.prescription_version pv ON pv.id = pd.version_id
+                WHERE apd.patient_id = ? AND apd.plan_date BETWEEN ? AND ?
+                """, (ResultSet rs) -> {
+            result.put(rs.getDate("plan_date").toLocalDate(), rs.getBigDecimal("target_kcal"));
+        }, patientId, Date.valueOf(from), Date.valueOf(to));
+        return result;
+    }
+
+    public Map<LocalDate, JournalDtos.CalorieAssessmentView> findLatestAssessmentsBetween(
+            UUID patientId, LocalDate from, LocalDate to) {
+        Map<LocalDate, JournalDtos.CalorieAssessmentView> result = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT DISTINCT ON (journal_date)
+                       journal_date, id, state, actual_kcal, target_kcal, deviation_percent, reason, assessed_at
+                FROM nutrition.calorie_assessment
+                WHERE patient_id = ? AND journal_date BETWEEN ? AND ?
+                ORDER BY journal_date DESC, assessed_at DESC, id DESC
+                """, (ResultSet rs) -> {
+            result.put(rs.getDate("journal_date").toLocalDate(), new JournalDtos.CalorieAssessmentView(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("state"),
+                    rs.getBigDecimal("actual_kcal"),
+                    rs.getBigDecimal("target_kcal"),
+                    rs.getBigDecimal("deviation_percent"),
+                    rs.getString("reason"),
+                    instant(rs, "assessed_at")));
+        }, patientId, Date.valueOf(from), Date.valueOf(to));
+        return result;
+    }
+
     private JournalDtos.CorrectionRequestView mapCorrectionRequest(ResultSet rs, int row) throws SQLException {
         return new JournalDtos.CorrectionRequestView(
                 rs.getObject("id", UUID.class),
@@ -482,6 +600,12 @@ public class JournalStore {
     }
 
     public record MealRow(MealSlot slot, String outcome, Instant recordedAt) {
+    }
+
+    public record MealRangeRow(LocalDate journalDate, MealSlot slot, String outcome, Instant recordedAt) {
+    }
+
+    public record ItemRangeRow(LocalDate journalDate, JournalDtos.JournalItemView item) {
     }
 
     public record DailySummaryTotals(

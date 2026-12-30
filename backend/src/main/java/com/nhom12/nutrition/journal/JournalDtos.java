@@ -138,7 +138,8 @@ public final class JournalDtos {
             List<MealView> meals,
             List<WaterEntryView> waterEntries,
             CalorieAssessmentView calorieAssessment,
-            List<RevisionView> revisions
+            List<RevisionView> revisions,
+            boolean pausedDay
     ) {
     }
 
@@ -163,6 +164,25 @@ public final class JournalDtos {
             UUID reviewedBy,
             Instant reviewedAt,
             String response
+    ) {
+    }
+
+    public record JournalHistoryDayView(
+            LocalDate journalDate,
+            String state,
+            Instant submittedAt,
+            boolean editable,
+            int mealsCount,
+            BigDecimal totalKcal,
+            BigDecimal targetKcal,
+            BigDecimal proteinG,
+            BigDecimal carbG,
+            BigDecimal fatG,
+            BigDecimal sodiumMg,
+            int totalWaterMl,
+            String calorieState,
+            BigDecimal deviationPercent,
+            List<MealView> meals
     ) {
     }
 

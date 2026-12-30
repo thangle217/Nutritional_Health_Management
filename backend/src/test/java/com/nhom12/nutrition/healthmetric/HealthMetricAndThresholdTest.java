@@ -67,14 +67,13 @@ class HealthMetricAndThresholdTest {
         UUID doctorId = UUID.randomUUID();
         UUID assignmentId = UUID.randomUUID();
 
-        when(store.hasActiveTrackingAssignment(patientId)).thenReturn(true);
+        when(store.findActiveAssignment(patientId)).thenReturn(Optional.of(new HealthMetricStore.ActiveAssignment(assignmentId, doctorId, "TRACKING")));
         when(store.insertMeasurement(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(measurementId);
         when(store.findApplicableRules(any(), any(), any(), any(), any())).thenReturn(List.of(
                 new ThresholdEvaluator.RuleCandidate(UUID.randomUUID(), "BP_RED", 1, null, null, null,
                         List.of(new ThresholdEvaluator.Clause("SYSTOLIC", "GE", new BigDecimal("140"))))));
         when(store.insertVitalAssessment(any(), any(), any(), any(), any())).thenReturn(assessmentId);
-        when(store.findActiveAssignment(patientId)).thenReturn(Optional.of(new HealthMetricStore.ActiveAssignment(assignmentId, doctorId)));
         when(store.createRedAlert(any(), any(), any(), any(), any())).thenReturn(alertId);
         doThrow(new RuntimeException("SMTP down")).when(store).queueRedAlertNotifications(doctorId, alertId);
         when(store.findMeasurementById(measurementId)).thenReturn(Optional.of(
