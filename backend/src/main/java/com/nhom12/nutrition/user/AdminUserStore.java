@@ -1,5 +1,6 @@
 package com.nhom12.nutrition.user;
 
+import com.nhom12.nutrition.shared.VietnameseSearchUtil;
 import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.auth.UserStatus;
 import java.sql.ResultSet;
@@ -260,15 +261,21 @@ public class AdminUserStore {
             params.add(status.name());
         }
         if (search != null && !search.isBlank()) {
-            String pattern = "%" + search.trim().toLowerCase() + "%";
+            String pattern = "%" + VietnameseSearchUtil.normalize(search) + "%";
             sql.append("""
                      AND (
-                        lower(u.full_name) LIKE ?
+                        %s LIKE ?
                         OR lower(u.email) LIKE ?
-                        OR lower(u.phone) LIKE ?
-                        OR (p.patient_code IS NOT NULL AND ('bn-' || lpad(p.patient_code::text, 6, '0')) LIKE ?)
+                        OR lower(COALESCE(u.phone, '')) LIKE ?
+                        OR (p.patient_code IS NOT NULL AND (
+                            ('bn-' || lpad(p.patient_code::text, 6, '0')) LIKE ?
+                            OR ('bn-' || p.patient_code::text) LIKE ?
+                            OR p.patient_code::text LIKE ?
+                        ))
                      )
-                    """);
+                    """.formatted(VietnameseSearchUtil.sqlNormalized("u.full_name")));
+            params.add(pattern);
+            params.add(pattern);
             params.add(pattern);
             params.add(pattern);
             params.add(pattern);

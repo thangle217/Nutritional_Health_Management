@@ -8,10 +8,16 @@ import org.springframework.stereotype.Component;
 public class TrackingPauseScheduler {
     private final TrackingPauseRepository pauses;
     private final TrackingPauseService service;
+    private final TrackingPauseLifecycleJob lifecycleJob;
 
-    public TrackingPauseScheduler(TrackingPauseRepository pauses, TrackingPauseService service) {
+    public TrackingPauseScheduler(
+            TrackingPauseRepository pauses,
+            TrackingPauseService service,
+            TrackingPauseLifecycleJob lifecycleJob
+    ) {
         this.pauses = pauses;
         this.service = service;
+        this.lifecycleJob = lifecycleJob;
     }
 
     @Scheduled(cron = "0 * * * * *", zone = "Asia/Ho_Chi_Minh")
@@ -20,5 +26,10 @@ public class TrackingPauseScheduler {
         for (var patientId : pauses.duePatients(today, null)) {
             service.activateDuePause(patientId);
         }
+    }
+
+    @Scheduled(cron = "0 5 0 * * *", zone = "Asia/Ho_Chi_Minh")
+    public void resumeExpiredPauses() {
+        lifecycleJob.resumeExpiredPauses(LocalDate.now(TrackingPauseService.VN_ZONE));
     }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -133,9 +133,30 @@ export function AdminUsersPage() {
 
   const [searchInput, setSearchInput] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
+  const searchTimerRef = useRef<number | null>(null)
   const [roleFilter, setRoleFilter] = useState<Role | ''>('')
   const [statusFilter, setStatusFilter] = useState<UserStatus | ''>('')
   const [page, setPage] = useState(0)
+
+  useEffect(() => () => {
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
+  }, [])
+
+  function scheduleSearch(value: string) {
+    setSearchInput(value)
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
+    searchTimerRef.current = window.setTimeout(() => {
+      setPage(0)
+      setSearchTerm(value.trim())
+    }, 300)
+  }
+
+  function applySearchNow(value: string) {
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
+    setSearchInput(value)
+    setPage(0)
+    setSearchTerm(value.trim())
+  }
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -470,11 +491,11 @@ export function AdminUsersPage() {
       {/* Filter Bar */}
       <section className="rounded-2xl border border-line bg-paper p-4 shadow-2xs">
         <form
+          noValidate
           className="grid gap-3 md:grid-cols-12"
           onSubmit={event => {
             event.preventDefault()
-            setPage(0)
-            setSearchTerm(searchInput.trim())
+            applySearchNow(searchInput)
           }}
         >
           <div className="form-field md:col-span-5">
@@ -489,10 +510,20 @@ export function AdminUsersPage() {
                 id="admin-user-search"
                 type="search"
                 value={searchInput}
-                onChange={event => setSearchInput(event.target.value)}
-                placeholder="Tìm tên, email, SĐT, mã BN…"
-                className="pl-10"
+                onChange={event => scheduleSearch(event.target.value)}
+                placeholder="Tên (không cần dấu), email, SĐT, BN-4…"
+                className="pr-9 pl-10"
               />
+              {searchInput && (
+                <button
+                  type="button"
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  onClick={() => applySearchNow('')}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-quiet transition-colors hover:bg-cream-soft hover:text-ink"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -545,11 +576,9 @@ export function AdminUsersPage() {
                 variant="outline"
                 aria-label="Đặt lại bộ lọc"
                 onClick={() => {
-                  setSearchInput('')
-                  setSearchTerm('')
+                  applySearchNow('')
                   setRoleFilter('')
                   setStatusFilter('')
-                  setPage(0)
                 }}
               >
                 <RefreshCw size={15} aria-hidden="true" />

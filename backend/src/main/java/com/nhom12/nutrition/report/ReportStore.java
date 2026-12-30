@@ -30,6 +30,13 @@ public class ReportStore {
                        u_pat.full_name AS patient_name,
                        COALESCE(u_doc.full_name, 'Chưa phân công') AS doctor_at_time,
                        dj.state,
+                       CASE WHEN EXISTS (
+                           SELECT 1 FROM nutrition.tracking_pause tp
+                           WHERE tp.patient_id = dj.patient_id
+                             AND tp.status = 'APPROVED'
+                             AND tp.start_date <= dj.journal_date
+                             AND tp.end_date >= dj.journal_date
+                       ) THEN 'Có' ELSE 'Không' END AS paused_day,
                        dns.total_kcal,
                        COALESCE(dns.water_ml, 0) AS water_ml
                 FROM nutrition.daily_journal dj

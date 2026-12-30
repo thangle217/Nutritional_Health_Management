@@ -68,6 +68,7 @@ export interface DailyJournalResponse {
     changedAt: string
     reason: string | null
   }[]
+  pausedDay?: boolean
 }
 
 export interface SubmitJournalResponse {
@@ -106,9 +107,40 @@ export interface TodaySummaryResponse {
   requiredVitalsCount: number
 }
 
+export interface JournalHistoryDayView {
+  journalDate: string
+  state: 'DRAFT' | 'SUBMITTED'
+  submittedAt: string | null
+  editable: boolean
+  mealsCount: number
+  totalKcal: number | null
+  targetKcal: number | null
+  proteinG: number | null
+  carbG: number | null
+  fatG: number | null
+  sodiumMg: number | null
+  totalWaterMl: number
+  calorieState: 'NOT_ASSESSED' | 'WITHIN_TARGET' | 'YELLOW'
+  deviationPercent: number | null
+  meals: {
+    slot: MealSlot
+    outcome: MealOutcome
+    recordedAt: string
+    items: (JournalItemInput & { id: string; slot: MealSlot })[]
+  }[]
+}
+
 export const journalApi = {
   getTodaySummary: () => apiClient<TodaySummaryResponse>('/food-journals/summary/today'),
   getByDate: (date: string) => apiClient<DailyJournalResponse>(`/food-journals/${date}`),
+  getHistory: (params?: { from?: string; to?: string; patientId?: string }) => {
+    const query = new URLSearchParams()
+    if (params?.from) query.set('from', params.from)
+    if (params?.to) query.set('to', params.to)
+    if (params?.patientId) query.set('patientId', params.patientId)
+    const qs = query.toString()
+    return apiClient<JournalHistoryDayView[]>(`/food-journals/history${qs ? `?${qs}` : ''}`)
+  },
   save: (date: string, body: { meals: MealInput[]; waterEntries: { quantityMl: number }[]; revisionReason?: string }) =>
     apiClient<DailyJournalResponse>(`/food-journals/${date}`, { method: 'PUT', body }),
   submit: (date: string, confirmMissingMeals: boolean) =>

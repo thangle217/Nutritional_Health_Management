@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, BarChart3, Bell, Calendar, ClipboardCheck, ClipboardList, FileText, LayoutDashboard, LogOut, MessageCircle, SlidersHorizontal, UserCheck, Utensils } from 'lucide-react'
+import { AlertTriangle, BarChart3, Bell, Calendar, ClipboardCheck, ClipboardList, FileText, LayoutDashboard, LogOut, MessageCircle, PauseCircle, SlidersHorizontal, UserCheck, Users, Utensils } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { Brand } from '@/components/Brand'
@@ -15,6 +15,8 @@ const headNav = [
   { to: '/head-doctor', label: 'Tổng quan', Icon: LayoutDashboard, end: true },
   { to: '/head-doctor/intake-queue', label: 'Tiếp nhận', Icon: ClipboardCheck, end: false },
   { to: '/head-doctor/assignments', label: 'Phân công', Icon: UserCheck, end: false },
+  { to: '/head-doctor/patients', label: 'Theo dõi bệnh nhân', Icon: Users, end: false },
+  { to: '/head-doctor/tracking-pauses', label: 'Tạm dừng theo dõi', Icon: PauseCircle, end: false },
   { to: '/head-doctor/appointments', label: 'Lịch khám', Icon: Calendar, end: false },
   { to: '/head-doctor/alerts', label: 'Cảnh báo', Icon: AlertTriangle, end: false },
   { to: '/head-doctor/catalog-reviews', label: 'Duyệt món', Icon: Utensils, end: false },

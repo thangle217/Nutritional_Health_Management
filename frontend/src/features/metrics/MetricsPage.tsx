@@ -171,6 +171,7 @@ export function MetricsPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
         <form
+          noValidate
           className="grid gap-4 rounded-2xl border border-line bg-paper p-5"
           onSubmit={(e) => {
             e.preventDefault()

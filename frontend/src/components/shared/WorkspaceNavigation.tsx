@@ -102,16 +102,18 @@ export function WorkspaceMenu({ label, links, className, icon: Icon = ChevronDow
   )
 }
 
-export function StaffNavigation({ label, links, groups }: {
+export function StaffNavigation({ label, links, groups, vertical = false }: {
   label: string
   links: readonly NavigationItem[]
   groups?: readonly NavigationGroup[]
+  vertical?: boolean
 }) {
-  const primary = links.length > 8 ? links.slice(0, 6) : links
-  const secondary = links.slice(primary.length)
+  const isVertical = Boolean(groups) || vertical
+  const primary = !isVertical && links.length > 8 ? links.slice(0, 6) : links
+  const secondary = isVertical ? [] : links.slice(primary.length)
 
   return (
-    <nav aria-label={label} className={`nc-staff-nav${groups ? ' nc-staff-nav--vertical' : ''}`}>
+    <nav aria-label={label} className={`nc-staff-nav${isVertical ? ' nc-staff-nav--vertical' : ''}`}>
       {groups ? (
         <div className="nc-staff-nav__groups">
           {groups.map((group) => (

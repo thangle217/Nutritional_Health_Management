@@ -41,7 +41,12 @@ public class HealthMetricService {
             throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Chỉ bệnh nhân được tự ghi nhận chỉ số sức khỏe");
         }
         UUID patientId = user.patientId();
-        if (!store.hasActiveTrackingAssignment(patientId)) {
+        HealthMetricStore.ActiveAssignment activeAssignment = store.findActiveAssignment(patientId).orElse(null);
+        if (activeAssignment != null && "PAUSED".equals(activeAssignment.status())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "ASSIGNMENT_PAUSED",
+                    "Ca theo dõi đang trong thời gian tạm dừng. Bạn không cần ghi sinh hiệu bắt buộc cho đến khi được phục hồi theo dõi.");
+        }
+        if (activeAssignment == null || !"TRACKING".equals(activeAssignment.status())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "PORTAL_LIMITED",
                     "Chức năng này chỉ mở khi hồ sơ tiếp nhận đã được duyệt và phân công bác sĩ theo dõi.");
         }
@@ -118,6 +123,23 @@ public class HealthMetricService {
         }
         int boundedDays = Math.max(7, Math.min(days, 90));
         UUID patientId = user.patientId();
+        return new VitalDtos.ProgressResponse(
+                patientId,
+                MEDICAL_DISCLAIMER,
+                store.listWeightSeries(patientId, boundedDays),
+                store.listBpSeries(patientId, boundedDays),
+                store.listGlucoseSeries(patientId, boundedDays),
+                store.listNutritionSeries(patientId, boundedDays)
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public VitalDtos.ProgressResponse getPatientProgress(CurrentUser user, UUID requestedPatientId, int days) {
+        if (user.role() != Role.DOCTOR && user.role() != Role.HEAD_DOCTOR) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Chỉ bác sĩ hoặc trưởng khoa được xem tiến trình bệnh nhân");
+        }
+        UUID patientId = resolveReadablePatient(user, requestedPatientId);
+        int boundedDays = Math.max(7, Math.min(days, 90));
         return new VitalDtos.ProgressResponse(
                 patientId,
                 MEDICAL_DISCLAIMER,

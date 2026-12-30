@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useDeferredValue, useLayoutEffect, useRef, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { ArrowLeft, Bean, ChevronRight, Droplet, Flame, Search, Utensils, Wheat, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { CatalogPhoto } from '@/components/shared/CatalogPhoto'
@@ -21,8 +21,10 @@ type Food = {
   kcal: number | null
   proteinG: number | null
   carbG: number | null
+  sugarG: number | null
   fatG: number | null
   sodiumMg: number | null
+  imageUrl?: string | null
   status: keyof typeof versionStates
   foodStatus: keyof typeof availabilityStates
 }
@@ -46,9 +48,13 @@ function serving(food: Food) {
   return `${count.format(food.baseQuantity)} ${food.baseUnit.toLowerCase()}`
 }
 
+function resolveFoodImage(food: Food) {
+  return food.imageUrl || foodPhoto(food.foodId)
+}
+
 function FoodPhoto({ food, eager = false }: { food: Food; eager?: boolean }) {
   return (
-    <CatalogPhoto src={foodPhoto(food.foodId)} eager={eager} fallback={
+    <CatalogPhoto src={resolveFoodImage(food)} eager={eager} fallback={
       <span className="food-photo-empty"><Utensils size={25} aria-hidden="true" /> Chưa có ảnh</span>
     } />
   )
@@ -71,7 +77,7 @@ function FoodDetail({ food, groupName, headingRef }: { food: Food; groupName?: s
     <article className="food-detail" aria-labelledby="food-detail-title">
       <div className="food-detail__photo">
         <FoodPhoto food={food} eager />
-        {foodPhoto(food.foodId) && <small>Ảnh minh họa</small>}
+        {resolveFoodImage(food) && <small>Ảnh minh họa</small>}
       </div>
       <div className="food-detail__body">
         <header className="food-detail__heading">
@@ -96,6 +102,10 @@ function FoodDetail({ food, groupName, headingRef }: { food: Food; groupName?: s
               <dd><NutritionValue value={food.kcal} unit="kcal" /></dd>
             </div>
             <div>
+              <dt>Đường</dt>
+              <dd><NutritionValue value={food.sugarG} unit="g" /></dd>
+            </div>
+            <div>
               <dt>Natri</dt>
               <dd><NutritionValue value={food.sodiumMg} unit="mg" /></dd>
             </div>
@@ -118,12 +128,36 @@ export function PatientFoodCatalog() {
   const navigate = useNavigate()
   const detailHeading = useRef<HTMLHeadingElement>(null)
   const catalogHeading = useRef<HTMLHeadingElement>(null)
-  const searchInput = useRef<HTMLInputElement>(null)
   const lastOpenedFood = useRef<string>(null)
-  const search = params.get('q') ?? ''
-  const term = useDeferredValue(search.trim())
+  const urlSearch = params.get('q') ?? ''
+  const [searchInput, setSearchInput] = useState(urlSearch)
+  const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch)
+  const searchTimerRef = useRef<number | null>(null)
+  if (urlSearch !== prevUrlSearch) {
+    setPrevUrlSearch(urlSearch)
+    setSearchInput(urlSearch)
+  }
+  const term = urlSearch.trim()
   const groupId = params.get('groupId') ?? ''
   const foodId = params.get('food')
+
+  useEffect(() => () => {
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
+  }, [])
+
+  function scheduleSearch(value: string) {
+    setSearchInput(value)
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
+    searchTimerRef.current = window.setTimeout(() => {
+      changeFilter('q', value.trim())
+    }, 300)
+  }
+
+  function clearSearch() {
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
+    setSearchInput('')
+    changeFilter('q', '')
+  }
   const groups = useQuery({ queryKey: ['food-groups', 'PATIENT'], queryFn: () => apiClient<Group[]>('/food-groups') })
   const foods = useQuery({
     queryKey: ['foods', term, 'PUBLISHED', groupId],
@@ -157,18 +191,12 @@ export function PatientFoodCatalog() {
   }, [detailLoading, foodId])
 
   function changeFilter(key: 'q' | 'groupId', value: string) {
-    const next = new URLSearchParams(params)
-    if (value) next.set(key, value)
-    else next.delete(key)
-    setParams(next, { replace: true, preventScrollReset: true })
-  }
-
-  function resetFilters() {
-    const next = new URLSearchParams(params)
-    next.delete('q')
-    next.delete('groupId')
-    setParams(next, { replace: true, preventScrollReset: true })
-    searchInput.current?.focus()
+    setParams(prev => {
+      const next = new URLSearchParams(prev)
+      if (value) next.set(key, value)
+      else next.delete(key)
+      return next
+    }, { replace: true, preventScrollReset: true })
   }
 
   function returnToCatalog() {
@@ -208,49 +236,42 @@ export function PatientFoodCatalog() {
       <div className="food-catalog__filters">
         <h1 ref={catalogHeading} tabIndex={-1}>Danh mục món ăn</h1>
         <div className="food-catalog__search-row">
-          <div className="food-catalog__search">
+          <label className="food-catalog__search relative">
             <Search size={19} aria-hidden="true" />
-            <label className="sr-only" htmlFor="food-catalog-search">Tìm món ăn</label>
-            <input ref={searchInput} id="food-catalog-search" type="search" placeholder="Tìm món ăn" value={search}
-              onChange={(event) => changeFilter('q', event.target.value)} />
-            {search && (
-              <button type="button" aria-label="Xóa từ khóa" onClick={() => {
-                changeFilter('q', '')
-                searchInput.current?.focus()
-              }}><X size={17} aria-hidden="true" /></button>
+            <span className="sr-only">Tìm món ăn</span>
+            <input
+              type="search"
+              placeholder="VD: com gao, pho ga, ca hoi..."
+              value={searchInput}
+              onChange={(event) => scheduleSearch(event.target.value)}
+            />
+            {searchInput && (
+              <button
+                type="button"
+                aria-label="Xóa từ khóa tìm kiếm"
+                onClick={clearSearch}
+                className="mr-1 rounded-full p-1 text-quiet transition-colors hover:bg-cream-soft hover:text-ink"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
             )}
-          </div>
+          </label>
         </div>
         {activeGroups.length > 0 && (
-          <>
-            <div className="food-catalog__group-picker">
-              <label htmlFor="food-catalog-group">Nhóm thực phẩm</label>
-              <select id="food-catalog-group" value={groupId} onChange={(event) => changeFilter('groupId', event.target.value)}>
-                <option value="">Tất cả nhóm</option>
-                {groupId && !activeGroups.some((group) => group.id === groupId) && (
-                  <option value={groupId}>{groupNames.get(groupId) ?? 'Nhóm không còn hoạt động'}</option>
-                )}
-                {activeGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-              </select>
-            </div>
-            <div className="food-catalog__groups" role="group" aria-label="Nhóm thực phẩm">
-              <button type="button" aria-pressed={!groupId} onClick={() => changeFilter('groupId', '')}>Tất cả</button>
-              {activeGroups.map((group) => (
-                <button key={group.id} type="button" aria-pressed={groupId === group.id}
-                  onClick={() => changeFilter('groupId', group.id)}>{group.name}</button>
-              ))}
-            </div>
-          </>
+          <div className="food-catalog__groups" role="group" aria-label="Nhóm thực phẩm">
+            <button type="button" aria-pressed={!groupId} onClick={() => changeFilter('groupId', '')}>Tất cả</button>
+            {activeGroups.map((group) => (
+              <button key={group.id} type="button" aria-pressed={groupId === group.id}
+                onClick={() => changeFilter('groupId', group.id)}>{group.name}</button>
+            ))}
+          </div>
         )}
       </div>
       {groups.error && <ErrorState message="Chưa tải được nhóm thực phẩm." onRetry={() => void groups.refetch()} />}
       {foods.isPending && <LoadingState />}
       {errorView}
       {!foods.error && !foods.isPlaceholderData && foods.data?.length === 0 && (
-        <div className="food-catalog__empty">
-          <EmptyState message={term || groupId ? 'Không tìm thấy món phù hợp với bộ lọc.' : 'Chưa có món nào ở trạng thái này.'} />
-          {(term || groupId) && <Button type="button" variant="outline" onClick={resetFilters}>Xóa bộ lọc</Button>}
-        </div>
+        <EmptyState message={term || groupId ? 'Không tìm thấy món phù hợp với bộ lọc.' : 'Chưa có món nào ở trạng thái này.'} />
       )}
       {rows.length > 0 && (
         <section className="food-results" aria-labelledby="food-results-title" aria-busy={foods.isFetching}>
@@ -273,13 +294,6 @@ export function PatientFoodCatalog() {
                     <span className="food-catalog-card__copy">
                       <strong>{food.name}</strong>
                       <span className="food-catalog-card__serving">Khẩu phần {serving(food)}</span>
-                      {macros.some(({ key }) => food[key] != null) && (
-                        <span className="food-catalog-card__macros">
-                          {macros.map(({ key, name }) => food[key] == null ? null : (
-                            <span key={key}>{name} <strong>{count.format(food[key])} g</strong></span>
-                          ))}
-                        </span>
-                      )}
                       <FoodStatus food={food} />
                     </span>
                     <ChevronRight className="food-catalog-card__arrow" size={18} aria-hidden="true" />

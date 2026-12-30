@@ -62,8 +62,10 @@ class GlobalExceptionHandlerTest {
         }
 
         @GetMapping("/pg")
-        String pgError(@RequestParam("state") String state) {
-            SQLException sqlEx = new SQLException("SELECT sensitive FROM nutrition.app_user WHERE secret='x'", state);
+        String pgError(@RequestParam("state") String state,
+                       @RequestParam(value = "msg", required = false) String msg) {
+            String message = msg != null ? msg : "SELECT sensitive FROM nutrition.app_user WHERE secret='x'";
+            SQLException sqlEx = new SQLException(message, state);
             throw new DataIntegrityViolationException("constraint failed", sqlEx);
         }
 
@@ -91,7 +93,43 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value(containsString("email:")))
                 .andExpect(jsonPath("$.fieldErrors.email").isNotEmpty());
+    }
+
+    @Test
+    @WithMockUser
+    void specificConstraintMessagesAreReturnedWithoutLeakingSql() throws Exception {
+        mockMvc.perform(get("/api/test/errors/pg")
+                        .param("state", "23503")
+                        .param("msg", "insert or update on table \"notification\" violates foreign key constraint \"notification_appointment_id_fkey\""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("lịch khám")))
+                .andExpect(content().string(not(containsString("SELECT"))));
+
+        mockMvc.perform(get("/api/test/errors/pg")
+                        .param("state", "23503")
+                        .param("msg", "violates foreign key constraint \"custom_unknown_fkey\""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("custom_unknown_fkey")));
+
+        mockMvc.perform(get("/api/test/errors/pg")
+                        .param("state", "23502")
+                        .param("msg", "null value in column \"reason\" violates not-null constraint"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Thiếu thông tin bắt buộc: Lý do."));
+
+        mockMvc.perform(get("/api/test/errors/pg")
+                        .param("state", "23514")
+                        .param("msg", "new row violates check constraint \"tracking_pause_check\""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Ngày kết thúc tạm dừng phải lớn hơn hoặc bằng ngày bắt đầu."));
+
+        mockMvc.perform(get("/api/test/errors/pg")
+                        .param("state", "23505")
+                        .param("msg", "duplicate key value violates unique constraint \"app_user_email_key\""))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Email này đã được đăng ký cho tài khoản khác."));
     }
 
     @Test

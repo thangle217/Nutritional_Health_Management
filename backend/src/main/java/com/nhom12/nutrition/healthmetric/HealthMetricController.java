@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -44,5 +45,13 @@ public class HealthMetricController {
     @PreAuthorize("hasRole('PATIENT')")
     public VitalDtos.ProgressResponse myProgress(@RequestParam(defaultValue = "30") int days) {
         return service.getMyProgress(SecurityContextHelper.requireCurrentUser(), days);
+    }
+
+    @GetMapping("/patients/{patientId}/progress")
+    @PreAuthorize("hasAnyRole('DOCTOR', 'HEAD_DOCTOR')")
+    public VitalDtos.ProgressResponse patientProgress(
+            @PathVariable UUID patientId,
+            @RequestParam(defaultValue = "30") int days) {
+        return service.getPatientProgress(SecurityContextHelper.requireCurrentUser(), patientId, days);
     }
 }

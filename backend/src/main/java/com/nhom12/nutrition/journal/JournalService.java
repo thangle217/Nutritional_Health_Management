@@ -1,10 +1,14 @@
 package com.nhom12.nutrition.journal;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nhom12.nutrition.auth.CurrentUser;
 import com.nhom12.nutrition.auth.Role;
+import com.nhom12.nutrition.communication.NotificationOutboxService;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.mealplan.MealSlot;
 import com.nhom12.nutrition.shared.error.BusinessException;
 import java.math.BigDecimal;
@@ -13,11 +17,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -29,16 +36,22 @@ public class JournalService {
 
     private final JournalStore store;
     private final ObjectMapper mapper;
+    private final NotificationOutboxService notificationOutboxService;
     private final Clock clock;
 
     @Autowired
-    public JournalService(JournalStore store, ObjectMapper mapper) {
-        this(store, mapper, Clock.systemUTC());
+    public JournalService(JournalStore store, ObjectMapper mapper, NotificationOutboxService notificationOutboxService) {
+        this(store, mapper, notificationOutboxService, Clock.systemUTC());
     }
 
     JournalService(JournalStore store, ObjectMapper mapper, Clock clock) {
+        this(store, mapper, null, clock);
+    }
+
+    JournalService(JournalStore store, ObjectMapper mapper, NotificationOutboxService notificationOutboxService, Clock clock) {
         this.store = store;
         this.mapper = mapper;
+        this.notificationOutboxService = notificationOutboxService;
         this.clock = clock;
     }
 
@@ -46,6 +59,82 @@ public class JournalService {
     public JournalDtos.DailyJournalResponse getJournal(CurrentUser user, LocalDate date, UUID requestedPatientId) {
         UUID patientId = resolveTargetPatient(user, requestedPatientId, false);
         return buildJournalView(patientId, date);
+    }
+
+    @Transactional(readOnly = true)
+    public List<JournalDtos.JournalHistoryDayView> getHistory(CurrentUser user, LocalDate from, LocalDate to,
+                                                              UUID requestedPatientId) {
+        UUID patientId = resolveTargetPatient(user, requestedPatientId, false);
+        LocalDate today = LocalDate.now(clock.withZone(CalorieEvaluator.VIETNAM_ZONE));
+        LocalDate effectiveTo = to != null ? to : today;
+        LocalDate effectiveFrom = from != null ? from : effectiveTo.minusDays(29);
+        if (effectiveFrom.isAfter(effectiveTo)) {
+            LocalDate tmp = effectiveFrom;
+            effectiveFrom = effectiveTo;
+            effectiveTo = tmp;
+        }
+        if (effectiveFrom.plusDays(180).isBefore(effectiveTo)) {
+            effectiveFrom = effectiveTo.minusDays(180);
+        }
+
+        List<JournalStore.JournalHeader> headers = store.findJournalHeadersBetween(patientId, effectiveFrom, effectiveTo);
+        List<JournalStore.MealRangeRow> meals = store.findMealsBetween(patientId, effectiveFrom, effectiveTo);
+        List<JournalStore.ItemRangeRow> items = store.findItemsBetween(patientId, effectiveFrom, effectiveTo);
+        Map<LocalDate, JournalStore.DailySummaryTotals> totalsMap = store.findSummaryTotalsBetween(patientId, effectiveFrom, effectiveTo);
+        Map<LocalDate, BigDecimal> targetMap = store.findAppliedTargetsBetween(patientId, effectiveFrom, effectiveTo);
+        Map<LocalDate, JournalDtos.CalorieAssessmentView> assessmentsMap = store.findLatestAssessmentsBetween(patientId, effectiveFrom, effectiveTo);
+
+        Map<LocalDate, JournalStore.JournalHeader> headerByDate = new LinkedHashMap<>();
+        Set<LocalDate> dates = new TreeSet<>(Comparator.reverseOrder());
+        for (JournalStore.JournalHeader h : headers) {
+            headerByDate.put(h.journalDate(), h);
+            dates.add(h.journalDate());
+        }
+        Map<LocalDate, List<JournalStore.MealRangeRow>> mealsByDate = new LinkedHashMap<>();
+        for (JournalStore.MealRangeRow m : meals) {
+            mealsByDate.computeIfAbsent(m.journalDate(), k -> new ArrayList<>()).add(m);
+            dates.add(m.journalDate());
+        }
+        Map<LocalDate, Map<MealSlot, List<JournalDtos.JournalItemView>>> itemsByDateSlot = new LinkedHashMap<>();
+        for (JournalStore.ItemRangeRow row : items) {
+            itemsByDateSlot
+                    .computeIfAbsent(row.journalDate(), k -> new EnumMap<>(MealSlot.class))
+                    .computeIfAbsent(row.item().slot(), k -> new ArrayList<>())
+                    .add(row.item());
+            dates.add(row.journalDate());
+        }
+
+        Instant now = clock.instant();
+        List<JournalDtos.JournalHistoryDayView> result = new ArrayList<>();
+        for (LocalDate d : dates) {
+            JournalStore.JournalHeader h = headerByDate.get(d);
+            List<JournalStore.MealRangeRow> dayMeals = mealsByDate.getOrDefault(d, List.of());
+            Map<MealSlot, List<JournalDtos.JournalItemView>> slotItems = itemsByDateSlot.getOrDefault(d, Map.of());
+            List<JournalDtos.MealView> mealViews = dayMeals.stream()
+                    .map(m -> new JournalDtos.MealView(
+                            m.slot(), m.outcome(), m.recordedAt(), slotItems.getOrDefault(m.slot(), List.of())))
+                    .toList();
+            JournalStore.DailySummaryTotals t = totalsMap.get(d);
+            JournalDtos.CalorieAssessmentView a = assessmentsMap.get(d);
+            result.add(new JournalDtos.JournalHistoryDayView(
+                    d,
+                    h != null ? h.state() : "DRAFT",
+                    h != null ? h.submittedAt() : null,
+                    CalorieEvaluator.isWithinEditWindow(d, now),
+                    mealViews.size(),
+                    t != null ? t.totalKcal() : null,
+                    targetMap.get(d),
+                    t != null ? t.proteinG() : null,
+                    t != null ? t.carbG() : null,
+                    t != null ? t.fatG() : null,
+                    t != null ? t.sodiumMg() : null,
+                    t != null ? t.waterMl() : 0,
+                    a != null ? a.state() : "NOT_ASSESSED",
+                    a != null ? a.deviationPercent() : null,
+                    mealViews
+            ));
+        }
+        return result;
     }
 
     @Transactional
@@ -140,6 +229,8 @@ public class JournalService {
                     "Nhật ký vẫn còn trong hạn 48 giờ tự chỉnh sửa. Bạn có thể sửa trực tiếp mà không cần gửi yêu cầu hiệu chỉnh.");
         }
         UUID id = store.insertCorrectionRequest(patientId, date, request.patientReason().trim(), request.proposedChange());
+        store.findActiveAssignment(patientId)
+                .ifPresent(assignment -> notifyWorkflow(assignment.doctorId(), "CORRECTION_REQUESTED:" + id, id));
         return store.findCorrectionRequestById(id).orElseThrow();
     }
 
@@ -184,19 +275,136 @@ public class JournalService {
 
         if ("APPROVED".equals(request.decision())) {
             JsonNode before = snapshotSummary(existing.patientId(), existing.journalDate());
-            store.ensureJournalExists(existing.patientId(), existing.journalDate(), null);
+            JournalStore.AppliedDayTarget target = store.findAppliedPrescriptionTarget(
+                    existing.patientId(), existing.journalDate()).orElse(null);
+            store.ensureJournalExists(existing.patientId(), existing.journalDate(), target != null ? target.dayId() : null);
+            boolean appliedStructured = applyProposedChange(
+                    existing.patientId(), existing.journalDate(), existing.proposedChange());
+            JsonNode afterNode = appliedStructured
+                    ? snapshotSummary(existing.patientId(), existing.journalDate())
+                    : existing.proposedChange();
             store.insertRevision(
                     existing.patientId(),
                     existing.journalDate(),
                     user.userId(),
                     "Duyệt hiệu chỉnh sau 48h: " + request.response().trim(),
                     before,
-                    existing.proposedChange()
+                    afterNode
             );
             evaluateAndUpsertCalorieAlert(existing.patientId(), existing.journalDate(), user.userId(), now);
         }
 
+        String decisionEventKey = "CORRECTION_" + request.decision() + ":" + requestId;
+        notifyWorkflow(existing.patientId(), decisionEventKey, requestId);
+        if (user.role() == Role.HEAD_DOCTOR) {
+            store.findActiveAssignment(existing.patientId())
+                    .filter(assignment -> !assignment.doctorId().equals(user.clinicianId()))
+                    .ifPresent(assignment -> notifyWorkflow(assignment.doctorId(), decisionEventKey, requestId));
+        }
+
         return store.findCorrectionRequestById(requestId).orElseThrow();
+    }
+
+    private boolean applyProposedChange(UUID patientId, LocalDate journalDate, JsonNode proposedChange) {
+        if (proposedChange == null || !proposedChange.isObject()) {
+            return false;
+        }
+        boolean applied = false;
+
+        if (proposedChange.has("meals") && proposedChange.get("meals").isArray()) {
+            List<JournalDtos.MealInput> meals = mapper.convertValue(
+                    proposedChange.get("meals"), new TypeReference<List<JournalDtos.MealInput>>() {});
+            store.replaceMealsAndItems(patientId, journalDate, prepareMeals(meals));
+            applied = true;
+        } else if (proposedChange.has("addMealItem") && proposedChange.get("addMealItem").isObject()) {
+            JsonNode itemNode = proposedChange.get("addMealItem");
+            String slotRaw = itemNode.path("slot").asText("").trim();
+            String foodName = itemNode.path("foodName").asText("").trim();
+            BigDecimal quantity = itemNode.hasNonNull("quantity") ? itemNode.get("quantity").decimalValue() : null;
+            String unit = itemNode.path("unit").asText("phần").trim();
+            if (slotRaw.isEmpty() || foodName.isEmpty() || quantity == null || quantity.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_CORRECTION_ITEM",
+                        "Món ăn đề xuất bổ sung thiếu khung bữa, tên món hoặc số lượng hợp lệ (> 0)");
+            }
+            MealSlot slot;
+            try {
+                slot = MealSlot.valueOf(slotRaw);
+            } catch (IllegalArgumentException ex) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_MEAL_SLOT",
+                        "Khung bữa không hợp lệ: " + slotRaw);
+            }
+            BigDecimal kcal = itemNode.hasNonNull("kcal") ? itemNode.get("kcal").decimalValue() : null;
+            BigDecimal proteinG = itemNode.hasNonNull("proteinG") ? itemNode.get("proteinG").decimalValue() : null;
+            BigDecimal carbG = itemNode.hasNonNull("carbG") ? itemNode.get("carbG").decimalValue() : null;
+            BigDecimal fatG = itemNode.hasNonNull("fatG") ? itemNode.get("fatG").decimalValue() : null;
+            BigDecimal sodiumMg = itemNode.hasNonNull("sodiumMg") ? itemNode.get("sodiumMg").decimalValue() : null;
+            UUID foodVersionId = null;
+            if (itemNode.hasNonNull("foodVersionId") && !itemNode.get("foodVersionId").asText().isBlank()) {
+                foodVersionId = UUID.fromString(itemNode.get("foodVersionId").asText().trim());
+            }
+            JournalDtos.JournalItemInput addedItem = new JournalDtos.JournalItemInput(
+                    foodVersionId, foodName, quantity, unit.isEmpty() ? "phần" : unit,
+                    kcal, proteinG, carbG, fatG, sodiumMg);
+
+            List<JournalStore.MealRow> existingMeals = store.findMeals(patientId, journalDate);
+            List<JournalDtos.JournalItemView> existingItems = store.findItems(patientId, journalDate);
+            Map<MealSlot, List<JournalDtos.JournalItemInput>> itemsBySlot = new EnumMap<>(MealSlot.class);
+            for (JournalDtos.JournalItemView it : existingItems) {
+                itemsBySlot.computeIfAbsent(it.slot(), k -> new ArrayList<>()).add(
+                        new JournalDtos.JournalItemInput(
+                                it.foodVersionId(), it.foodName(), it.quantity(), it.unit(),
+                                it.kcal(), it.proteinG(), it.carbG(), it.fatG(), it.sodiumMg()));
+            }
+            List<JournalDtos.MealInput> rebuilt = new ArrayList<>();
+            boolean matchedSlot = false;
+            for (JournalStore.MealRow m : existingMeals) {
+                List<JournalDtos.JournalItemInput> slotItems = new ArrayList<>(
+                        itemsBySlot.getOrDefault(m.slot(), List.of()));
+                String outcome = m.outcome();
+                if (m.slot() == slot) {
+                    slotItems.add(addedItem);
+                    if ("SKIPPED".equals(outcome)) {
+                        outcome = "DIFFERENT";
+                    }
+                    matchedSlot = true;
+                }
+                rebuilt.add(new JournalDtos.MealInput(m.slot(), outcome, slotItems));
+            }
+            if (!matchedSlot) {
+                rebuilt.add(new JournalDtos.MealInput(slot, "DIFFERENT", List.of(addedItem)));
+            }
+            store.replaceMealsAndItems(patientId, journalDate, prepareMeals(rebuilt));
+            applied = true;
+        }
+
+        if (proposedChange.has("waterEntries") && proposedChange.get("waterEntries").isArray()) {
+            List<Integer> waterList = new ArrayList<>();
+            for (JsonNode entry : proposedChange.get("waterEntries")) {
+                int ml = entry.isNumber() ? entry.asInt(0) : entry.path("quantityMl").asInt(0);
+                if (ml > 0) {
+                    waterList.add(ml);
+                }
+            }
+            store.replaceWaterEntries(patientId, journalDate, waterList);
+            applied = true;
+        } else if (proposedChange.has("addWaterMl") && proposedChange.get("addWaterMl").asInt(0) > 0) {
+            int addMl = proposedChange.get("addWaterMl").asInt(0);
+            List<Integer> updated = new ArrayList<>();
+            for (JournalDtos.WaterEntryView w : store.findWaterEntries(patientId, journalDate)) {
+                updated.add(w.quantityMl());
+            }
+            updated.add(addMl);
+            store.replaceWaterEntries(patientId, journalDate, updated);
+            applied = true;
+        }
+
+        return applied;
+    }
+
+    private void notifyWorkflow(UUID recipientId, String eventKey, UUID sourceId) {
+        if (notificationOutboxService != null && recipientId != null && sourceId != null) {
+            notificationOutboxService.enqueue(recipientId, Channel.IN_APP, eventKey, Source.WORKFLOW, sourceId);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -351,7 +559,8 @@ public class JournalService {
                 meals,
                 waterEntries,
                 assessment,
-                revisions
+                revisions,
+                store.isDateApprovedPaused(patientId, date)
         );
     }
 
@@ -398,6 +607,10 @@ public class JournalService {
     private UUID requireTrackingPatient(CurrentUser user) {
         UUID patientId = requirePatientSelf(user);
         JournalStore.ActiveAssignment assignment = store.findActiveAssignment(patientId).orElse(null);
+        if (assignment != null && "PAUSED".equals(assignment.status())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "ASSIGNMENT_PAUSED",
+                    "Ca theo dõi đang trong thời gian tạm dừng. Bạn không cần ghi hay nộp nhật ký cho đến khi được phục hồi theo dõi.");
+        }
         if (assignment == null || !"TRACKING".equals(assignment.status())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "PORTAL_LIMITED",
                     "Chức năng này chỉ mở khi hồ sơ tiếp nhận đã được duyệt và phân công bác sĩ theo dõi.");

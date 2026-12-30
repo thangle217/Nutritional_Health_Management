@@ -86,5 +86,6 @@ class FollowUpJobIdempotencyTest {
 
         assertThat(run1.eventsCreated()).isEqualTo(1);
         assertThat(run2.eventsCreated()).isZero();
+        verify(store, org.mockito.Mockito.times(2)).expireOverduePrescriptions(LocalDate.of(2026, 12, 10));
     }
 }

@@ -128,6 +128,47 @@
 .appointment-avatar .doctor-portrait-empty svg { width: 1.6rem; height: 1.6rem; }
 .appointment-selected { justify-content: space-between; flex-wrap: wrap; padding: .75rem; border: 1px solid #cfddce; border-radius: .75rem; background: #edf3e9; }
 
+.appointment-slot-card {
+  display: grid;
+  align-content: start;
+  gap: .75rem;
+  min-width: 0;
+  padding: .9rem;
+  border: 1px solid #ded6c5;
+  border-radius: .85rem;
+  background: #f6f2e8;
+}
+
+.slot-pill {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  padding: .35rem .75rem;
+  border: 1px solid #cfc8b6;
+  border-radius: 999px;
+  background: #faf6ee;
+  color: #1c3a34;
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  cursor: pointer;
+}
+.slot-pill:hover {
+  border-color: #1e5f54;
+  background: #edf3e9;
+}
+.slot-pill[aria-pressed='true'] {
+  border-color: #1e5f54;
+  background: #1e5f54;
+  color: #faf6ee;
+}
+.slot-pill:focus-visible {
+  outline: 2px solid #1e5f54;
+  outline-offset: 2px;
+}
+
 @media (max-width: 39rem) {
   .appointment-filters { grid-template-columns: minmax(0, 1fr); }
   .doctor-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }

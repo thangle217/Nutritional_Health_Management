@@ -46,6 +46,18 @@ class MigrationFilesConsistencyTest {
                 canonicalDir.resolve("006_seed_rich_demo_scenarios.sql"),
                 resourcesDir.resolve("db/seed/V6__rich_demo_scenarios_seed.sql")
         );
+        assertSynced(
+                canonicalDir.resolve("007_food_image_and_vietnamese_catalog_seed.sql"),
+                resourcesDir.resolve("db/migration/V7__food_image_and_vietnamese_catalog_seed.sql")
+        );
+        assertSynced(
+                canonicalDir.resolve("008_fix_canh_bi_dao_sugar_and_sodium.sql"),
+                resourcesDir.resolve("db/migration/V8__fix_canh_bi_dao_sugar_and_sodium.sql")
+        );
+        assertSynced(
+                canonicalDir.resolve("009_fix_stop_early_release_applied_days.sql"),
+                resourcesDir.resolve("db/migration/V9__fix_stop_early_release_applied_days.sql")
+        );
     }
 
     @Test

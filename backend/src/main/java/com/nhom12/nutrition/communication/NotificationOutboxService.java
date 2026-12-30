@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class NotificationOutboxService {
     public enum Channel { IN_APP, EMAIL }
-    public enum Source { MESSAGE, ALERT, FOLLOW_UP, APPOINTMENT, SAFETY_REVIEW }
+    public enum Source { MESSAGE, ALERT, FOLLOW_UP, APPOINTMENT, SAFETY_REVIEW, TRACKING_PAUSE, WORKFLOW }
 
     private final JdbcTemplate jdbc;
 

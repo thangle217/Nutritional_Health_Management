@@ -1,4 +1,5 @@
 import { apiClient } from '@/services/apiClient'
+import { formatDateDMY } from '@/utils/format'
 
 export interface CatalogItem {
   id: string
@@ -104,10 +105,7 @@ export function bmiClassification(bmi: number | null): { label: string; tone: 's
 }
 
 export function formatVietnamDate(value: string | null | undefined): string {
-  if (!value) return '—'
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
-  if (!match) return value
-  return `${match[3]}/${match[2]}/${match[1]}`
+  return formatDateDMY(value)
 }
 
 export function getMyOnboarding() {

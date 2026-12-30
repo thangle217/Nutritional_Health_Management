@@ -60,6 +60,7 @@ public class ReportService {
                             new ReportDtos.ReportColumn("patient_name", "Bệnh nhân"),
                             new ReportDtos.ReportColumn("doctor_at_time", "Bác sĩ phụ trách tại thời điểm"),
                             new ReportDtos.ReportColumn("state", "Trạng thái"),
+                            new ReportDtos.ReportColumn("paused_day", "Ngày tạm dừng"),
                             new ReportDtos.ReportColumn("total_kcal", "Tổng Calo (kcal)"),
                             new ReportDtos.ReportColumn("water_ml", "Nước (ml)")
                     ),

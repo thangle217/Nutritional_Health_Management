@@ -127,7 +127,7 @@ public class FollowUpJobService {
                     );
                     if (created) {
                         store.autoSuspendAssignment(a.id(), a.patientId(),
-                                "BR-06: 6 ngày liên tiếp không nộp nhật ký tính đến " + checkDate);
+                                "BR-06: 6 ngày liên tiếp không nộp nhật ký tính đến " + checkDate.format(VN_DATE));
                         eventsCreated++;
                         autoSuspended++;
                     }
@@ -152,6 +152,7 @@ public class FollowUpJobService {
         Long runId = store.startOperationRun("BR07_PRESCRIPTION_DUE_SWEEP", "{\"asOfDate\":\"" + asOfDateVn + "\"}");
         int eventsCreated = 0;
         try {
+            int expiredCount = store.expireOverduePrescriptions(asOfDateVn);
             LocalDate targetEndDate = asOfDateVn.plusDays(3);
             List<FollowUpJobStore.ExpiringPrescription> expiring = store.findPrescriptionsExpiringOn(targetEndDate);
             for (FollowUpJobStore.ExpiringPrescription p : expiring) {
@@ -168,7 +169,8 @@ public class FollowUpJobService {
                 }
             }
             String meta = "{\"asOfDate\":\"" + asOfDateVn + "\",\"targetEndDate\":\"" + targetEndDate
-                    + "\",\"eventsCreated\":" + eventsCreated + "}";
+                    + "\",\"expiredCount\":" + expiredCount
+                    + ",\"eventsCreated\":" + eventsCreated + "}";
             store.finishOperationRun(runId, "SUCCEEDED", clock.instant(), meta);
             return new JobRunSummary(runId, "BR07_PRESCRIPTION_DUE_SWEEP", "SUCCEEDED", eventsCreated, 0);
         } catch (RuntimeException ex) {

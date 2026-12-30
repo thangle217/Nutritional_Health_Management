@@ -10,6 +10,7 @@ import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ViewState'
 import { ApiError } from '@/services/apiClient'
+import { formatDateDMY } from '@/utils/format'
 import { createTrackingPause, listMyPauses, withdrawTrackingPause } from './api'
 import { pauseStatusMeta, todayInVietnamIso } from './status'
 
@@ -29,11 +30,6 @@ const pauseSchema = z
   })
 
 type PauseFormValues = z.infer<typeof pauseSchema>
-
-function formatDateVi(iso: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
-}
 
 export function PatientTrackingPauseSection() {
   const toast = useToast()
@@ -197,13 +193,18 @@ export function PatientTrackingPauseSection() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-bold text-ink">
-                      {formatDateVi(pause.startDate)} → {formatDateVi(pause.endDate)}
+                      {formatDateDMY(pause.startDate)} → {formatDateDMY(pause.endDate)}
                     </p>
                     <StatusBadge label={meta.label} tone={meta.tone} />
                   </div>
                   <p className="text-ink">
                     <span className="font-semibold">Lý do:</span> {pause.reason}
                   </p>
+                  {pause.status === 'APPROVED' && pause.startDate > today && (
+                    <p className="rounded-xl border border-[#bfdbfe] bg-[#e3eef9] px-3 py-2 text-xs font-medium text-[#1e40af]">
+                      Đã duyệt theo lịch — ca sẽ tự động chuyển sang Tạm dừng từ ngày {formatDateDMY(pause.startDate)}.
+                    </p>
+                  )}
                   {pause.reviewNote && (
                     <p className="rounded-xl border border-line bg-paper px-3 py-2 text-xs text-ink">
                       <span className="font-bold">Ghi chú duyệt:</span> {pause.reviewNote}
