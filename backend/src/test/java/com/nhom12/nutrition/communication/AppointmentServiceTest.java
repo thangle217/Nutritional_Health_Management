@@ -13,6 +13,7 @@ import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.auth.UserStatus;
 import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
 import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
+import com.nhom12.nutrition.doctor.RowLockService;
 import com.nhom12.nutrition.communication.dto.AppointmentResponse;
 import com.nhom12.nutrition.communication.dto.CreateAppointmentRequest;
 import com.nhom12.nutrition.communication.dto.ManageAppointmentRequest;
@@ -56,6 +57,8 @@ class AppointmentServiceTest {
     @Mock
     private NotificationOutboxService notificationOutboxService;
 
+    @Mock
+    private RowLockService locks;
     private AppointmentService appointmentService;
 
     private final UUID patientId = UUID.randomUUID();
@@ -72,7 +75,8 @@ class AppointmentServiceTest {
                 patientRepository,
                 appUserRepository,
                 auditEventRecorder,
-                notificationOutboxService
+                notificationOutboxService,
+                locks
         );
     }
 
@@ -108,8 +112,8 @@ class AppointmentServiceTest {
                 patientId, null, patientId, AppointmentRequestType.CONSULTATION, null, null, "Tư vấn");
         ReflectionTestUtils.setField(requested, "id", apptId);
 
-        when(appointmentRepository.findById(apptId)).thenReturn(Optional.of(requested));
-        when(clinicianRepository.existsById(doctorId)).thenReturn(true);
+        when(appointmentRepository.findForUpdate(apptId)).thenReturn(Optional.of(requested));
+        when(locks.lockActiveClinician(doctorId)).thenReturn(true);
         when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Instant proposedStart = Instant.now().plus(2, ChronoUnit.DAYS);
@@ -210,8 +214,8 @@ class AppointmentServiceTest {
                 patientId, null, patientId, AppointmentRequestType.INITIAL_EXAM, null, null, "Khám mới");
         ReflectionTestUtils.setField(requested, "id", apptId);
 
-        when(appointmentRepository.findById(apptId)).thenReturn(Optional.of(requested));
-        when(clinicianRepository.existsById(doctorId)).thenReturn(true);
+        when(appointmentRepository.findForUpdate(apptId)).thenReturn(Optional.of(requested));
+        when(locks.lockActiveClinician(doctorId)).thenReturn(true);
         when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Instant start = Instant.now().plus(4, ChronoUnit.DAYS);
@@ -301,9 +305,9 @@ class AppointmentServiceTest {
         Instant start = Instant.now().plus(5, ChronoUnit.DAYS);
         Instant end = start.plus(30, ChronoUnit.MINUTES);
 
-        when(appointmentRepository.findById(apptId)).thenReturn(Optional.of(requested));
-        when(clinicianRepository.existsById(doctorId)).thenReturn(true);
-        when(appointmentRepository.existsDoctorConflict(doctorId, apptId, start, end)).thenReturn(true);
+        when(appointmentRepository.findForUpdate(apptId)).thenReturn(Optional.of(requested));
+        when(locks.lockActiveClinician(doctorId)).thenReturn(true);
+        when(appointmentRepository.overlaps(apptId, patientId, doctorId, start, end)).thenReturn(true);
 
         assertThatThrownBy(() -> appointmentService.manageAppointment(
                 apptId,
@@ -311,7 +315,7 @@ class AppointmentServiceTest {
                 new ManageAppointmentRequest(AppointmentAction.CONFIRMED, start, end, doctorId, "Chốt")
         ))
                 .isInstanceOf(BusinessException.class)
-                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo("DOCTOR_SCHEDULE_CONFLICT"));
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo("APPOINTMENT_OVERLAP"));
     }
 
     @Test
@@ -319,7 +323,7 @@ class AppointmentServiceTest {
         UUID apptId = UUID.randomUUID();
         Appointment appt = Appointment.requested(
                 otherPatientId, null, otherPatientId, AppointmentRequestType.INITIAL_EXAM, null, null, null);
-        when(appointmentRepository.findById(apptId)).thenReturn(Optional.of(appt));
+        when(appointmentRepository.findForUpdate(apptId)).thenReturn(Optional.of(appt));
 
         assertThatThrownBy(() -> appointmentService.cancelMyAppointment(apptId, patientId))
                 .isInstanceOf(AccessDeniedException.class);

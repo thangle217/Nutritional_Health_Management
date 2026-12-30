@@ -165,8 +165,8 @@ public class AssignmentService {
         if (!rowLockService.lockPatient(req.patientId())) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "PATIENT_NOT_FOUND", "Không tìm thấy hồ sơ bệnh nhân");
         }
-        if (!rowLockService.lockClinician(req.doctorId())) {
-            throw new BusinessException(HttpStatus.NOT_FOUND, "DOCTOR_NOT_FOUND", "Không tìm thấy bác sĩ");
+        if (!rowLockService.lockActiveClinician(req.doctorId())) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "DOCTOR_NOT_FOUND", "Không tìm thấy bác sĩ đang hoạt động");
         }
 
         Optional<Assignment> currentOpt = assignmentRepository.findByPatientIdAndEndedAtIsNull(req.patientId());
@@ -326,7 +326,9 @@ public class AssignmentService {
             String reason,
             boolean systemActor
     ) {
-        Assignment assignment = assignmentRepository.findById(assignmentId)
+        Assignment assignment = assignmentRepository.findPatientIdByAssignmentId(assignmentId)
+                .filter(rowLockService::lockPatient)
+                .flatMap(patientId -> assignmentRepository.findById(assignmentId))
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.NOT_FOUND,
                         "ASSIGNMENT_NOT_FOUND",
@@ -353,8 +355,9 @@ public class AssignmentService {
         }
 
         boolean wasPaused = assignment.getStatus() == AssignmentStatus.PAUSED;
-        rowLockService.lockPatient(assignment.getPatientId());
-        rowLockService.lockClinician(assignment.getDoctorId());
+        if (!rowLockService.lockActiveClinician(assignment.getDoctorId())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "DOCTOR_UNAVAILABLE", "Bác sĩ không còn hoạt động");
+        }
 
         int maxSlots = resolveMaxSlots();
         List<Assignment> activeAssignments = assignmentRepository

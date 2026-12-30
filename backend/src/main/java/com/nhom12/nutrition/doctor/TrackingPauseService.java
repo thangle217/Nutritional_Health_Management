@@ -138,6 +138,7 @@ public class TrackingPauseService {
                     "Ngày bắt đầu tạm dừng phải từ hôm nay trở đi"
             );
         }
+        rowLockService.lockPatient(patientId);
         Assignment assignment = assignmentRepository.findByPatientIdAndEndedAtIsNull(patientId)
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.UNPROCESSABLE_ENTITY,
@@ -202,10 +203,11 @@ public class TrackingPauseService {
                     "Ngày bắt đầu tạm dừng phải từ hôm nay trở đi"
             );
         }
+        boolean found = rowLockService.lockPatient(patientId);
         if (actor.role() == Role.DOCTOR) {
             assignmentAccessGuard.requireActiveDoctor(actor.userId(), patientId);
         }
-        if (!rowLockService.lockPatient(patientId)) {
+        if (!found) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "PATIENT_NOT_FOUND", "Không tìm thấy hồ sơ bệnh nhân");
         }
         Assignment assignment = assignmentRepository.findByPatientIdAndEndedAtIsNull(patientId)
@@ -230,6 +232,7 @@ public class TrackingPauseService {
                     "Khoảng ngày tạm dừng bị trùng với kỳ tạm dừng đã được duyệt"
             );
         }
+        applyPause(assignment, startDate, endDate);
 
         Instant now = Instant.now();
         List<TrackingPause> pendingPauses = trackingPauseRepository.findByAssignmentIdAndStatus(
@@ -240,12 +243,6 @@ public class TrackingPauseService {
             pending.setReviewedAt(now);
             pending.setReviewNote("Đã thay thế bởi quyết định tạm dừng khẩn cấp");
             trackingPauseRepository.save(pending);
-        }
-
-        if (!startDate.isAfter(today)) {
-            assignment.setStatus(AssignmentStatus.PAUSED);
-            assignment.setActiveSlot(null);
-            assignmentRepository.saveAndFlush(assignment);
         }
 
         TrackingPause saved = trackingPauseRepository.save(TrackingPause.emergencyApproved(
@@ -283,7 +280,7 @@ public class TrackingPauseService {
 
     @Transactional
     public TrackingPauseResponse withdrawPause(UUID pauseId, UUID patientId) {
-        TrackingPause pause = trackingPauseRepository.findById(pauseId)
+        TrackingPause pause = trackingPauseRepository.findForUpdate(pauseId)
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.NOT_FOUND,
                         "PAUSE_NOT_FOUND",
@@ -316,7 +313,7 @@ public class TrackingPauseService {
             CurrentActor actor,
             TrackingPauseDecisionRequest req
     ) {
-        TrackingPause pause = trackingPauseRepository.findById(pauseId)
+        TrackingPause pause = trackingPauseRepository.findForUpdate(pauseId)
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.NOT_FOUND,
                         "PAUSE_NOT_FOUND",
@@ -329,6 +326,7 @@ public class TrackingPauseService {
                     "Đơn tạm dừng này đã được xử lý trước đó"
             );
         }
+        rowLockService.lockPatient(pause.getPatientId());
         if (actor.role() == Role.DOCTOR) {
             assignmentAccessGuard.requireActiveDoctor(actor.userId(), pause.getPatientId());
         }
@@ -342,7 +340,6 @@ public class TrackingPauseService {
         }
 
         if (req.decision() == PauseDecision.APPROVED) {
-            rowLockService.lockPatient(pause.getPatientId());
             Assignment assignment = assignmentRepository.findById(pause.getAssignmentId())
                     .orElseThrow(() -> new BusinessException(
                             HttpStatus.NOT_FOUND,
@@ -366,12 +363,7 @@ public class TrackingPauseService {
                         "Khoảng ngày tạm dừng bị trùng với kỳ tạm dừng đã được duyệt"
                 );
             }
-            LocalDate today = LocalDate.now(VN_ZONE);
-            if (!pause.getStartDate().isAfter(today)) {
-                assignment.setStatus(AssignmentStatus.PAUSED);
-                assignment.setActiveSlot(null);
-                assignmentRepository.saveAndFlush(assignment);
-            }
+            applyPause(assignment, pause.getStartDate(), pause.getEndDate());
 
             pause.setStatus(TrackingPauseStatus.APPROVED);
             pause.setReviewedBy(actor.userId());
@@ -437,6 +429,49 @@ public class TrackingPauseService {
                     ));
         }
         return toResponse(saved);
+    }
+
+    @Transactional
+    public void activateDuePause(UUID patientId) {
+        rowLockService.lockPatient(patientId);
+        LocalDate today = LocalDate.now(VN_ZONE);
+        if (trackingPauseRepository.duePatients(today, patientId).isEmpty()) return;
+        List<TrackingPause> duePauses = trackingPauseRepository.findDueApprovedPausesForTrackingAssignments(today)
+                .stream()
+                .filter(p -> patientId.equals(p.getPatientId()))
+                .toList();
+        assignmentRepository.findByPatientIdAndEndedAtIsNull(patientId).ifPresent(assignment -> {
+            rowLockService.lockClinician(assignment.getDoctorId());
+            if (assignment.getStatus() != AssignmentStatus.TRACKING) return;
+            applyPause(assignment, today, today);
+            if (!duePauses.isEmpty()) {
+                for (TrackingPause pause : duePauses) {
+                    trackingEventRepository.save(TrackingEvent.forPause(
+                            assignment.getId(),
+                            TrackingEventType.PAUSE_APPROVED,
+                            null,
+                            pause.getStartDate(),
+                            pause.getEndDate(),
+                            "Tự động kích hoạt kỳ tạm dừng theo lịch đã duyệt"
+                    ));
+                    String eventKey = "PAUSE_STARTED:" + pause.getId();
+                    notifyPause(pause.getPatientId(), eventKey, pause.getId());
+                    notifyPause(assignment.getDoctorId(), eventKey, pause.getId());
+                }
+            }
+        });
+    }
+
+    private void applyPause(Assignment assignment, LocalDate start, LocalDate end) {
+        LocalDate today = LocalDate.now(VN_ZONE);
+        if (end.isBefore(today)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "PAUSE_EXPIRED", "Khoảng tạm dừng đã kết thúc");
+        }
+        if (!start.isAfter(today)) {
+            assignment.setStatus(AssignmentStatus.PAUSED);
+            assignment.setActiveSlot(null);
+            assignmentRepository.saveAndFlush(assignment);
+        }
     }
 
     private void notifyPause(UUID recipientId, String eventKey, UUID sourceId) {

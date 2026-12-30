@@ -1,0 +1,55 @@
+.patient-plan { display: grid; min-width: 0; gap: clamp(.85rem, 1.8vw, 1.4rem); }
+.nc-care-content .patient-plan > .patient-plan__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(3rem, 13vw, 9rem);
+  align-items: center;
+  gap: .8rem;
+  padding: clamp(1.1rem, 3vw, 2.2rem);
+  border: 1px solid #245044;
+  border-radius: 1.45rem;
+  background: radial-gradient(ellipse at right top, #517a53, transparent 62%), #173b2e;
+  color: #fff6de;
+}
+.patient-plan__header h1 { color: inherit; }
+.patient-plan__header > svg { width: 100%; height: auto; }
+.patient-plan__header p { color: #f1ecd6; }
+.patient-plan__directory { display: inline-flex; align-items: center; min-height: 44px; color: #f5e498; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+
+.patient-plan__calendar, .patient-plan__targets {
+  min-width: 0;
+  padding: clamp(.75rem, 1.6vw, 1.15rem);
+  border: 1px solid #dacfad;
+  border-radius: 1.1rem;
+  background: #fffaf0;
+}
+.patient-plan__calendar { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: .55rem; }
+.patient-plan__dates { display: flex; align-items: end; gap: .4rem; }
+.patient-plan__dates .button { min-width: 44px; padding-inline: .5rem; }
+.patient-plan__dates select { min-width: 0; }
+.patient-plan__layout { display: grid; min-width: 0; gap: 1rem; align-items: start; }
+.patient-plan__targets { display: grid; gap: .8rem; }
+.patient-plan__targets > h2 { color: #233d2f; font-size: 1.15rem; font-weight: 780; }
+.patient-plan__targets .health-plan-targets > div { background: #f5e5bb; }
+.patient-plan__targets .health-plan-targets > div:nth-child(2) { background: #e0edf0; color: #174758; }
+.patient-plan__targets .health-plan-macros dl > div { padding: .35rem; border-radius: .5rem; background: #f1e9d5; overflow-wrap: anywhere; }
+
+.patient-plan .prescribed-meals { gap: .8rem; min-width: 0; }
+.patient-plan .prescribed-meals > h2 { font-size: clamp(1.25rem, 2vw, 1.6rem); }
+.patient-plan .prescribed-meals__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .85rem; }
+.patient-plan .prescribed-meal { overflow: hidden; border: 1px solid #dacfad; border-radius: 1.25rem; background: #fffaf0; }
+.prescribed-meal__cover { position: relative; aspect-ratio: 2.4; overflow: hidden; background: #efe7d0; }
+.prescribed-meal__cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.patient-plan .prescribed-meal > header { background: #f2ead6; padding: .65rem .7rem; }
+.patient-plan .prescribed-meal h3 { font-size: 1.05rem; color: #214a3b; }
+.patient-plan .prescribed-meal > header p { color: #506455; }
+.patient-plan .prescribed-dish { margin-block: .5rem; background: #fffdfa; }
+.patient-plan .prescribed-dish[open] { border-color: #628373; }
+.patient-plan .prescribed-dish__detail dl > div { padding-block: .4rem; }
+
+@media (min-width: 64rem) {
+  .patient-plan__layout { grid-template-columns: minmax(0, 1fr) minmax(14rem, .36fr); }
+  .patient-plan__targets { position: sticky; top: 6.2rem; }
+}
+@media (max-width: 38rem) {
+  .patient-plan .prescribed-meals__grid { grid-template-columns: minmax(0, 1fr); }
+}

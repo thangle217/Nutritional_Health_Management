@@ -1,0 +1,65 @@
+.nc-public .nc-intro {
+  background:
+    linear-gradient(90deg, #11251cf2 3%, #14281db3 41%, transparent 68%),
+    radial-gradient(ellipse at 77% 44%, #7a825d 0%, #3d5e44 33%, #142c22 72%);
+}
+.nc-public .nc-intro__plate { box-shadow: 0 1.8rem 6rem #10231bba, 0 0 0 .7rem #a5af7654; }
+.nc-public .nc-intro__accent { color: #e6eea3; }
+.nc-public .nc-menu {
+  background: #f4ead7;
+  color: #16392c;
+  --nc-muted: #4c6052;
+  --nc-line: #dbd1b9;
+}
+.nc-public .nc-menu .nc-meal { background: #fffdf5; color: #16392c; border-radius: 1.35rem; }
+.nc-public .nc-menu .nc-meal__image span { background: #153c2b; color: #fff5dd; }
+.nc-public .nc-menu .nc-meal__body { gap: .8rem; }
+.nc-public .nc-menu .nc-meal dl { color: #3c5d4c; font-variant-numeric: tabular-nums; }
+.nc-public .nc-menu .nc-meal dl > div:nth-child(2) { font-weight: 780; color: #7b412b; }
+.nc-public .nc-team__card { border-color: #647a5c; }
+.nc-public .nc-reviews > figure { border-color: #557159; }
+
+.nc-public .nc-auth {
+  background:
+    radial-gradient(ellipse at 7% 12%, #e5edd6, transparent 58%),
+    linear-gradient(145deg, #f6f0e3, #ece1c9);
+}
+.nc-public .nc-auth-shell {
+  border: 1px solid #d3dac4;
+  border-radius: clamp(1.15rem, 3vw, 1.8rem);
+  background: #fffdf5;
+  box-shadow: 0 1.35rem 4rem #233a2722;
+}
+.nc-public .nc-auth-card h1 {
+  color: #183b2d;
+  font-size: clamp(1.9rem, 4.4vw, 2.75rem);
+  font-weight: 790;
+  text-wrap: balance;
+}
+.nc-public .nc-auth-scene__divider { fill: #fffdf5; }
+.nc-public .nc-auth-card :is(input, select) { min-height: 2.9rem; border-color: #c9d3bf; background: #f9faf2; }
+.nc-public .nc-auth-card :is(input, select):focus-visible { outline: 2px solid #376d51; outline-offset: 2px; }
+.nc-public .nc-auth-card input[aria-invalid="true"] { border-color: #a33a31; }
+.nc-public .nc-auth-card .button-primary { background: #173e2b; color: #fff; box-shadow: none; }
+.nc-public .nc-auth-card .button-primary:hover:not(:disabled) { background: #2c6346; }
+.nc-public .nc-auth-card .nc-auth-secondary { border-top-color: #d6ddca; }
+.nc-public .nc-auth-card .view-state,
+.nc-public main > .view-state {
+  border: 1px dashed #d6c8ae;
+  border-radius: 1.15rem;
+  background: #fffdf5;
+}
+.nc-public main > .view-state { width: min(90%, 42rem); margin: clamp(2rem, 7vw, 6rem) auto; padding: 2rem 1rem; }
+
+@media (max-width: 56rem) {
+  .nc-public .nc-intro {
+    background:
+      radial-gradient(ellipse at 60% 49%, #496c4c, transparent 67%),
+      linear-gradient(167deg, #12281e 13%, #1b392b 76%, #12271e);
+  }
+}
+
+@media (max-width: 36rem) {
+  .nc-public .nc-auth-card { padding: 1.1rem; }
+  .nc-public .nc-menu .nc-meal__body { padding: .8rem; }
+}

@@ -15,6 +15,7 @@ import com.nhom12.nutrition.doctor.Assignment;
 import com.nhom12.nutrition.doctor.AssignmentRepository;
 import com.nhom12.nutrition.doctor.Clinician;
 import com.nhom12.nutrition.doctor.ClinicianRepository;
+import com.nhom12.nutrition.doctor.RowLockService;
 import com.nhom12.nutrition.doctor.dto.PageResponse;
 import com.nhom12.nutrition.intake.AuditEventRecorder;
 import com.nhom12.nutrition.patient.Patient;
@@ -46,6 +47,7 @@ public class AppointmentService {
     private final AppUserRepository appUserRepository;
     private final AuditEventRecorder auditEventRecorder;
     private final NotificationOutboxService notificationOutboxService;
+    private final RowLockService locks;
     private final Clock clock;
 
     @Autowired
@@ -56,7 +58,8 @@ public class AppointmentService {
             PatientRepository patientRepository,
             AppUserRepository appUserRepository,
             AuditEventRecorder auditEventRecorder,
-            NotificationOutboxService notificationOutboxService
+            NotificationOutboxService notificationOutboxService,
+            RowLockService locks
     ) {
         this(
                 appointmentRepository,
@@ -66,6 +69,7 @@ public class AppointmentService {
                 appUserRepository,
                 auditEventRecorder,
                 notificationOutboxService,
+                locks,
                 Clock.systemUTC()
         );
     }
@@ -78,6 +82,7 @@ public class AppointmentService {
             AppUserRepository appUserRepository,
             AuditEventRecorder auditEventRecorder,
             NotificationOutboxService notificationOutboxService,
+            RowLockService locks,
             Clock clock
     ) {
         this.appointmentRepository = appointmentRepository;
@@ -87,6 +92,7 @@ public class AppointmentService {
         this.appUserRepository = appUserRepository;
         this.auditEventRecorder = auditEventRecorder;
         this.notificationOutboxService = notificationOutboxService;
+        this.locks = locks;
         this.clock = clock;
     }
 
@@ -190,6 +196,7 @@ public class AppointmentService {
         if (appt.getStatus() != AppointmentStatus.NEEDS_INFORMATION
                 || appt.getConfirmedStart() == null
                 || appt.getConfirmedEnd() == null
+                || appt.getConfirmedDoctorId() == null
                 || appt.getConfirmedBy() == null) {
             throw new BusinessException(
                     HttpStatus.CONFLICT,
@@ -197,22 +204,7 @@ public class AppointmentService {
                     "Lịch hẹn chưa có khung giờ đề xuất hợp lệ để xác nhận"
             );
         }
-        if (appt.getConfirmedStart().isBefore(clock.instant())) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST,
-                    "APPOINTMENT_IN_PAST",
-                    "Thời gian hẹn khám đã qua, vui lòng chọn khung giờ khác"
-            );
-        }
-        if (appt.getConfirmedDoctorId() != null
-                && appointmentRepository.existsDoctorConflict(
-                        appt.getConfirmedDoctorId(), appt.getId(), appt.getConfirmedStart(), appt.getConfirmedEnd())) {
-            throw new BusinessException(
-                    HttpStatus.CONFLICT,
-                    "DOCTOR_SCHEDULE_CONFLICT",
-                    "Bác sĩ đã có lịch khám khác trùng khung giờ này"
-            );
-        }
+        validateSlot(appt, appt.getConfirmedDoctorId(), appt.getConfirmedStart(), appt.getConfirmedEnd());
         appt.setStatus(AppointmentStatus.CONFIRMED);
         Appointment saved = appointmentRepository.save(appt);
 
@@ -255,7 +247,7 @@ public class AppointmentService {
             UUID headDoctorId,
             ManageAppointmentRequest req
     ) {
-        Appointment appt = appointmentRepository.findById(appointmentId)
+        Appointment appt = appointmentRepository.findForUpdate(appointmentId)
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.NOT_FOUND,
                         "APPOINTMENT_NOT_FOUND",
@@ -300,6 +292,7 @@ public class AppointmentService {
         return appointmentRepository
                 .findByConfirmedDoctorIdOrderByConfirmedStartAscCreatedAtDesc(doctorId)
                 .stream()
+                .filter(appt -> appt.getStatus() == AppointmentStatus.CONFIRMED)
                 .map(appt -> toResponse(appt, true))
                 .toList();
     }
@@ -313,44 +306,12 @@ public class AppointmentService {
                     "Chỉ có thể xác nhận lịch ở trạng thái chờ duyệt hoặc cần bổ sung"
             );
         }
-        validateConfirmedRange(req.confirmedStart(), req.confirmedEnd(), true);
-        if (req.confirmedDoctorId() == null) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST,
-                    "DOCTOR_REQUIRED",
-                    "Vui lòng chọn bác sĩ phụ trách lịch khám"
-            );
-        }
-        validateDoctorExists(req.confirmedDoctorId());
-        if (appointmentRepository.existsDoctorConflict(
-                req.confirmedDoctorId(), appt.getId(), req.confirmedStart(), req.confirmedEnd())) {
-            throw new BusinessException(
-                    HttpStatus.CONFLICT,
-                    "DOCTOR_SCHEDULE_CONFLICT",
-                    "Bác sĩ đã có lịch khám khác trùng khung giờ này"
-            );
-        }
+        validateSlot(appt, req.confirmedDoctorId(), req.confirmedStart(), req.confirmedEnd());
 
         appt.setConfirmedStart(req.confirmedStart());
         appt.setConfirmedEnd(req.confirmedEnd());
         appt.setConfirmedDoctorId(req.confirmedDoctorId());
         appt.setConfirmedBy(headDoctorId);
-        if (appt.getConfirmedStart().isBefore(clock.instant())) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST,
-                    "APPOINTMENT_IN_PAST",
-                    "Thời gian hẹn khám đã qua, vui lòng chọn khung giờ khác"
-            );
-        }
-        if (appt.getConfirmedDoctorId() != null
-                && appointmentRepository.existsDoctorConflict(
-                        appt.getConfirmedDoctorId(), appt.getId(), appt.getConfirmedStart(), appt.getConfirmedEnd())) {
-            throw new BusinessException(
-                    HttpStatus.CONFLICT,
-                    "DOCTOR_SCHEDULE_CONFLICT",
-                    "Bác sĩ đã có lịch khám khác trùng khung giờ này"
-            );
-        }
         appt.setStatus(AppointmentStatus.CONFIRMED);
         if (trimToNull(req.response()) != null) {
             appt.setResponse(req.response().trim());
@@ -374,14 +335,16 @@ public class AppointmentService {
             );
         }
         if (req.confirmedStart() != null || req.confirmedEnd() != null) {
-            validateConfirmedRange(req.confirmedStart(), req.confirmedEnd(), true);
+            validateSlot(appt, req.confirmedDoctorId(), req.confirmedStart(), req.confirmedEnd());
             appt.setConfirmedStart(req.confirmedStart());
             appt.setConfirmedEnd(req.confirmedEnd());
             appt.setConfirmedBy(headDoctorId);
-            if (req.confirmedDoctorId() != null) {
-                validateDoctorExists(req.confirmedDoctorId());
-                appt.setConfirmedDoctorId(req.confirmedDoctorId());
-            }
+            appt.setConfirmedDoctorId(req.confirmedDoctorId());
+        } else {
+            appt.setConfirmedStart(null);
+            appt.setConfirmedEnd(null);
+            appt.setConfirmedBy(null);
+            appt.setConfirmedDoctorId(null);
         }
         appt.setStatus(AppointmentStatus.NEEDS_INFORMATION);
         appt.setResponse(req.response().trim());
@@ -419,6 +382,10 @@ public class AppointmentService {
                     "Chỉ có thể đánh dấu hoàn tất hoặc vắng mặt khi lịch đã được CONFIRMED"
             );
         }
+        if (appt.getConfirmedStart().isAfter(clock.instant())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "APPOINTMENT_NOT_STARTED",
+                    "Chưa đến giờ khám để ghi nhận kết quả");
+        }
         appt.setStatus(action == AppointmentAction.COMPLETED
                 ? AppointmentStatus.COMPLETED
                 : AppointmentStatus.NO_SHOW);
@@ -428,7 +395,7 @@ public class AppointmentService {
     }
 
     private Appointment loadOwnedAppointment(UUID appointmentId, UUID patientId) {
-        Appointment appt = appointmentRepository.findById(appointmentId)
+        Appointment appt = appointmentRepository.findForUpdate(appointmentId)
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.NOT_FOUND,
                         "APPOINTMENT_NOT_FOUND",
@@ -441,11 +408,11 @@ public class AppointmentService {
     }
 
     private void validatePreferredWindow(Instant start, Instant end) {
-        if (start != null && start.isBefore(clock.instant())) {
+        if (start != null && !start.isAfter(clock.instant())) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
                     "APPOINTMENT_IN_PAST",
-                    "Thời gian mong muốn không thể nằm trong quá khứ"
+                    "Thời gian bắt đầu phải sau thời điểm hiện tại"
             );
         }
         if (end != null && (start == null || !end.isAfter(start))) {
@@ -457,37 +424,26 @@ public class AppointmentService {
         }
     }
 
-    private void validateConfirmedRange(Instant start, Instant end, boolean required) {
-        if (required && (start == null || end == null)) {
+    private void validateSlot(Appointment appt, UUID doctorId, Instant start, Instant end) {
+        if (start == null || end == null) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
                     "INVALID_TIME_RANGE",
                     "Vui lòng nhập đầy đủ thời gian bắt đầu và kết thúc"
             );
         }
-        if (start != null && start.isBefore(clock.instant())) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST,
-                    "APPOINTMENT_IN_PAST",
-                    "Thời gian hẹn khám không thể nằm trong quá khứ"
-            );
+        if (doctorId == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "DOCTOR_REQUIRED", "Vui lòng chọn bác sĩ phụ trách lịch khám");
         }
-        if (start != null && end != null && !end.isAfter(start)) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST,
-                    "INVALID_TIME_RANGE",
-                    "Thời gian kết thúc phải sau thời gian bắt đầu"
-            );
+        // Serialize both confirmation paths, including requests for different appointments.
+        locks.lockPatient(appt.getPatientId());
+        if (!locks.lockActiveClinician(doctorId)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "DOCTOR_UNAVAILABLE", "Bác sĩ không còn hoạt động");
         }
-    }
-
-    private void validateDoctorExists(UUID doctorId) {
-        if (!clinicianRepository.existsById(doctorId)) {
-            throw new BusinessException(
-                    HttpStatus.NOT_FOUND,
-                    "DOCTOR_NOT_FOUND",
-                    "Không tìm thấy bác sĩ được chọn"
-            );
+        validatePreferredWindow(start, end);
+        if (appointmentRepository.overlaps(appt.getId(), appt.getPatientId(), doctorId, start, end)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "APPOINTMENT_OVERLAP",
+                    "Bác sĩ hoặc bệnh nhân đã có lịch vào thời gian này. Vui lòng chọn giờ khác.");
         }
     }
 
@@ -499,7 +455,9 @@ public class AppointmentService {
 
         // Quy tắc ẩn/hiện SĐT (UC-COMM-01): chỉ trả SĐT bệnh nhân cho BS/TK khi đã xác minh SĐT.
         String verifiedPhone = null;
-        if (includeVerifiedPatientPhone && patientUser != null && patientUser.getPhoneVerifiedAt() != null) {
+        if (includeVerifiedPatientPhone && appt.getStatus() != AppointmentStatus.CANCELLED
+                && appt.getStatus() != AppointmentStatus.DECLINED
+                && patientUser != null && patientUser.getPhoneVerifiedAt() != null) {
             verifiedPhone = patientUser.getPhone();
         }
 

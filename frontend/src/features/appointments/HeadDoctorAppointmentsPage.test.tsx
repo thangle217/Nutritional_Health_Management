@@ -110,8 +110,9 @@ it('validates NEEDS_INFORMATION response and confirms appointment', async () => 
     await screen.findByText('Bắt buộc nhập phản hồi / lý do khi đề xuất giờ khác hoặc từ chối.'),
   ).toBeInTheDocument()
 
-  await user.type(screen.getByLabelText('Bắt đầu xác nhận / đề xuất'), '2026-12-15T09:00')
-  await user.type(screen.getByLabelText('Kết thúc'), '2026-12-15T09:30')
+  const year = new Date().getFullYear() + 1
+  await user.type(screen.getByLabelText('Bắt đầu xác nhận / đề xuất'), `${year}-12-15T09:00`)
+  await user.type(screen.getByLabelText('Kết thúc'), `${year}-12-15T09:30`)
   await user.selectOptions(screen.getByLabelText('Bác sĩ phụ trách'), doctorId)
   await user.click(screen.getByRole('button', { name: 'Xác nhận lịch' }))
 

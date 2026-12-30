@@ -11,4 +11,6 @@ public interface RowLockService {
     boolean lockPatient(UUID patientId);
 
     boolean lockClinician(UUID doctorId);
+
+    boolean lockActiveClinician(UUID doctorId);
 }

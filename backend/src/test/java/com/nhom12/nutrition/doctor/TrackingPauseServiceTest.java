@@ -148,7 +148,7 @@ class TrackingPauseServiceTest {
                 patientId, assignmentId, today, today.plusDays(3), "Đi công tác", patientId);
         ReflectionTestUtils.setField(pending, "id", pauseId);
 
-        when(trackingPauseRepository.findById(pauseId)).thenReturn(Optional.of(pending));
+        when(trackingPauseRepository.findForUpdate(pauseId)).thenReturn(Optional.of(pending));
         when(assignmentRepository.findById(assignmentId)).thenReturn(Optional.of(assignment));
         when(assignmentRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         when(trackingPauseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -216,7 +216,7 @@ class TrackingPauseServiceTest {
                 patientId, assignmentId, today.plusDays(4), today.plusDays(7), "Nghỉ phép", patientId);
         ReflectionTestUtils.setField(pending, "id", pauseId);
 
-        when(trackingPauseRepository.findById(pauseId)).thenReturn(Optional.of(pending));
+        when(trackingPauseRepository.findForUpdate(pauseId)).thenReturn(Optional.of(pending));
         when(assignmentRepository.findById(assignmentId)).thenReturn(Optional.of(assignment));
         when(trackingPauseRepository.existsOverlappingApproved(assignmentId, pending.getStartDate(), pending.getEndDate())).thenReturn(false);
         when(trackingPauseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -244,7 +244,7 @@ class TrackingPauseServiceTest {
                 patientId, assignmentId, today, today.plusDays(2), "Xin nghỉ", patientId);
         ReflectionTestUtils.setField(pending, "id", pauseId);
 
-        when(trackingPauseRepository.findById(pauseId)).thenReturn(Optional.of(pending));
+        when(trackingPauseRepository.findForUpdate(pauseId)).thenReturn(Optional.of(pending));
         when(trackingPauseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         TrackingPauseResponse res = pauseService.decidePause(
@@ -316,6 +316,9 @@ class TrackingPauseServiceTest {
         TrackingPause future = TrackingPause.emergencyApproved(
                 patientId, assignmentId, today.plusDays(10), today.plusDays(12), "Nghỉ sau", doctorId, java.time.Instant.now());
 
+        when(assignmentRepository.findPatientIdByAssignmentId(assignmentId)).thenReturn(Optional.of(patientId));
+        when(rowLockService.lockPatient(patientId)).thenReturn(true);
+        when(rowLockService.lockActiveClinician(doctorId)).thenReturn(true);
         when(assignmentRepository.findById(assignmentId)).thenReturn(Optional.of(paused));
         when(systemSettingRepository.findById(AssignmentService.MAX_ACTIVE_PATIENTS_KEY)).thenReturn(Optional.empty());
         when(assignmentRepository.findByDoctorIdAndStatusAndEndedAtIsNullOrderByActiveSlotAsc(
@@ -357,6 +360,9 @@ class TrackingPauseServiceTest {
         Conversation conv = new Conversation(assignmentId);
         ReflectionTestUtils.setField(conv, "id", conversationId);
 
+        when(assignmentRepository.findPatientIdByAssignmentId(assignmentId)).thenReturn(Optional.of(patientId));
+        when(rowLockService.lockPatient(patientId)).thenReturn(true);
+        when(rowLockService.lockActiveClinician(doctorId)).thenReturn(true);
         when(assignmentRepository.findById(assignmentId)).thenReturn(Optional.of(paused));
         when(systemSettingRepository.findById(AssignmentService.MAX_ACTIVE_PATIENTS_KEY))
                 .thenReturn(Optional.empty());

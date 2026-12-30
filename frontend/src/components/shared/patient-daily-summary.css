@@ -1,0 +1,90 @@
+.nc-overview.nc-overview--patient { grid-template-columns: minmax(0, 1fr); }
+.nc-patient-portal .nc-overview__signal strong { color: #163b2d; }
+.nc-patient-portal .nc-overview__signal-note button { color: #184d3d; }
+
+.nc-patient-summary {
+  display: grid;
+  gap: .875rem;
+  min-width: 0;
+  padding: clamp(.75rem, 2.2vw, 1.25rem);
+  border: 1px solid #eff6d8;
+  border-radius: .875rem;
+  background: #f7f8eb;
+  color: #163b2d;
+}
+
+.nc-patient-summary__heading {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+}
+
+.nc-patient-summary__heading svg { width: 2rem; flex: none; }
+.nc-patient-summary__heading h2 { margin: 0; font-size: 1rem; font-weight: 750; }
+.nc-patient-summary__meals { display: grid; gap: .5rem; }
+.nc-patient-summary__meals p { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; line-height: 1; }
+.nc-patient-summary__meals strong { font-size: 2.3rem; font-variant-numeric: tabular-nums; }
+.nc-patient-summary__meals span { color: #486056; font-size: .875rem; font-weight: 600; }
+
+.nc-patient-summary__meals progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: .5rem;
+  border: 0;
+  border-radius: 100vw;
+  background: #d5e0d4;
+  color: #2d7955;
+}
+
+.nc-patient-summary__meals progress::-webkit-progress-bar { background: #d5e0d4; border-radius: 100vw; }
+.nc-patient-summary__meals progress::-webkit-progress-value { background: #2d7955; border-radius: 100vw; }
+.nc-patient-summary__meals progress::-moz-progress-bar { background: #2d7955; border-radius: 100vw; }
+
+.nc-patient-summary__measures {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: .5rem;
+}
+
+.nc-patient-summary__measure {
+  display: grid;
+  align-content: start;
+  gap: .25rem;
+  min-width: 0;
+  padding: clamp(.5rem, 1.25vw, .8rem);
+  border: 1px solid;
+  border-radius: .68rem;
+  line-height: 1.25;
+}
+
+.nc-patient-summary__measure--energy { border-color: #efd086; background: #ffedb8; color: #4b3213; }
+.nc-patient-summary__measure--water { border-color: #b8dce2; background: #e0f3f6; color: #163f4d; }
+.nc-patient-summary__measure svg { width: 2.05rem; }
+.nc-patient-summary__measure dt { font-size: .78rem; font-weight: 750; }
+.nc-patient-summary__measure dd { margin: 0; overflow-wrap: anywhere; font-size: .75rem; font-weight: 650; }
+.nc-patient-summary__measure strong { font-size: clamp(1.05rem, 2.25vw, 1.5rem); font-variant-numeric: tabular-nums; }
+.nc-patient-summary__empty { font-size: .87rem; }
+.nc-patient-summary__goal { opacity: .88; }
+
+.nc-patient-summary__vitals {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .4rem .6rem;
+  border: 1px solid #cddacb;
+  border-radius: .6rem;
+  color: #184d3d;
+  font-size: .83rem;
+  font-weight: 650;
+}
+
+.nc-patient-summary__vitals svg { flex: none; }
+.nc-patient-summary__vitals:hover { background: #e7efdc; }
+.nc-patient-summary :focus-visible { outline: 2px solid #205742; outline-offset: 2px; }
+
+@media (min-width: 51rem) {
+  .nc-overview.nc-overview--patient { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); }
+}

@@ -88,7 +88,7 @@ class AssignmentServiceTest {
     @Test
     void newAssignmentFailsWhenIntakeNotVerified() {
         when(rowLockService.lockPatient(patientId)).thenReturn(true);
-        when(rowLockService.lockClinician(doctorId)).thenReturn(true);
+        when(rowLockService.lockActiveClinician(doctorId)).thenReturn(true);
         when(assignmentRepository.findByPatientIdAndEndedAtIsNull(patientId)).thenReturn(Optional.empty());
         when(patientIntakeRepository.existsByPatientIdAndStatus(patientId, IntakeStatus.VERIFIED)).thenReturn(false);
 
@@ -105,7 +105,7 @@ class AssignmentServiceTest {
     @Test
     void assignLocksPatientBeforeClinicianAndPicksSmallestFreeSlot() {
         when(rowLockService.lockPatient(patientId)).thenReturn(true);
-        when(rowLockService.lockClinician(doctorId)).thenReturn(true);
+        when(rowLockService.lockActiveClinician(doctorId)).thenReturn(true);
         when(assignmentRepository.findByPatientIdAndEndedAtIsNull(patientId)).thenReturn(Optional.empty());
         when(patientIntakeRepository.existsByPatientIdAndStatus(patientId, IntakeStatus.VERIFIED)).thenReturn(true);
         when(systemSettingRepository.findById(AssignmentService.MAX_ACTIVE_PATIENTS_KEY))
@@ -140,7 +140,7 @@ class AssignmentServiceTest {
 
         InOrder order = inOrder(rowLockService);
         order.verify(rowLockService).lockPatient(patientId);
-        order.verify(rowLockService).lockClinician(doctorId);
+        order.verify(rowLockService).lockActiveClinician(doctorId);
         verify(notificationOutboxService).enqueue(
                 patientId, Channel.IN_APP, "ASSIGNMENT_CREATED:" + res.id(), Source.WORKFLOW, res.id());
         verify(notificationOutboxService).enqueue(
@@ -150,7 +150,7 @@ class AssignmentServiceTest {
     @Test
     void assignRejects31stCaseWith409DoctorCapacityFull() {
         when(rowLockService.lockPatient(patientId)).thenReturn(true);
-        when(rowLockService.lockClinician(doctorId)).thenReturn(true);
+        when(rowLockService.lockActiveClinician(doctorId)).thenReturn(true);
         when(assignmentRepository.findByPatientIdAndEndedAtIsNull(patientId)).thenReturn(Optional.empty());
         when(patientIntakeRepository.existsByPatientIdAndStatus(patientId, IntakeStatus.VERIFIED)).thenReturn(true);
         when(systemSettingRepository.findById(AssignmentService.MAX_ACTIVE_PATIENTS_KEY))
@@ -182,7 +182,7 @@ class AssignmentServiceTest {
         oldAssignment.setPatientId(patientId);
 
         when(rowLockService.lockPatient(patientId)).thenReturn(true);
-        when(rowLockService.lockClinician(doctorId)).thenReturn(true);
+        when(rowLockService.lockActiveClinician(doctorId)).thenReturn(true);
         when(assignmentRepository.findByPatientIdAndEndedAtIsNull(patientId)).thenReturn(Optional.of(oldAssignment));
         when(systemSettingRepository.findById(AssignmentService.MAX_ACTIVE_PATIENTS_KEY))
                 .thenReturn(Optional.empty());

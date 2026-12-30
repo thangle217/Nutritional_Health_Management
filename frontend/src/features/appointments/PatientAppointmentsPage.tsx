@@ -155,8 +155,8 @@ export function PatientAppointmentsPage() {
         setFormError('Ngày hoặc giờ bắt đầu không hợp lệ.')
         return
       }
-      if (new Date(startIso).getTime() < Date.now()) {
-        setFormError('Thời gian bắt đầu mong muốn phải từ hiện tại trở đi.')
+      if (new Date(startIso).getTime() <= Date.now()) {
+        setFormError('Thời gian bắt đầu phải sau thời điểm hiện tại.')
         return
       }
     }
@@ -669,6 +669,7 @@ export function PatientAppointmentsPage() {
                   const meta = appointmentStatusMeta[appt.status]
                   const hasProposal =
                     appt.status === 'NEEDS_INFORMATION' &&
+                    Boolean(appt.confirmedDoctorId) &&
                     Boolean(appt.confirmedStart) &&
                     Boolean(appt.confirmedEnd)
 

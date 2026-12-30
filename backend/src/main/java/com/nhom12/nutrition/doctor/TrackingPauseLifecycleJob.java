@@ -5,7 +5,6 @@ import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
 import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import java.time.LocalDate;
 import java.util.List;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +34,6 @@ public class TrackingPauseLifecycleJob {
         this.notificationOutboxService = notificationOutboxService;
     }
 
-    @Scheduled(cron = "0 5 0 * * *", zone = "Asia/Ho_Chi_Minh")
     public void scheduledTransitionSweep() {
         processScheduledTransitions(LocalDate.now(TrackingPauseService.VN_ZONE));
     }
@@ -43,7 +41,6 @@ public class TrackingPauseLifecycleJob {
     @Transactional
     public TransitionSummary processScheduledTransitions(LocalDate todayVn) {
         int activated = 0;
-        int resumed = 0;
 
         List<TrackingPause> duePauses = trackingPauseRepository.findDueApprovedPausesForTrackingAssignments(todayVn);
         for (TrackingPause pause : duePauses) {
@@ -74,6 +71,14 @@ public class TrackingPauseLifecycleJob {
             activated++;
         }
 
+        int resumed = resumeExpiredPauses(todayVn);
+
+        return new TransitionSummary(activated, resumed);
+    }
+
+    @Transactional
+    public int resumeExpiredPauses(LocalDate todayVn) {
+        int resumed = 0;
         List<Assignment> pausedAssignments = assignmentRepository.findByStatusAndEndedAtIsNull(AssignmentStatus.PAUSED);
         for (Assignment assignment : pausedAssignments) {
             if (trackingPauseRepository.existsApprovedCoveringDate(assignment.getId(), todayVn)) {
@@ -91,8 +96,7 @@ public class TrackingPauseLifecycleJob {
                 resumed++;
             }
         }
-
-        return new TransitionSummary(activated, resumed);
+        return resumed;
     }
 
     public record TransitionSummary(int activated, int resumed) {

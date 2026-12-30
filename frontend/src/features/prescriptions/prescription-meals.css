@@ -1,0 +1,31 @@
+.prescribed-meals { display: grid; gap: .65rem; }
+.prescribed-meals__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  align-items: start;
+  gap: .75rem;
+}
+.prescribed-meal { min-width: 0; border: 1px solid #c5d8cf; border-radius: .95rem; background: #f5faf4; }
+.prescribed-meal:nth-child(3n + 2) { background: #f3effb; border-color: #d8cdef; }
+.prescribed-meal:nth-child(3n + 3) { background: #fff4dc; border-color: #ead7af; }
+.prescribed-meal > header { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; padding: .75rem; }
+.prescribed-meal > header h3 { font-weight: 750; }
+.prescribed-meal > header p { font-size: .78rem; color: #3d5650; }
+.prescribed-meal__icon { display: grid; place-items: center; inline-size: 2.35rem; aspect-ratio: 1; border-radius: 50%; background: #174f44; color: #f7f4dd; }
+.prescribed-meal__journal { display: inline-flex; align-items: center; gap: .25rem; min-height: 2.75rem; margin-inline-start: auto; font-size: .78rem; }
+.prescribed-dish { margin: 0 .65rem .55rem; background: #fffaf0; border: 1px solid #dedac9; border-radius: .65rem; }
+.prescribed-dish summary { display: grid; align-items: center; grid-template-columns: 2.6rem minmax(0, 1fr) auto; gap: .55rem; padding: .45rem; min-height: 3.4rem; cursor: pointer; list-style: none; }
+.prescribed-dish summary::-webkit-details-marker { display: none; }
+.prescribed-dish summary:focus-visible { border-radius: .55rem; outline-offset: -2px; }
+.prescribed-dish summary strong { display: block; font-size: .85rem; line-height: 1.36; overflow-wrap: anywhere; }
+.prescribed-dish summary small { display: block; color: #466159; }
+.prescribed-dish__thumb { display: grid; place-items: center; aspect-ratio: 1; border-radius: .45rem; overflow: hidden; background: #e8eee0; color: #2e594c; }
+.prescribed-dish__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.prescribed-dish[open] .prescribed-dish__chevron { rotate: 180deg; }
+.prescribed-dish__detail { display: grid; gap: .55rem; padding: .6rem; border-top: 1px solid #dedac9; font-size: .8rem; }
+.prescribed-dish__detail figure { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: .5rem; height: 8rem; background: #e8eee0; }
+.prescribed-dish__detail figure img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.prescribed-dish__detail figcaption { position: absolute; inset: auto auto .35rem .35rem; background: #fffaf0; padding: .16rem .44rem; border-radius: .25rem; font-size: .7rem; }
+.prescribed-dish__detail dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; }
+.prescribed-dish__detail dl div { padding: .28rem .45rem; background: #ebf2e8; border-radius: .35rem; }
+.prescribed-dish__detail dd { font-weight: 700; }

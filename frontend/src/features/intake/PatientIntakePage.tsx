@@ -61,6 +61,9 @@ export function PatientIntakePage() {
   const intakesQuery = useQuery({
     queryKey: ['my-intakes'],
     queryFn: listMyIntakes,
+    refetchInterval: query => user?.portalAccess === 'LIMITED' &&
+      query.state.data?.some(item => item.status === 'SUBMITTED' || item.status === 'VERIFIED')
+      ? 15000 : false,
   })
 
   const doctorsQuery = useQuery({
