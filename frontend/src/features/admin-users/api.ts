@@ -1,5 +1,6 @@
 import { apiClient } from '@/services/apiClient'
 import type { Role } from '@/types/auth'
+import { formatDateTimeDMY } from '@/utils/format'
 
 export type UserStatus = 'PENDING_APPROVAL' | 'ACTIVE' | 'SUSPENDED' | 'LOCKED' | 'CLOSED'
 
@@ -160,11 +161,5 @@ export const adminUsersApi = {
 
 export function formatVietnamDateTime(iso: string | null): string {
   if (!iso) return 'Chưa có'
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '—'
-  return new Intl.DateTimeFormat('vi-VN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: 'Asia/Ho_Chi_Minh',
-  }).format(date)
+  return formatDateTimeDMY(iso)
 }

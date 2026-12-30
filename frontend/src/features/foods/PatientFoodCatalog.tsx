@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useDeferredValue, useLayoutEffect, useRef, type Ref } from 'react'
-import { ArrowLeft, Bean, ChevronRight, Droplet, Flame, Search, Utensils, Wheat } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react'
+import { ArrowLeft, Bean, ChevronRight, Droplet, Flame, Search, Utensils, Wheat, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { CatalogPhoto } from '@/components/shared/CatalogPhoto'
 import { foodPhoto } from '@/components/shared/catalogPhotos'
@@ -21,8 +21,10 @@ type Food = {
   kcal: number | null
   proteinG: number | null
   carbG: number | null
+  sugarG: number | null
   fatG: number | null
   sodiumMg: number | null
+  imageUrl?: string | null
   status: keyof typeof versionStates
   foodStatus: keyof typeof availabilityStates
 }
@@ -46,9 +48,13 @@ function serving(food: Food) {
   return `${count.format(food.baseQuantity)} ${food.baseUnit.toLowerCase()}`
 }
 
+function resolveFoodImage(food: Food) {
+  return food.imageUrl || foodPhoto(food.foodId)
+}
+
 function FoodPhoto({ food, eager = false }: { food: Food; eager?: boolean }) {
   return (
-    <CatalogPhoto src={foodPhoto(food.foodId)} eager={eager} fallback={
+    <CatalogPhoto src={resolveFoodImage(food)} eager={eager} fallback={
       <span className="food-photo-empty"><Utensils size={25} aria-hidden="true" /> Chưa có ảnh</span>
     } />
   )
@@ -71,7 +77,7 @@ function FoodDetail({ food, groupName, headingRef }: { food: Food; groupName?: s
     <article className="food-detail" aria-labelledby="food-detail-title">
       <div className="food-detail__photo">
         <FoodPhoto food={food} eager />
-        {foodPhoto(food.foodId) && <small>Ảnh minh họa</small>}
+        {resolveFoodImage(food) && <small>Ảnh minh họa</small>}
       </div>
       <div className="food-detail__body">
         <header className="food-detail__heading">
@@ -94,6 +100,10 @@ function FoodDetail({ food, groupName, headingRef }: { food: Food; groupName?: s
             <div>
               <dt><Flame size={16} aria-hidden="true" /> Năng lượng</dt>
               <dd><NutritionValue value={food.kcal} unit="kcal" /></dd>
+            </div>
+            <div>
+              <dt>Đường</dt>
+              <dd><NutritionValue value={food.sugarG} unit="g" /></dd>
             </div>
             <div>
               <dt>Natri</dt>
@@ -119,10 +129,35 @@ export function PatientFoodCatalog() {
   const detailHeading = useRef<HTMLHeadingElement>(null)
   const catalogHeading = useRef<HTMLHeadingElement>(null)
   const lastOpenedFood = useRef<string>(null)
-  const search = params.get('q') ?? ''
-  const term = useDeferredValue(search.trim())
+  const urlSearch = params.get('q') ?? ''
+  const [searchInput, setSearchInput] = useState(urlSearch)
+  const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch)
+  const searchTimerRef = useRef<number | null>(null)
+  if (urlSearch !== prevUrlSearch) {
+    setPrevUrlSearch(urlSearch)
+    setSearchInput(urlSearch)
+  }
+  const term = urlSearch.trim()
   const groupId = params.get('groupId') ?? ''
   const foodId = params.get('food')
+
+  useEffect(() => () => {
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
+  }, [])
+
+  function scheduleSearch(value: string) {
+    setSearchInput(value)
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
+    searchTimerRef.current = window.setTimeout(() => {
+      changeFilter('q', value.trim())
+    }, 300)
+  }
+
+  function clearSearch() {
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
+    setSearchInput('')
+    changeFilter('q', '')
+  }
   const groups = useQuery({ queryKey: ['food-groups', 'PATIENT'], queryFn: () => apiClient<Group[]>('/food-groups') })
   const foods = useQuery({
     queryKey: ['foods', term, 'PUBLISHED', groupId],
@@ -156,10 +191,12 @@ export function PatientFoodCatalog() {
   }, [detailLoading, foodId])
 
   function changeFilter(key: 'q' | 'groupId', value: string) {
-    const next = new URLSearchParams(params)
-    if (value) next.set(key, value)
-    else next.delete(key)
-    setParams(next, { replace: true, preventScrollReset: true })
+    setParams(prev => {
+      const next = new URLSearchParams(prev)
+      if (value) next.set(key, value)
+      else next.delete(key)
+      return next
+    }, { replace: true, preventScrollReset: true })
   }
 
   function returnToCatalog() {
@@ -199,11 +236,25 @@ export function PatientFoodCatalog() {
       <div className="food-catalog__filters">
         <h1 ref={catalogHeading} tabIndex={-1}>Danh mục món ăn</h1>
         <div className="food-catalog__search-row">
-          <label className="food-catalog__search">
+          <label className="food-catalog__search relative">
             <Search size={19} aria-hidden="true" />
             <span className="sr-only">Tìm món ăn</span>
-            <input type="search" placeholder="Tìm món ăn" value={search}
-              onChange={(event) => changeFilter('q', event.target.value)} />
+            <input
+              type="search"
+              placeholder="VD: com gao, pho ga, ca hoi..."
+              value={searchInput}
+              onChange={(event) => scheduleSearch(event.target.value)}
+            />
+            {searchInput && (
+              <button
+                type="button"
+                aria-label="Xóa từ khóa tìm kiếm"
+                onClick={clearSearch}
+                className="mr-1 rounded-full p-1 text-quiet transition-colors hover:bg-cream-soft hover:text-ink"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
           </label>
         </div>
         {activeGroups.length > 0 && (
