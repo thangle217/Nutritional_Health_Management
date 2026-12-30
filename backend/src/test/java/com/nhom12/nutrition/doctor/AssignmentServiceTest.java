@@ -12,6 +12,9 @@ import static org.mockito.Mockito.when;
 import com.nhom12.nutrition.audit.SystemSettingRepository;
 import com.nhom12.nutrition.communication.Conversation;
 import com.nhom12.nutrition.communication.ConversationRepository;
+import com.nhom12.nutrition.communication.NotificationOutboxService;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.doctor.dto.AssignDoctorRequest;
 import com.nhom12.nutrition.doctor.dto.AssignmentResponse;
 import com.nhom12.nutrition.intake.AuditEventRecorder;
@@ -55,6 +58,10 @@ class AssignmentServiceTest {
     private AssignmentService assignmentService;
     @Mock
     private AlertHandoffService alertHandoff;
+    @Mock
+    private TrackingPauseRepository trackingPauseRepository;
+    @Mock
+    private NotificationOutboxService notificationOutboxService;
 
     private final UUID patientId = UUID.randomUUID();
     private final UUID doctorId = UUID.randomUUID();
@@ -72,7 +79,9 @@ class AssignmentServiceTest {
                 systemSettingRepository,
                 rowLockService,
                 auditEventRecorder,
-                alertHandoff
+                alertHandoff,
+                trackingPauseRepository,
+                notificationOutboxService
         );
     }
 
@@ -132,6 +141,10 @@ class AssignmentServiceTest {
         InOrder order = inOrder(rowLockService);
         order.verify(rowLockService).lockPatient(patientId);
         order.verify(rowLockService).lockClinician(doctorId);
+        verify(notificationOutboxService).enqueue(
+                patientId, Channel.IN_APP, "ASSIGNMENT_CREATED:" + res.id(), Source.WORKFLOW, res.id());
+        verify(notificationOutboxService).enqueue(
+                doctorId, Channel.IN_APP, "ASSIGNMENT_CREATED:" + res.id(), Source.WORKFLOW, res.id());
     }
 
     @Test
@@ -210,6 +223,15 @@ class AssignmentServiceTest {
                 eq("Điều chuyển bác sĩ"),
                 any()
         );
+        verify(notificationOutboxService).enqueue(
+                patientId, Channel.IN_APP, "ASSIGNMENT_TRANSFERRED:" + res.id(), Source.WORKFLOW, res.id());
+        verify(notificationOutboxService).enqueue(
+                doctorId, Channel.IN_APP, "ASSIGNMENT_TRANSFERRED:" + res.id(), Source.WORKFLOW, res.id());
+        verify(notificationOutboxService).enqueue(
+                oldDoctorId, Channel.IN_APP, "ASSIGNMENT_TRANSFERRED:" + res.id(), Source.WORKFLOW, res.id());
+        verify(trackingPauseRepository).findByAssignmentIdAndStatus(oldAssignmentId, TrackingPauseStatus.PENDING);
+        verify(trackingPauseRepository).findByAssignmentIdAndStatusAndEndDateGreaterThanEqual(
+                eq(oldAssignmentId), eq(TrackingPauseStatus.APPROVED), any());
     }
 
     @Test

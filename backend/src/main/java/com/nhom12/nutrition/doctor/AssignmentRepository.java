@@ -16,6 +16,8 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
 
     Optional<Assignment> findByPatientIdAndEndedAtIsNull(UUID patientId);
 
+    List<Assignment> findByStatusAndEndedAtIsNull(AssignmentStatus status);
+
     List<Assignment> findByDoctorIdAndStatusAndEndedAtIsNullOrderByActiveSlotAsc(
             UUID doctorId,
             AssignmentStatus status
