@@ -10,6 +10,9 @@ import static org.mockito.Mockito.when;
 import com.nhom12.nutrition.auth.AppUser;
 import com.nhom12.nutrition.auth.AppUserRepository;
 import com.nhom12.nutrition.auth.Role;
+import com.nhom12.nutrition.auth.UserStatus;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.doctor.RowLockService;
 import com.nhom12.nutrition.communication.dto.AppointmentResponse;
 import com.nhom12.nutrition.communication.dto.CreateAppointmentRequest;
@@ -22,6 +25,7 @@ import com.nhom12.nutrition.intake.AuditEventRecorder;
 import com.nhom12.nutrition.patient.PatientRepository;
 import com.nhom12.nutrition.shared.error.BusinessException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,6 +54,8 @@ class AppointmentServiceTest {
     private AppUserRepository appUserRepository;
     @Mock
     private AuditEventRecorder auditEventRecorder;
+    @Mock
+    private NotificationOutboxService notificationOutboxService;
 
     @Mock
     private RowLockService locks;
@@ -68,7 +74,9 @@ class AppointmentServiceTest {
                 clinicianRepository,
                 patientRepository,
                 appUserRepository,
-                auditEventRecorder, locks
+                auditEventRecorder,
+                notificationOutboxService,
+                locks
         );
     }
 
@@ -108,8 +116,8 @@ class AppointmentServiceTest {
         when(locks.lockActiveClinician(doctorId)).thenReturn(true);
         when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        Instant proposedStart = Instant.now().plusSeconds(86400);
-        Instant proposedEnd = proposedStart.plusSeconds(1800);
+        Instant proposedStart = Instant.now().plus(2, ChronoUnit.DAYS);
+        Instant proposedEnd = proposedStart.plus(30, ChronoUnit.MINUTES);
 
         AppointmentResponse proposed = appointmentService.manageAppointment(
                 apptId,
@@ -136,6 +144,102 @@ class AppointmentServiceTest {
                 eq(patientId),
                 eq(null),
                 any()
+        );
+        verify(notificationOutboxService).enqueue(
+                eq(headDoctorId),
+                eq(Channel.IN_APP),
+                eq("APPT_ACCEPTED:" + apptId),
+                eq(Source.APPOINTMENT),
+                eq(apptId)
+        );
+        verify(notificationOutboxService).enqueue(
+                eq(doctorId),
+                eq(Channel.IN_APP),
+                eq("APPT_ACCEPTED:" + apptId),
+                eq(Source.APPOINTMENT),
+                eq(apptId)
+        );
+    }
+
+    @Test
+    void createAppointmentNotifiesActiveHeadDoctorsAndAllowsNullEnd() {
+        UUID apptId = UUID.randomUUID();
+        when(patientRepository.existsById(patientId)).thenReturn(true);
+
+        AppUser verifiedPatient = BeanUtils.instantiateClass(AppUser.class);
+        verifiedPatient.setFullName("Bệnh nhân mới");
+        verifiedPatient.setPhone("+84901234567");
+        verifiedPatient.setPhoneVerifiedAt(Instant.now());
+        when(appUserRepository.findById(patientId)).thenReturn(Optional.of(verifiedPatient));
+
+        AppUser activeHeadDoctor = BeanUtils.instantiateClass(AppUser.class);
+        ReflectionTestUtils.setField(activeHeadDoctor, "id", headDoctorId);
+        activeHeadDoctor.setRole(Role.HEAD_DOCTOR);
+        activeHeadDoctor.setStatus(UserStatus.ACTIVE);
+        when(appUserRepository.findByRoleAndStatus(Role.HEAD_DOCTOR, UserStatus.ACTIVE))
+                .thenReturn(List.of(activeHeadDoctor));
+
+        when(appointmentRepository.saveAndFlush(any())).thenAnswer(inv -> {
+            Appointment entity = inv.getArgument(0);
+            ReflectionTestUtils.setField(entity, "id", apptId);
+            return entity;
+        });
+
+        Instant preferredStart = Instant.now().plus(3, ChronoUnit.DAYS);
+        AppointmentResponse created = appointmentService.createAppointment(
+                patientId,
+                new CreateAppointmentRequest(
+                        AppointmentRequestType.INITIAL_EXAM,
+                        preferredStart,
+                        null,
+                        "[Chuyên gia mong muốn: BS. Nguyễn Lan Anh] Khám dinh dưỡng"
+                )
+        );
+
+        assertThat(created.preferredStart()).isEqualTo(preferredStart);
+        assertThat(created.preferredEnd()).isNull();
+        verify(notificationOutboxService).enqueue(
+                eq(headDoctorId),
+                eq(Channel.IN_APP),
+                eq("APPT_REQUESTED:" + apptId),
+                eq(Source.APPOINTMENT),
+                eq(apptId)
+        );
+    }
+
+    @Test
+    void confirmAppointmentNotifiesBothPatientAndAssignedDoctor() {
+        UUID apptId = UUID.randomUUID();
+        Appointment requested = Appointment.requested(
+                patientId, null, patientId, AppointmentRequestType.INITIAL_EXAM, null, null, "Khám mới");
+        ReflectionTestUtils.setField(requested, "id", apptId);
+
+        when(appointmentRepository.findForUpdate(apptId)).thenReturn(Optional.of(requested));
+        when(locks.lockActiveClinician(doctorId)).thenReturn(true);
+        when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Instant start = Instant.now().plus(4, ChronoUnit.DAYS);
+        Instant end = start.plus(30, ChronoUnit.MINUTES);
+        AppointmentResponse confirmed = appointmentService.manageAppointment(
+                apptId,
+                headDoctorId,
+                new ManageAppointmentRequest(AppointmentAction.CONFIRMED, start, end, doctorId, "Đã chốt lịch")
+        );
+
+        assertThat(confirmed.status()).isEqualTo(AppointmentStatus.CONFIRMED);
+        verify(notificationOutboxService).enqueue(
+                eq(patientId),
+                eq(Channel.IN_APP),
+                eq("APPT_CONFIRMED:" + apptId + ":" + start.toEpochMilli()),
+                eq(Source.APPOINTMENT),
+                eq(apptId)
+        );
+        verify(notificationOutboxService).enqueue(
+                eq(doctorId),
+                eq(Channel.IN_APP),
+                eq("APPT_ASSIGNED:" + apptId + ":" + doctorId),
+                eq(Source.APPOINTMENT),
+                eq(apptId)
         );
     }
 
@@ -173,6 +277,45 @@ class AppointmentServiceTest {
         verifiedUser.setPhoneVerifiedAt(null);
         List<AppointmentResponse> unverifiedView = appointmentService.listForDoctor(doctorId);
         assertThat(unverifiedView.get(0).patientVerifiedPhone()).isNull();
+    }
+
+    @Test
+    void rejectsPastAppointmentAndDoctorScheduleConflict() {
+        when(patientRepository.existsById(patientId)).thenReturn(true);
+        AppUser verified = BeanUtils.instantiateClass(AppUser.class);
+        verified.setPhoneVerifiedAt(Instant.now());
+        when(appUserRepository.findById(patientId)).thenReturn(Optional.of(verified));
+
+        assertThatThrownBy(() -> appointmentService.createAppointment(
+                patientId,
+                new CreateAppointmentRequest(
+                        AppointmentRequestType.INITIAL_EXAM,
+                        Instant.now().minus(1, ChronoUnit.HOURS),
+                        null,
+                        "Quá khứ"
+                )
+        ))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo("APPOINTMENT_IN_PAST"));
+
+        UUID apptId = UUID.randomUUID();
+        Appointment requested = Appointment.requested(
+                patientId, null, patientId, AppointmentRequestType.INITIAL_EXAM, null, null, "Khám");
+        ReflectionTestUtils.setField(requested, "id", apptId);
+        Instant start = Instant.now().plus(5, ChronoUnit.DAYS);
+        Instant end = start.plus(30, ChronoUnit.MINUTES);
+
+        when(appointmentRepository.findForUpdate(apptId)).thenReturn(Optional.of(requested));
+        when(locks.lockActiveClinician(doctorId)).thenReturn(true);
+        when(appointmentRepository.overlaps(apptId, patientId, doctorId, start, end)).thenReturn(true);
+
+        assertThatThrownBy(() -> appointmentService.manageAppointment(
+                apptId,
+                headDoctorId,
+                new ManageAppointmentRequest(AppointmentAction.CONFIRMED, start, end, doctorId, "Chốt")
+        ))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo("APPOINTMENT_OVERLAP"));
     }
 
     @Test

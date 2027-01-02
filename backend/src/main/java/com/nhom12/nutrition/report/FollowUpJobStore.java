@@ -133,6 +133,15 @@ public class FollowUpJobStore {
                 """, UUID.randomUUID(), assignmentId, reason);
     }
 
+    public int expireOverduePrescriptions(LocalDate todayVn) {
+        return jdbc.update("""
+                UPDATE nutrition.prescription
+                SET status = 'EXPIRED'
+                WHERE status = 'ISSUED'
+                  AND period_end < ?
+                """, Date.valueOf(todayVn));
+    }
+
     public List<ExpiringPrescription> findPrescriptionsExpiringOn(LocalDate endDate) {
         return jdbc.query("""
                 SELECT p.id AS prescription_id, p.patient_id, a.id AS assignment_id, a.doctor_id, p.period_end

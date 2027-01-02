@@ -3,6 +3,9 @@ package com.nhom12.nutrition.mealplan;
 import com.nhom12.nutrition.auth.CurrentUser;
 import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.auth.SecurityContextHelper;
+import com.nhom12.nutrition.communication.NotificationOutboxService;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.shared.error.BusinessException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -12,10 +15,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.sql.ResultSet;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -37,7 +43,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class MealplanModuleController {
     private final JdbcTemplate jdbc;
     private final PrescriptionProcedureService procedures;
-    public MealplanModuleController(JdbcTemplate jdbc, PrescriptionProcedureService procedures) { this.jdbc=jdbc; this.procedures=procedures; }
+    private final NotificationOutboxService outbox;
+    public MealplanModuleController(JdbcTemplate jdbc, PrescriptionProcedureService procedures, NotificationOutboxService outbox) {
+        this.jdbc = jdbc;
+        this.procedures = procedures;
+        this.outbox = outbox;
+    }
 
     @GetMapping("/meal-plan-templates")
     public List<TemplateResponse> templates(@RequestParam(required = false) String status) {
@@ -143,6 +154,9 @@ public class MealplanModuleController {
         UUID template=UUID.randomUUID(), version=UUID.randomUUID();
         jdbc.update("INSERT INTO nutrition.meal_template(id) VALUES (?)",template);
         jdbc.update("INSERT INTO nutrition.meal_template_version(id,template_id,version_no,name,status,proposed_by) VALUES (?,?,1,?,'IN_REVIEW',?)",version,template,r.name(),u.clinicianId());
+        if (u.role() == Role.DOCTOR) {
+            notifyActiveHeadDoctors(version, "TEMPLATE_PROPOSED:" + version);
+        }
         return jdbc.queryForMap("SELECT * FROM nutrition.meal_template_version WHERE id=?",version);
     }
 
@@ -159,8 +173,17 @@ public class MealplanModuleController {
         } catch (EmptyResultDataAccessException ex) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "TEMPLATE_NOT_FOUND", "Không tìm thấy thực đơn mẫu");
         }
+        if (!"IN_REVIEW".equals(v.get("status"))) {
+            throw new BusinessException(HttpStatus.CONFLICT, "TEMPLATE_NOT_IN_REVIEW",
+                    "Chỉ có thể duyệt thực đơn mẫu đang ở trạng thái Chờ duyệt");
+        }
         if("PUBLISHED".equals(r.result())) jdbc.update("UPDATE nutrition.meal_template_version SET status='SUPERSEDED' WHERE template_id=? AND status='PUBLISHED'",v.get("template_id"));
         jdbc.update("UPDATE nutrition.meal_template_version SET status=?,reviewed_by=?,reviewed_at=now(),review_note=? WHERE id=?",r.result(),u.clinicianId(),r.note()==null?null:r.note().trim(),versionId);
+        UUID proposedBy = (UUID) v.get("proposed_by");
+        if (proposedBy != null && !proposedBy.equals(u.clinicianId())) {
+            String key = ("PUBLISHED".equals(r.result()) ? "TEMPLATE_APPROVED:" : "TEMPLATE_REJECTED:") + versionId;
+            outbox.enqueue(proposedBy, Channel.IN_APP, key, Source.WORKFLOW, versionId);
+        }
         return jdbc.queryForMap("SELECT * FROM nutrition.meal_template_version WHERE id=?",versionId);
     }
 
@@ -362,11 +385,234 @@ public class MealplanModuleController {
         return jdbc.queryForMap("SELECT * FROM nutrition.prescription_version WHERE id=?",version);
     }
 
+    @GetMapping("/prescriptions/versions/{versionId}/food-safety")
+    public List<FoodSafetyAlertView> foodSafety(@PathVariable UUID versionId) {
+        CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
+        requirePrescriptionAccess(prescriptionIdForVersion(versionId), u);
+        UUID patientId;
+        try {
+            patientId = jdbc.queryForObject("SELECT patient_id FROM nutrition.prescription_version WHERE id=?", UUID.class, versionId);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "PRESCRIPTION_VERSION_NOT_FOUND", "Không tìm thấy phiên bản phiếu");
+        }
+        List<FoodSafetyAlertView> alerts = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+
+        // 1. Allergy declarations (matches publish_prescription rules)
+        jdbc.query("""
+                SELECT DISTINCT fa.food_version_id, hd.status, hd.severity, al.name AS allergen_name
+                FROM nutrition.health_declaration hd
+                JOIN nutrition.allergen al ON al.id = hd.allergen_id
+                JOIN nutrition.food_allergen fa ON fa.allergen_id = hd.allergen_id
+                JOIN nutrition.food_version fv ON fv.id = fa.food_version_id AND fv.status = 'PUBLISHED'
+                WHERE hd.patient_id = ?
+                  AND hd.kind = 'ALLERGY'
+                  AND hd.status IN ('PENDING', 'NEEDS_INFORMATION', 'CONFIRMED')
+                ORDER BY fa.food_version_id, al.name
+                """, (ResultSet rs) -> {
+            UUID fvId = rs.getObject("food_version_id", UUID.class);
+            String st = rs.getString("status");
+            String sev = rs.getString("severity");
+            String allergenName = rs.getString("allergen_name");
+            String level;
+            String reasonCode;
+            String summary;
+            if ("CONFIRMED".equals(st)) {
+                if ("CRITICAL".equals(sev) || "UNKNOWN".equals(sev)) {
+                    level = "BLOCKED";
+                    reasonCode = "ALLERGY_CRITICAL";
+                    summary = "Chặn dị ứng (" + ("CRITICAL".equals(sev) ? "nghiêm trọng" : "chưa rõ mức độ") + "): " + allergenName;
+                } else {
+                    level = "WARNING";
+                    reasonCode = "ALLERGY_NON_CRITICAL";
+                    summary = "Dị ứng nhẹ (" + allergenName + ") — cần chọn 'Xác nhận dị ứng nhẹ' và nhập lý do + hướng dẫn";
+                }
+            } else {
+                level = "BLOCKED";
+                reasonCode = "ALLERGY_PENDING";
+                summary = "Dị ứng đang chờ bác sĩ duyệt (" + allergenName + ") — cần duyệt ở mục Bệnh lý & Dị ứng";
+            }
+            if (seen.add(fvId + "|" + reasonCode + "|" + summary)) {
+                alerts.add(new FoodSafetyAlertView(fvId, level, reasonCode, summary));
+            }
+        }, patientId);
+
+        // 2. Food restrictions (general or matching confirmed patient condition)
+        jdbc.query("""
+                SELECT DISTINCT fr.food_version_id, fr.override_allowed, fr.reason, cc.name AS condition_name
+                FROM nutrition.food_restriction fr
+                JOIN nutrition.food_version fv ON fv.id = fr.food_version_id AND fv.status = 'PUBLISHED'
+                LEFT JOIN nutrition.condition_catalog cc ON cc.id = fr.condition_id
+                WHERE fr.condition_id IS NULL
+                   OR EXISTS (
+                       SELECT 1 FROM nutrition.health_declaration hd
+                       WHERE hd.patient_id = ?
+                         AND hd.condition_id = fr.condition_id
+                         AND hd.status = 'CONFIRMED'
+                   )
+                ORDER BY fr.food_version_id
+                """, (ResultSet rs) -> {
+            UUID fvId = rs.getObject("food_version_id", UUID.class);
+            boolean overrideAllowed = rs.getBoolean("override_allowed");
+            String condName = rs.getString("condition_name");
+            String reason = rs.getString("reason");
+            String level = overrideAllowed ? "WARNING" : "BLOCKED";
+            String summary = overrideAllowed
+                    ? "Hạn chế" + (condName != null ? " với bệnh lý " + condName : "") + " — cần nhập lý do & hướng dẫn"
+                    : "Cấm dùng" + (condName != null ? " cho bệnh lý " + condName : "") + (reason != null && !reason.isBlank() ? ": " + reason : "");
+            if (seen.add(fvId + "|FOOD_RESTRICTED|" + summary)) {
+                alerts.add(new FoodSafetyAlertView(fvId, level, "FOOD_RESTRICTED", summary));
+            }
+        }, patientId);
+
+        // 3. Suspended foods
+        jdbc.query("""
+                SELECT fv.id AS food_version_id
+                FROM nutrition.food_version fv
+                JOIN nutrition.food f ON f.id = fv.food_id
+                WHERE fv.status = 'PUBLISHED' AND f.status = 'SUSPENDED'
+                """, (ResultSet rs) -> {
+            UUID fvId = rs.getObject("food_version_id", UUID.class);
+            if (seen.add(fvId + "|FOOD_SUSPENDED")) {
+                alerts.add(new FoodSafetyAlertView(fvId, "BLOCKED", "FOOD_SUSPENDED", "Món đang bị đình chỉ"));
+            }
+        });
+
+        return alerts;
+    }
+
     @PostMapping("/prescriptions/versions/{versionId}/publish")
     public void publish(@PathVariable UUID versionId) {
         CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
         requirePrescriptionAccess(prescriptionIdForVersion(versionId), u);
+        DateTimeFormatter vnDate = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        List<String> allergyConflicts = new ArrayList<>();
+        jdbc.query("""
+                SELECT DISTINCT pd.plan_date, fv.name AS food_name, al.name AS allergen_name,
+                       hd.status AS decl_status, hd.severity
+                FROM nutrition.prescription_version pv
+                JOIN nutrition.prescription_day pd ON pd.version_id = pv.id
+                JOIN nutrition.prescription_item pi ON pi.day_id = pd.id
+                JOIN nutrition.food_version fv ON fv.id = pi.food_version_id
+                JOIN nutrition.food_allergen fa ON fa.food_version_id = pi.food_version_id
+                JOIN nutrition.allergen al ON al.id = fa.allergen_id
+                JOIN nutrition.health_declaration hd ON hd.allergen_id = fa.allergen_id
+                    AND hd.patient_id = pv.patient_id
+                    AND hd.kind = 'ALLERGY'
+                WHERE pv.id = ?
+                  AND (hd.status IN ('PENDING', 'NEEDS_INFORMATION')
+                       OR (hd.status = 'CONFIRMED' AND hd.severity IN ('CRITICAL', 'UNKNOWN'))
+                       OR (hd.status = 'CONFIRMED' AND hd.severity = 'NON_CRITICAL'
+                           AND (pi.warning_code IS DISTINCT FROM 'ALLERGY_REVIEW' OR pi.override_by IS DISTINCT FROM ?)))
+                ORDER BY pd.plan_date, fv.name, al.name
+                """, (ResultSet rs) -> {
+            if (allergyConflicts.size() >= 3) return;
+            LocalDate planDate = rs.getObject("plan_date", LocalDate.class);
+            String foodName = rs.getString("food_name");
+            String allergenName = rs.getString("allergen_name");
+            String st = rs.getString("decl_status");
+            String sev = rs.getString("severity");
+            String reason = "CONFIRMED".equals(st)
+                    ? ("CRITICAL".equals(sev) ? "dị ứng nghiêm trọng" : "UNKNOWN".equals(sev) ? "dị ứng chưa rõ mức độ" : "cần xác nhận dị ứng nhẹ")
+                    : "dị ứng đang chờ duyệt";
+            allergyConflicts.add("Ngày " + planDate.format(vnDate) + " — " + foodName + " (" + allergenName + " - " + reason + ")");
+        }, versionId, u.clinicianId());
+        if (!allergyConflicts.isEmpty()) {
+            throw bad("ALLERGY_CONFLICT",
+                    "Không thể ban hành do xung đột dị ứng: " + String.join("; ", allergyConflicts)
+                            + ". Hãy gỡ/đổi món hoặc xử lý tại mục Bệnh lý & Dị ứng.");
+        }
+
+        List<String> restrictionConflicts = new ArrayList<>();
+        jdbc.query("""
+                SELECT DISTINCT pd.plan_date, fv.name AS food_name, f.status AS food_status,
+                       cc.name AS condition_name, fr.override_allowed, fr.reason
+                FROM nutrition.prescription_version pv
+                JOIN nutrition.prescription_day pd ON pd.version_id = pv.id
+                JOIN nutrition.prescription_item pi ON pi.day_id = pd.id
+                JOIN nutrition.food_version fv ON fv.id = pi.food_version_id
+                JOIN nutrition.food f ON f.id = fv.food_id
+                LEFT JOIN nutrition.food_restriction fr ON fr.food_version_id = fv.id
+                    AND (fr.condition_id IS NULL OR EXISTS (
+                        SELECT 1 FROM nutrition.health_declaration hd
+                        WHERE hd.patient_id = pv.patient_id AND hd.condition_id = fr.condition_id
+                          AND hd.status = 'CONFIRMED'
+                    ))
+                LEFT JOIN nutrition.condition_catalog cc ON cc.id = fr.condition_id
+                WHERE pv.id = ?
+                  AND (
+                      (f.status = 'RESTRICTED' AND NOT EXISTS (
+                          SELECT 1 FROM nutrition.food_restriction r WHERE r.food_version_id = fv.id
+                      ))
+                      OR (fr.id IS NOT NULL AND (
+                          NOT fr.override_allowed
+                          OR pi.warning_code IS NULL
+                          OR pi.override_by IS DISTINCT FROM ?
+                      ))
+                  )
+                ORDER BY pd.plan_date, fv.name
+                """, (ResultSet rs) -> {
+            if (restrictionConflicts.size() >= 3) return;
+            LocalDate planDate = rs.getObject("plan_date", LocalDate.class);
+            String foodName = rs.getString("food_name");
+            String condName = rs.getString("condition_name");
+            Boolean overrideAllowed = (Boolean) rs.getObject("override_allowed");
+            String detail = Boolean.FALSE.equals(overrideAllowed)
+                    ? "cấm dùng" + (condName != null ? " với " + condName : "")
+                    : "cần lý do & hướng dẫn hạn chế" + (condName != null ? " (" + condName + ")" : "");
+            restrictionConflicts.add("Ngày " + planDate.format(vnDate) + " — " + foodName + " (" + detail + ")");
+        }, versionId, u.clinicianId());
+        if (!restrictionConflicts.isEmpty()) {
+            throw bad("FOOD_RESTRICTION_CONFLICT",
+                    "Không thể ban hành do món hạn chế/cấm dùng: " + String.join("; ", restrictionConflicts) + ".");
+        }
+
+        List<String> overlaps = new ArrayList<>();
+        jdbc.query("""
+                SELECT DISTINCT new_day.plan_date, old_plan.status AS old_status,
+                       (dj.journal_date IS NOT NULL) AS has_journal
+                FROM nutrition.prescription_version pv
+                JOIN nutrition.prescription_day new_day ON new_day.version_id = pv.id
+                JOIN nutrition.applied_prescription_day ap
+                  ON ap.patient_id = new_day.patient_id AND ap.plan_date = new_day.plan_date
+                JOIN nutrition.prescription_day old_day ON old_day.id = ap.day_id
+                JOIN nutrition.prescription_version old_version ON old_version.id = old_day.version_id
+                JOIN nutrition.prescription old_plan ON old_plan.id = old_version.prescription_id
+                LEFT JOIN nutrition.daily_journal dj
+                  ON dj.patient_id = ap.patient_id AND dj.journal_date = ap.plan_date
+                WHERE pv.id = ?
+                  AND old_version.prescription_id <> pv.prescription_id
+                ORDER BY new_day.plan_date
+                """, (ResultSet rs) -> {
+            if (overlaps.size() >= 3) return;
+            LocalDate planDate = rs.getObject("plan_date", LocalDate.class);
+            String oldStatus = rs.getString("old_status");
+            boolean hasJournal = rs.getBoolean("has_journal");
+            if ("STOPPED_EARLY".equals(oldStatus) && hasJournal) {
+                overlaps.add("Ngày " + planDate.format(vnDate) + " (đã có nhật ký theo phiếu dừng sớm trước đó)");
+            } else {
+                String statusLabel = switch (oldStatus == null ? "" : oldStatus) {
+                    case "ISSUED" -> "đang hiệu lực";
+                    case "STOPPED_EARLY" -> "đã dừng sớm";
+                    case "CLOSED" -> "đã đóng";
+                    case "EXPIRED" -> "hết hạn";
+                    default -> oldStatus;
+                };
+                overlaps.add("Ngày " + planDate.format(vnDate) + " (thuộc phiếu khác — " + statusLabel + ")");
+            }
+        }, versionId);
+        if (!overlaps.isEmpty()) {
+            throw bad("PRESCRIPTION_DATE_OVERLAP",
+                    "Không thể ban hành do trùng ngày hiệu lực: " + String.join("; ", overlaps)
+                            + ". Hãy dừng sớm phiếu cũ hoặc chọn ngày bắt đầu sau các ngày đã có nhật ký.");
+        }
+
         procedures.publishPrescription(versionId, u.clinicianId());
+        UUID patientId = jdbc.queryForObject(
+                "SELECT patient_id FROM nutrition.prescription_version WHERE id = ?", UUID.class, versionId);
+        if (patientId != null) {
+            outbox.enqueue(patientId, Channel.IN_APP, "PRESCRIPTION_PUBLISHED:" + versionId, Source.WORKFLOW, versionId);
+        }
     }
 
     @PostMapping("/prescriptions/{id}/close")
@@ -376,6 +622,26 @@ public class MealplanModuleController {
         if(r.reason().isBlank()) throw bad("REASON_REQUIRED","Đóng phiếu phải có lý do");
         if (!List.of("CLOSED", "CANCELLED", "STOPPED_EARLY").contains(r.status())) throw bad("INVALID_CLOSE_STATUS","Trạng thái đóng phiếu không hợp lệ");
         procedures.closeOrStopPrescription(id,u.clinicianId(),PrescriptionStatus.valueOf(r.status()),r.reason(),r.actualEndDate());
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT patient_id, status FROM nutrition.prescription WHERE id = ?", id);
+        if (!rows.isEmpty()) {
+            Map<String, Object> row = rows.get(0);
+            UUID patientId = (UUID) row.get("patient_id");
+            String persistedStatus = row.get("status") != null ? row.get("status").toString() : r.status();
+            if (patientId != null) {
+                outbox.enqueue(patientId, Channel.IN_APP, "PRESCRIPTION_CLOSED:" + id + ":" + persistedStatus, Source.WORKFLOW, id);
+            }
+        }
+    }
+
+    private void notifyActiveHeadDoctors(UUID sourceId, String eventKey) {
+        List<UUID> headDoctors = jdbc.queryForList(
+                "SELECT id FROM nutrition.app_user WHERE role = 'HEAD_DOCTOR' AND status = 'ACTIVE'",
+                UUID.class
+        );
+        for (UUID headDoctorId : headDoctors) {
+            outbox.enqueue(headDoctorId, Channel.IN_APP, eventKey, Source.WORKFLOW, sourceId);
+        }
     }
 
     @PostMapping("/prescriptions/versions/{versionId}/days/copy")
@@ -383,13 +649,42 @@ public class MealplanModuleController {
     public Map<String,Object> copyDay(@PathVariable UUID versionId,@Valid @RequestBody CopyDayRequest r) {
         CurrentUser u = require(Role.DOCTOR, Role.HEAD_DOCTOR);
         requirePrescriptionAccess(prescriptionIdForVersion(versionId), u);
+        Map<String,Object> version=jdbc.queryForMap("SELECT * FROM nutrition.prescription_version WHERE id=?",versionId);
+        if (!"DRAFT".equals(version.get("status"))) {
+            throw bad("VERSION_IMMUTABLE", "Chỉ được sao chép ngày trên phiên bản nháp");
+        }
+        if (r.sourceDate().equals(r.targetDate())) {
+            throw bad("SAME_DAY", "Ngày đích phải khác ngày nguồn");
+        }
+        LocalDate effOn = ((java.sql.Date) version.get("effective_on")).toLocalDate();
+        LocalDate thru = ((java.sql.Date) version.get("through_date")).toLocalDate();
+        if (r.targetDate().isBefore(effOn) || r.targetDate().isAfter(thru)) {
+            DateTimeFormatter vnDate = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            throw bad("PLAN_DATE_OUT_OF_RANGE", "Ngày đích phải nằm trong khoảng hiệu lực của phiên bản phiếu (" + effOn.format(vnDate) + " đến " + thru.format(vnDate) + ")");
+        }
         Map<String,Object> source;
         try {
             source = jdbc.queryForMap("SELECT * FROM nutrition.prescription_day WHERE version_id=? AND plan_date=?", versionId, r.sourceDate());
         } catch (EmptyResultDataAccessException ex) {
             throw bad("SOURCE_DAY_NOT_FOUND", "Không tìm thấy ngày nguồn trong phiếu thực đơn. Hãy thêm ngày và món ăn trước khi sao chép.");
         }
-        UUID target=UUID.randomUUID(); jdbc.update("INSERT INTO nutrition.prescription_day(id,version_id,patient_id,plan_date,copied_from,note) VALUES (?,?,?,?,?,?)",target,versionId,source.get("patient_id"),r.targetDate(),source.get("id"),source.get("note"));
+        List<UUID> existingTargets = jdbc.queryForList(
+                "SELECT id FROM nutrition.prescription_day WHERE version_id=? AND plan_date=?",
+                UUID.class,
+                versionId,
+                r.targetDate()
+        );
+        UUID target;
+        if (!existingTargets.isEmpty()) {
+            target = existingTargets.get(0);
+            jdbc.update("UPDATE nutrition.prescription_day SET copied_from=?, note=? WHERE id=?",
+                    source.get("id"), source.get("note"), target);
+            jdbc.update("DELETE FROM nutrition.prescription_item WHERE day_id=?", target);
+        } else {
+            target = UUID.randomUUID();
+            jdbc.update("INSERT INTO nutrition.prescription_day(id,version_id,patient_id,plan_date,copied_from,note) VALUES (?,?,?,?,?,?)",
+                    target, versionId, source.get("patient_id"), r.targetDate(), source.get("id"), source.get("note"));
+        }
         jdbc.update("""
                 INSERT INTO nutrition.prescription_item(
                     id, day_id, slot, food_version_id, quantity, unit,
@@ -420,7 +715,8 @@ public class MealplanModuleController {
         LocalDate effOn = ((java.sql.Date) version.get("effective_on")).toLocalDate();
         LocalDate thru = ((java.sql.Date) version.get("through_date")).toLocalDate();
         if (r.planDate().isBefore(effOn) || r.planDate().isAfter(thru)) {
-            throw bad("PLAN_DATE_OUT_OF_RANGE", "Ngày thêm vào phải nằm trong khoảng hiệu lực của phiên bản phiếu (" + effOn + " đến " + thru + ")");
+            DateTimeFormatter vnDate = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            throw bad("PLAN_DATE_OUT_OF_RANGE", "Ngày thêm vào phải nằm trong khoảng hiệu lực của phiên bản phiếu (" + effOn.format(vnDate) + " đến " + thru.format(vnDate) + ")");
         }
         UUID id=UUID.randomUUID();
         jdbc.update("INSERT INTO nutrition.prescription_day(id,version_id,patient_id,plan_date,note) VALUES (?,?,?,?,?)",id,versionId,version.get("patient_id"),r.planDate(),r.note());
@@ -453,59 +749,91 @@ public class MealplanModuleController {
         if (!"DRAFT".equals(versionStatus)) throw bad("VERSION_IMMUTABLE", "Chỉ được thêm món vào phiên bản nháp");
         Map<String,Object> food;
         try {
-            food = jdbc.queryForMap("SELECT f.status FROM nutrition.food_version fv JOIN nutrition.food f ON f.id=fv.food_id WHERE fv.id=?", r.foodVersionId());
+            food = jdbc.queryForMap("SELECT f.status, fv.name AS food_name FROM nutrition.food_version fv JOIN nutrition.food f ON f.id=fv.food_id WHERE fv.id=?", r.foodVersionId());
         } catch (EmptyResultDataAccessException ex) {
             throw bad("FOOD_NOT_FOUND", "Không tìm thấy món ăn đã chọn");
         }
-        if("SUSPENDED".equals(food.get("status"))) throw bad("FOOD_SUSPENDED","Không thể dùng món đang bị đình chỉ");
+        String foodName = String.valueOf(food.get("food_name"));
+        if("SUSPENDED".equals(food.get("status"))) throw bad("FOOD_SUSPENDED","Món \"" + foodName + "\" đang bị đình chỉ, không thể thêm vào phiếu.");
         String warningCode = (r.warningCode() == null || r.warningCode().isBlank()) ? null : r.warningCode().trim().toUpperCase();
-        if ("CRITICAL".equals(warningCode)) throw bad("CRITICAL_ALLERGY_BLOCKED", "Không thể thêm món có cảnh báo dị ứng nghiêm trọng");
+        if ("CRITICAL".equals(warningCode)) throw bad("CRITICAL_ALLERGY_BLOCKED", "Không thể thêm món \"" + foodName + "\" có cảnh báo dị ứng nghiêm trọng.");
         if (warningCode != null && !List.of("RESTRICTED", "ALLERGY_REVIEW").contains(warningCode)) {
             throw bad("INVALID_WARNING_CODE", "Mã cảnh báo chỉ nhận RESTRICTED hoặc ALLERGY_REVIEW");
         }
-        Integer conflict = jdbc.queryForObject("""
-                SELECT count(*) FROM nutrition.prescription_day pd
+        List<String> criticalAllergens = jdbc.queryForList("""
+                SELECT DISTINCT al.name FROM nutrition.prescription_day pd
                 JOIN nutrition.health_declaration hd ON hd.patient_id=pd.patient_id
                     AND hd.kind='ALLERGY' AND hd.status='CONFIRMED'
                     AND hd.severity IN ('CRITICAL','UNKNOWN')
                 JOIN nutrition.food_allergen fa ON fa.allergen_id=hd.allergen_id
-                JOIN nutrition.food_version fv ON fv.id=fa.food_version_id
-                WHERE pd.id=? AND fv.id=?""", Integer.class, dayId, r.foodVersionId());
-        if (conflict != null && conflict > 0) throw bad("CRITICAL_ALLERGY_BLOCKED", "Món trùng dị ứng đã xác nhận của bệnh nhân");
+                JOIN nutrition.allergen al ON al.id=fa.allergen_id
+                WHERE pd.id=? AND fa.food_version_id=?
+                ORDER BY al.name""", String.class, dayId, r.foodVersionId());
+        if (!criticalAllergens.isEmpty()) {
+            throw bad("CRITICAL_ALLERGY_BLOCKED",
+                    "Món \"" + foodName + "\" xung đột dị ứng đã xác nhận (" + String.join(", ", criticalAllergens) + ") của bệnh nhân — không được phép thêm.");
+        }
 
-        Integer nonCriticalAllergy = jdbc.queryForObject("""
-                SELECT count(*) FROM nutrition.prescription_day pd
+        List<String> pendingAllergens = jdbc.queryForList("""
+                SELECT DISTINCT al.name FROM nutrition.prescription_day pd
+                JOIN nutrition.health_declaration hd ON hd.patient_id=pd.patient_id
+                    AND hd.kind='ALLERGY' AND hd.status IN ('PENDING','NEEDS_INFORMATION')
+                JOIN nutrition.food_allergen fa ON fa.allergen_id=hd.allergen_id
+                JOIN nutrition.allergen al ON al.id=fa.allergen_id
+                WHERE pd.id=? AND fa.food_version_id=?
+                ORDER BY al.name""", String.class, dayId, r.foodVersionId());
+        if (!pendingAllergens.isEmpty()) {
+            throw bad("ALLERGY_PENDING_REVIEW",
+                    "Món \"" + foodName + "\" trùng khai báo dị ứng đang chờ duyệt (" + String.join(", ", pendingAllergens) + "). Hãy duyệt ở mục Bệnh lý & Dị ứng hoặc chọn món khác.");
+        }
+
+        List<String> nonCriticalAllergens = jdbc.queryForList("""
+                SELECT DISTINCT al.name FROM nutrition.prescription_day pd
                 JOIN nutrition.health_declaration hd ON hd.patient_id=pd.patient_id
                     AND hd.kind='ALLERGY' AND hd.status='CONFIRMED'
                     AND hd.severity = 'NON_CRITICAL'
                 JOIN nutrition.food_allergen fa ON fa.allergen_id=hd.allergen_id
-                WHERE pd.id=? AND fa.food_version_id=?""", Integer.class, dayId, r.foodVersionId());
-        if (nonCriticalAllergy != null && nonCriticalAllergy > 0) {
+                JOIN nutrition.allergen al ON al.id=fa.allergen_id
+                WHERE pd.id=? AND fa.food_version_id=?
+                ORDER BY al.name""", String.class, dayId, r.foodVersionId());
+        if (!nonCriticalAllergens.isEmpty()) {
             if (!"ALLERGY_REVIEW".equals(warningCode)
                     || r.warningReason() == null || r.warningReason().isBlank()
                     || r.patientInstruction() == null || r.patientInstruction().isBlank()) {
                 throw bad("ALLERGY_REVIEW_REQUIRED",
-                        "Món trùng dị ứng nhẹ đã xác nhận của bệnh nhân. Chọn 'Xác nhận dị ứng nhẹ' và nhập đủ lý do + hướng dẫn bệnh nhân.");
+                        "Món \"" + foodName + "\" trùng dị ứng nhẹ đã xác nhận (" + String.join(", ", nonCriticalAllergens) + "). Chọn 'Xác nhận dị ứng nhẹ' và nhập đủ lý do + hướng dẫn bệnh nhân.");
             }
         }
 
-        Integer matchingRestriction = jdbc.queryForObject("""
-                SELECT count(*) FROM nutrition.food_restriction fr
+        List<Map<String, Object>> matchingRestrictions = jdbc.queryForList("""
+                SELECT fr.override_allowed, fr.reason, cc.name AS condition_name
+                FROM nutrition.food_restriction fr
                 JOIN nutrition.prescription_day pd ON pd.id = ?
+                LEFT JOIN nutrition.condition_catalog cc ON cc.id = fr.condition_id
                 WHERE fr.food_version_id = ?
                   AND (fr.condition_id IS NULL OR EXISTS (
                       SELECT 1 FROM nutrition.health_declaration hd
                       WHERE hd.patient_id = pd.patient_id AND hd.condition_id = fr.condition_id
                         AND hd.status = 'CONFIRMED'
-                  ))""", Integer.class, dayId, r.foodVersionId());
+                  ))""", dayId, r.foodVersionId());
+        for (Map<String, Object> restriction : matchingRestrictions) {
+            if (Boolean.FALSE.equals(restriction.get("override_allowed"))) {
+                String condName = (String) restriction.get("condition_name");
+                String reason = (String) restriction.get("reason");
+                throw bad("FOOD_RESTRICTION_BLOCKED",
+                        "Món \"" + foodName + "\" bị cấm dùng"
+                                + (condName != null ? " cho bệnh lý " + condName : "")
+                                + (reason != null && !reason.isBlank() ? " (" + reason + ")" : "") + ".");
+            }
+        }
         boolean requiresRestrictedNote = "RESTRICTED".equals(food.get("status"))
                 || "RESTRICTED".equals(warningCode)
-                || (matchingRestriction != null && matchingRestriction > 0);
+                || !matchingRestrictions.isEmpty();
         if (requiresRestrictedNote) {
             if (r.warningReason() == null || r.warningReason().isBlank()
                     || r.patientInstruction() == null || r.patientInstruction().isBlank()) {
                 throw bad("RESTRICTED_CONFIRMATION_REQUIRED",
-                        "Món hạn chế hoặc vướng quy tắc bệnh lý bắt buộc nhập lý do hạn chế và hướng dẫn bệnh nhân.");
+                        "Món \"" + foodName + "\" thuộc nhóm hạn chế hoặc vướng quy tắc bệnh lý — bắt buộc nhập lý do hạn chế và hướng dẫn bệnh nhân.");
             }
             if (warningCode == null) {
                 warningCode = "RESTRICTED";
@@ -514,7 +842,7 @@ public class MealplanModuleController {
         if ("ALLERGY_REVIEW".equals(warningCode)
                 && (r.warningReason() == null || r.warningReason().isBlank()
                 || r.patientInstruction() == null || r.patientInstruction().isBlank())) {
-            throw bad("ALLERGY_REVIEW_REQUIRED", "Xác nhận dị ứng nhẹ bắt buộc nhập lý do và hướng dẫn bệnh nhân.");
+            throw bad("ALLERGY_REVIEW_REQUIRED", "Xác nhận dị ứng nhẹ cho món \"" + foodName + "\" bắt buộc nhập lý do và hướng dẫn bệnh nhân.");
         }
 
         UUID id=UUID.randomUUID();
@@ -782,6 +1110,7 @@ public class MealplanModuleController {
     public record CloseRequest(@NotBlank String status,@NotBlank String reason,LocalDate actualEndDate){} public record CopyDayRequest(@NotNull LocalDate sourceDate,@NotNull LocalDate targetDate){}
     public record DayRequest(@NotNull LocalDate planDate,String note){}
     public record ItemRequest(@NotBlank String slot,@NotNull UUID foodVersionId,@NotNull @DecimalMin("0.001") BigDecimal quantity,@NotBlank String unit,String warningCode,String warningReason,String patientInstruction){}
+    public record FoodSafetyAlertView(UUID foodVersionId, String level, String reasonCode, String summary) {}
     public record CalendarResponse(LocalDate planDate, UUID dayId, UUID versionId, UUID prescriptionId,
                                    BigDecimal targetKcal, BigDecimal proteinPercent, BigDecimal carbPercent,
                                    BigDecimal fatPercent, int waterMl, String displayState,

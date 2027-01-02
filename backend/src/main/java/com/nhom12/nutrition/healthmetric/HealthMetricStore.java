@@ -59,12 +59,13 @@ public class HealthMetricStore {
 
     public Optional<ActiveAssignment> findActiveAssignment(UUID patientId) {
         return one("""
-                SELECT id, doctor_id FROM nutrition.assignment
+                SELECT id, doctor_id, status FROM nutrition.assignment
                 WHERE patient_id = ? AND ended_at IS NULL
                 ORDER BY started_at DESC LIMIT 1
                 """, (rs, row) -> new ActiveAssignment(
                 rs.getObject("id", UUID.class),
-                rs.getObject("doctor_id", UUID.class)), patientId);
+                rs.getObject("doctor_id", UUID.class),
+                rs.getString("status")), patientId);
     }
 
     public Optional<BigDecimal> findPatientHeightCm(UUID patientId) {
@@ -373,7 +374,7 @@ public class HealthMetricStore {
         return jdbc.query(sql, mapper, args).stream().findFirst();
     }
 
-    public record ActiveAssignment(UUID id, UUID doctorId) {
+    public record ActiveAssignment(UUID id, UUID doctorId, String status) {
     }
 
     private record RuleRow(

@@ -33,5 +33,29 @@ public class AlertHandoffService {
             outbox.enqueue(next.getDoctorId(), Channel.IN_APP, "TRANSFER:" + next.getId() + ":" + alert,
                     Source.ALERT, alert);
         }
+
+        var openSafetyReviews = jdbc.queryForList("""
+                UPDATE nutrition.food_safety_review
+                SET assignee_id = ?
+                WHERE patient_id = ? AND state <> 'CLOSED'
+                RETURNING id
+                """, UUID.class, next.getDoctorId(), next.getPatientId());
+        for (UUID fsrId : openSafetyReviews) {
+            outbox.enqueue(next.getDoctorId(), Channel.IN_APP,
+                    "SAFETY_REVIEW:" + next.getId() + ":" + fsrId,
+                    Source.SAFETY_REVIEW, fsrId);
+        }
+
+        var futureConfirmedAppointments = jdbc.queryForList("""
+                UPDATE nutrition.appointment
+                SET assignment_id = ?, confirmed_doctor_id = ?
+                WHERE assignment_id = ? AND status = 'CONFIRMED' AND confirmed_start >= now()
+                RETURNING id
+                """, UUID.class, next.getId(), next.getDoctorId(), previous.getId());
+        for (UUID apptId : futureConfirmedAppointments) {
+            outbox.enqueue(next.getDoctorId(), Channel.IN_APP,
+                    "APPT_TRANSFER:" + next.getId() + ":" + apptId,
+                    Source.APPOINTMENT, apptId);
+        }
     }
 }

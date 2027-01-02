@@ -1,8 +1,8 @@
 import { HealthIllustration } from '@/components/shared/HealthIllustration'
-import { useEffect, useRef, useState } from 'react'
+import { Activity, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpRight, CalendarCheck2, CalendarDays, Check, PauseCircle, Phone, PhoneCall, Search, UserRound, X } from 'lucide-react'
-import { Link, useLocation } from 'react-router'
+import { ArrowUpRight, CalendarCheck2, CalendarDays, Check, Clock, PauseCircle, Phone, PhoneCall, Search, UserRound, X } from 'lucide-react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { CatalogPhoto } from '@/components/shared/CatalogPhoto'
@@ -12,8 +12,10 @@ import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { formatVietnamDateTime } from '@/features/intake/status'
+import { todayVietnamIso } from '@/features/journals/api'
 import { PatientTrackingPauseSection } from '@/features/tracking-pauses/PatientTrackingPauseSection'
 import { ApiError } from '@/services/apiClient'
+import { formatDateDMY, formatDateRangeDMY } from '@/utils/format'
 import {
   acceptProposedSlot,
   cancelMyAppointment,
@@ -21,7 +23,13 @@ import {
   listMyAppointments,
   listSpecialists,
 } from './api'
-import { appointmentStatusMeta, requestTypeLabel, toIsoOrNull } from './status'
+import {
+  appointmentStatusMeta,
+  CLINIC_TIME_SLOTS,
+  combineVietnamDateTimeToIso,
+  requestTypeLabel,
+  shiftVietnamDateIso,
+} from './status'
 import type { AppointmentRequestType, SpecialistDirectoryItemResponse } from './types'
 import './patient-appointments.css'
 
@@ -39,15 +47,8 @@ function DoctorPortrait({ doctorId }: { doctorId: string | null }) {
   )
 }
 
-const clinicDate = new Intl.DateTimeFormat('vi-VN', {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh',
-})
-
 function appointmentTime(start: string | null, end: string | null) {
-  if (!start || !end) return formatVietnamDateTime(start)
-  const from = new Date(start)
-  const to = new Date(end)
-  return from <= to ? clinicDate.formatRange(from, to) : formatVietnamDateTime(start)
+  return formatDateRangeDMY(start, end)
 }
 
 export function PatientAppointmentsPage() {
@@ -55,20 +56,25 @@ export function PatientAppointmentsPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { hash } = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
   const bookingHeading = useRef<HTMLHeadingElement>(null)
   const doctorSearchInput = useRef<HTMLInputElement>(null)
 
-  const [activeTab, setActiveTab] = useState<PatientTab>('APPOINTMENTS')
+  const activeTab: PatientTab = searchParams.get('tab') === 'pauses' ? 'PAUSES' : 'APPOINTMENTS'
+  const [visitedPauses, setVisitedPauses] = useState(activeTab === 'PAUSES')
+  const showPauses = visitedPauses || activeTab === 'PAUSES'
   const [doctorSearch, setDoctorSearch] = useState('')
   const [specialtyFilter, setSpecialtyFilter] = useState('')
   const [selectedSpecialist, setSelectedSpecialist] =
     useState<SpecialistDirectoryItemResponse | null>(null)
 
   const [requestType, setRequestType] = useState<AppointmentRequestType>('INITIAL_EXAM')
-  const [preferredStart, setPreferredStart] = useState('')
-  const [preferredEnd, setPreferredEnd] = useState('')
+  const [preferredDate, setPreferredDate] = useState('')
+  const [preferredTime, setPreferredTime] = useState('')
   const [patientReason, setPatientReason] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
+  const todayIso = todayVietnamIso()
+  const maxDateIso = shiftVietnamDateIso(todayIso, 365)
 
   const specialistsQuery = useQuery({
     queryKey: ['appointment-specialists'],
@@ -94,11 +100,11 @@ export function PatientAppointmentsPage() {
     mutationFn: createAppointment,
     onSuccess: async () => {
       setFormError(null)
-      setPreferredStart('')
-      setPreferredEnd('')
+      setPreferredDate('')
+      setPreferredTime('')
       setPatientReason('')
       setSelectedSpecialist(null)
-      toast('Đã gửi yêu cầu. Bạn có thể theo dõi phản hồi ở mục Yêu cầu và lịch sử.')
+      toast('Đã gửi yêu cầu tới Trưởng khoa điều phối. Sau khi được xác nhận, lịch sẽ hiển thị ở mục Lịch đã xác nhận và trên cổng bác sĩ phụ trách.')
       await refreshAppointments()
     },
     onError: error => {
@@ -130,15 +136,29 @@ export function PatientAppointmentsPage() {
 
   function handleBookingSubmit(event: React.FormEvent) {
     event.preventDefault()
-    const startIso = toIsoOrNull(preferredStart)
-    const endIso = toIsoOrNull(preferredEnd)
-    if (startIso && Date.parse(startIso) <= Date.now()) {
-      setFormError('Thời gian bắt đầu phải sau thời điểm hiện tại.')
+    let startIso: string | null = null
+    if (preferredTime && !preferredDate) {
+      setFormError('Vui lòng chọn ngày bắt đầu mong muốn khi đã chọn giờ khám.')
       return
     }
-    if (endIso && (!startIso || endIso <= startIso)) {
-      setFormError('Thời gian kết thúc mong muốn phải sau thời gian bắt đầu.')
+    if (preferredDate && !preferredTime) {
+      setFormError('Vui lòng chọn giờ bắt đầu mong muốn cho ngày đã chọn.')
       return
+    }
+    if (preferredDate && preferredTime) {
+      if (preferredDate < todayIso) {
+        setFormError('Ngày bắt đầu mong muốn phải từ hôm nay trở đi.')
+        return
+      }
+      startIso = combineVietnamDateTimeToIso(preferredDate, preferredTime)
+      if (!startIso) {
+        setFormError('Ngày hoặc giờ bắt đầu không hợp lệ.')
+        return
+      }
+      if (new Date(startIso).getTime() <= Date.now()) {
+        setFormError('Thời gian bắt đầu phải sau thời điểm hiện tại.')
+        return
+      }
     }
     setFormError(null)
     const prefix = selectedSpecialist
@@ -148,7 +168,7 @@ export function PatientAppointmentsPage() {
     createMutation.mutate({
       requestType,
       preferredStart: startIso,
-      preferredEnd: endIso,
+      preferredEnd: null,
       patientReason: combinedReason || null,
     })
   }
@@ -193,14 +213,20 @@ export function PatientAppointmentsPage() {
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
         <div>
           <h1 className="health-page-title text-2xl font-extrabold text-ink"><HealthIllustration kind="report" /> Lịch hẹn</h1>
-          <p className="mt-1 text-sm text-quiet">Xem lịch đã xác nhận và gửi yêu cầu khám mới.</p>
+          <p className="mt-1 text-sm text-quiet">Xem lịch khám, gửi yêu cầu hẹn mới hoặc quản lý tạm dừng theo dõi.</p>
         </div>
 
         <div className="flex flex-wrap gap-2" role="group" aria-label="Chọn mục lịch hẹn">
           <button
             type="button"
             aria-pressed={activeTab === 'APPOINTMENTS'}
-            onClick={() => setActiveTab('APPOINTMENTS')}
+            onClick={() => {
+              setSearchParams(prev => {
+                const next = new URLSearchParams(prev)
+                next.delete('tab')
+                return next
+              }, { replace: true })
+            }}
             className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition ${
               activeTab === 'APPOINTMENTS'
                 ? 'border-pine bg-pine text-paper'
@@ -213,7 +239,14 @@ export function PatientAppointmentsPage() {
           <button
             type="button"
             aria-pressed={activeTab === 'PAUSES'}
-            onClick={() => setActiveTab('PAUSES')}
+            onClick={() => {
+              setVisitedPauses(true)
+              setSearchParams(prev => {
+                const next = new URLSearchParams(prev)
+                next.set('tab', 'pauses')
+                return next
+              }, { replace: true })
+            }}
             className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition ${
               activeTab === 'PAUSES'
                 ? 'border-pine bg-pine text-paper'
@@ -226,9 +259,12 @@ export function PatientAppointmentsPage() {
         </div>
       </header>
 
-      {activeTab === 'PAUSES' ? (
-        <PatientTrackingPauseSection />
-      ) : (
+      {showPauses && (
+        <Activity mode={activeTab === 'PAUSES' ? 'visible' : 'hidden'}>
+          <PatientTrackingPauseSection />
+        </Activity>
+      )}
+      <Activity mode={activeTab === 'APPOINTMENTS' ? 'visible' : 'hidden'}>
         <div className="space-y-6">
           {!phoneVerified && (
             <div
@@ -406,8 +442,13 @@ export function PatientAppointmentsPage() {
           </section>
 
           {/* Bước 2: Biểu mẫu đặt lịch */}
-          <section className="appointment-panel nc-care-booking" aria-labelledby="appointment-booking-title">
-            <h2 id="appointment-booking-title" ref={bookingHeading} tabIndex={-1} className="scroll-mt-32 text-lg font-bold text-ink">Yêu cầu đặt lịch</h2>
+          <section className="appointment-panel">
+            <div>
+              <h2 ref={bookingHeading} tabIndex={-1} className="scroll-mt-32 text-lg font-bold text-ink">Yêu cầu đặt lịch</h2>
+              <p className="mt-1 text-sm text-quiet">
+                Yêu cầu đặt lịch được gửi đến Trưởng khoa duyệt và điều phối lịch cho bác sĩ phụ trách.
+              </p>
+            </div>
             {!phoneVerified && (
               <p className="rounded-xl border border-line bg-cream-soft px-3.5 py-2 text-xs text-quiet">
                 Vui lòng xác minh số điện thoại trước khi gửi yêu cầu đặt lịch khám.
@@ -422,6 +463,9 @@ export function PatientAppointmentsPage() {
                     <p className="text-sm text-quiet">Bác sĩ mong muốn</p>
                     <p className="font-semibold text-ink">{selectedSpecialist.fullName}</p>
                     {selectedSpecialist.specialty && <p className="text-sm text-quiet">{selectedSpecialist.specialty}</p>}
+                    <p className="mt-0.5 text-xs text-quiet">
+                      Yêu cầu đặt lịch được gửi đến Trưởng khoa duyệt và điều phối lịch cho bác sĩ phụ trách.
+                    </p>
                   </div>
                 </div>
                 <Button type="button" variant="outline" onClick={() => doctorSearchInput.current?.focus()}>
@@ -436,45 +480,163 @@ export function PatientAppointmentsPage() {
               </div>
             )}
 
-            <form className="grid gap-4" onSubmit={handleBookingSubmit}>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="form-field">
-                  <label htmlFor="appt-type">Loại lịch khám</label>
-                  <select
-                    id="appt-type"
-                    value={requestType}
-                    onChange={e => setRequestType(e.target.value as AppointmentRequestType)}
-                    className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink"
-                  >
-                    <option value="INITIAL_EXAM">Khám lần đầu</option>
-                    <option value="FOLLOW_UP">Tái khám</option>
-                    <option value="CONSULTATION">Tư vấn dinh dưỡng</option>
-                  </select>
+            <form noValidate className="grid gap-5" onSubmit={handleBookingSubmit}>
+              <div className="form-field sm:max-w-sm">
+                <label htmlFor="appt-type">Loại lịch khám</label>
+                <select
+                  id="appt-type"
+                  value={requestType}
+                  onChange={e => setRequestType(e.target.value as AppointmentRequestType)}
+                  className="min-h-12 w-full rounded-xl border border-input bg-cream px-3 text-sm font-medium text-ink"
+                >
+                  <option value="INITIAL_EXAM">Khám lần đầu</option>
+                  <option value="FOLLOW_UP">Tái khám</option>
+                  <option value="CONSULTATION">Tư vấn dinh dưỡng</option>
+                </select>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="appointment-slot-card">
+                  <div className="form-field">
+                    <label htmlFor="appt-pref-date" className="inline-flex items-center gap-1.5">
+                      <CalendarDays size={15} className="text-pine" aria-hidden="true" />
+                      <span>Ngày bắt đầu mong muốn (tùy chọn)</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="appt-pref-date"
+                        type="date"
+                        min={todayIso}
+                        max={maxDateIso}
+                        value={preferredDate}
+                        onChange={e => {
+                          setPreferredDate(e.target.value)
+                          if (formError) setFormError(null)
+                        }}
+                        className="min-h-11 w-full rounded-xl border border-input bg-paper px-3 text-sm font-medium text-ink"
+                      />
+                      {preferredDate && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11 shrink-0 px-3 text-xs"
+                          onClick={() => setPreferredDate('')}
+                        >
+                          Xóa
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Chọn nhanh ngày khám">
+                    {[
+                      { label: 'Hôm nay', iso: todayIso },
+                      { label: 'Ngày mai', iso: shiftVietnamDateIso(todayIso, 1) },
+                      { label: '+3 ngày', iso: shiftVietnamDateIso(todayIso, 3) },
+                      { label: 'Tuần sau', iso: shiftVietnamDateIso(todayIso, 7) },
+                    ].map(opt => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        className="slot-pill"
+                        aria-pressed={preferredDate === opt.iso}
+                        onClick={() => {
+                          setPreferredDate(opt.iso)
+                          if (formError) setFormError(null)
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {preferredDate && (
+                    <p className="text-xs font-semibold text-pine">
+                      Ngày đã chọn: {formatDateDMY(preferredDate)}
+                    </p>
+                  )}
                 </div>
 
-                <div className="form-field">
-                  <label htmlFor="appt-pref-start">Bắt đầu mong muốn (tùy chọn)</label>
-                  <input
-                    id="appt-pref-start"
-                    type="datetime-local"
-                    value={preferredStart}
-                    aria-describedby="appointment-preference-note"
-                    onChange={e => setPreferredStart(e.target.value)}
-                  />
-                </div>
+                <div className="appointment-slot-card">
+                  <div className="form-field">
+                    <label htmlFor="appt-pref-time" className="inline-flex items-center gap-1.5">
+                      <Clock size={15} className="text-pine" aria-hidden="true" />
+                      <span>Giờ bắt đầu mong muốn (tùy chọn)</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="appt-pref-time"
+                        type="time"
+                        step={900}
+                        value={preferredTime}
+                        onChange={e => {
+                          setPreferredTime(e.target.value)
+                          if (formError) setFormError(null)
+                        }}
+                        className="min-h-11 w-full rounded-xl border border-input bg-paper px-3 text-sm font-medium text-ink"
+                      />
+                      {preferredTime && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11 shrink-0 px-3 text-xs"
+                          onClick={() => setPreferredTime('')}
+                        >
+                          Xóa
+                        </Button>
+                      )}
+                    </div>
+                  </div>
 
-                <div className="form-field">
-                  <label htmlFor="appt-pref-end">Kết thúc mong muốn (tùy chọn)</label>
-                  <input
-                    id="appt-pref-end"
-                    type="datetime-local"
-                    value={preferredEnd}
-                    aria-describedby="appointment-preference-note"
-                    onChange={e => setPreferredEnd(e.target.value)}
-                  />
+                  <div className="space-y-2">
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold text-quiet">Buổi sáng</p>
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Khung giờ buổi sáng">
+                        {CLINIC_TIME_SLOTS.morning.map(slot => (
+                          <button
+                            key={slot}
+                            type="button"
+                            className="slot-pill"
+                            aria-pressed={preferredTime === slot}
+                            onClick={() => {
+                              setPreferredTime(slot)
+                              if (formError) setFormError(null)
+                            }}
+                          >
+                            {slot}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold text-quiet">Buổi chiều</p>
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Khung giờ buổi chiều">
+                        {CLINIC_TIME_SLOTS.afternoon.map(slot => (
+                          <button
+                            key={slot}
+                            type="button"
+                            className="slot-pill"
+                            aria-pressed={preferredTime === slot}
+                            onClick={() => {
+                              setPreferredTime(slot)
+                              if (formError) setFormError(null)
+                            }}
+                          >
+                            {slot}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <p id="appointment-preference-note" className="text-sm text-quiet">Giờ mong muốn giúp khoa sắp lịch. Giờ khám chính thức sẽ hiển thị trong Lịch đã xác nhận.</p>
+
+              {preferredDate && preferredTime && (
+                <div className="inline-flex w-fit flex-wrap items-center gap-2 rounded-xl border border-[#b8caad] bg-[#edf3e9] px-3.5 py-2 text-xs font-semibold text-pine">
+                  <CalendarCheck2 size={15} aria-hidden="true" />
+                  <span>Thời gian mong muốn: {formatDateDMY(preferredDate)} lúc {preferredTime}</span>
+                </div>
+              )}
 
               <div className="form-field">
                 <label htmlFor="appt-reason">Lý do khám (tùy chọn)</label>
@@ -527,7 +689,7 @@ export function PatientAppointmentsPage() {
 
                       {appt.preferredStart && (
                         <p className="text-xs text-quiet">
-                          Khung giờ mong muốn: {formatVietnamDateTime(appt.preferredStart)}
+                          Thời gian bắt đầu mong muốn: {formatVietnamDateTime(appt.preferredStart)}
                           {appt.preferredEnd ? ` → ${formatVietnamDateTime(appt.preferredEnd)}` : ''}
                         </p>
                       )}
@@ -598,7 +760,7 @@ export function PatientAppointmentsPage() {
             )}
           </section>
         </div>
-      )}
+      </Activity>
     </div>
   )
 }

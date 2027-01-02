@@ -4,22 +4,28 @@ import { Button } from '@/components/ui/button'
 
 export function ConfirmDialog({
   trigger,
+  open,
+  onOpenChange,
   title,
   description,
   confirmLabel,
+  cancelLabel = 'Quay lại',
   confirmVariant = 'danger',
   onConfirm,
 }: {
-  trigger: ReactElement
+  trigger?: ReactElement
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   title: string
   description: string
   confirmLabel: string
+  cancelLabel?: string
   confirmVariant?: 'primary' | 'danger'
   onConfirm: () => void
 }) {
   return (
-    <Dialog.Root>
-      <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
         <Dialog.Content className="dialog-content">
@@ -30,7 +36,7 @@ export function ConfirmDialog({
           <div className="mt-6 flex flex-wrap justify-end gap-2.5">
             <Dialog.Cancel asChild>
               <Button type="button" variant="outline">
-                Quay lại
+                {cancelLabel}
               </Button>
             </Dialog.Cancel>
             <Dialog.Action asChild>

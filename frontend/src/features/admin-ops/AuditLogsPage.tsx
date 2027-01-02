@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { ApiError } from '@/services/apiClient'
+import { formatDateTimeDMY } from '@/utils/format'
 import { adminOpsApi } from './api'
 
 const ACTION_LABELS: Record<string, string> = {
@@ -28,6 +29,8 @@ const ACTION_LABELS: Record<string, string> = {
   REPORT_EXPORT_CSV: 'Xuất báo cáo CSV',
   PRESCRIPTION_PUBLISHED: 'Ban hành phiếu thực đơn',
   PRESCRIPTION_VERSION_PUBLISHED: 'Ban hành phiên bản thực đơn',
+  PRESCRIPTION_CLOSED: 'Đóng phiếu thực đơn',
+  PRESCRIPTION_CANCELLED: 'Hủy phiếu thực đơn',
   PRESCRIPTION_STOPPED_EARLY: 'Dừng sớm phiếu thực đơn',
   THRESHOLD_APPROVED: 'Ban hành ngưỡng cảnh báo',
   THRESHOLD_RETIRED: 'Ngừng áp dụng ngưỡng',
@@ -168,14 +171,14 @@ export function AuditLogsPage() {
           {query.data.map(log => {
             const metaEntries = Object.entries(log.metadata ?? {}).filter(([k]) => k !== 'masked' && k !== 'notice' && k !== 'seed_tag')
             return (
-              <div key={log.id} className="nc-care-audit-entry grid gap-1.5 rounded-2xl border border-line bg-paper p-4 text-sm">
+              <div key={log.id} className="grid gap-1.5 rounded-2xl border border-line bg-paper p-4 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-ink">{ACTION_LABELS[log.action] ?? log.action}</span>
                     <StatusBadge label={OBJECT_TYPE_LABELS[log.objectType] ?? log.objectType} tone="info" />
                     {log.clinicalMasked && <StatusBadge label="Đã che lâm sàng" tone="muted" />}
                   </div>
-                  <time className="text-xs text-quiet" dateTime={log.occurredAt}>{new Date(log.occurredAt).toLocaleString('vi-VN')}</time>
+                  <span className="text-xs text-quiet">{formatDateTimeDMY(log.occurredAt)}</span>
                 </div>
                 <p className="text-xs text-quiet">
                   Người thực hiện: {log.actorName ?? log.actorId ?? 'Hệ thống'} • Lý do: {log.reason ?? '—'}

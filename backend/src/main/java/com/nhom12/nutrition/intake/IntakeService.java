@@ -2,10 +2,15 @@ package com.nhom12.nutrition.intake;
 
 import com.nhom12.nutrition.auth.AppUser;
 import com.nhom12.nutrition.auth.AppUserRepository;
+import com.nhom12.nutrition.auth.Role;
+import com.nhom12.nutrition.auth.UserStatus;
 import com.nhom12.nutrition.communication.Attachment;
 import com.nhom12.nutrition.communication.AttachmentRepository;
 import com.nhom12.nutrition.communication.FileStorageService;
 import com.nhom12.nutrition.communication.FileStorageService.StoredFile;
+import com.nhom12.nutrition.communication.NotificationOutboxService;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.doctor.AssignmentRepository;
 import com.nhom12.nutrition.doctor.ClinicianRepository;
 import com.nhom12.nutrition.doctor.dto.PageResponse;
@@ -57,6 +62,7 @@ public class IntakeService {
     private final ClinicianRepository clinicianRepository;
     private final AssignmentRepository assignmentRepository;
     private final AuditEventRecorder auditEventRecorder;
+    private final NotificationOutboxService notificationOutboxService;
 
     public IntakeService(
             PatientIntakeRepository patientIntakeRepository,
@@ -66,7 +72,8 @@ public class IntakeService {
             AppUserRepository appUserRepository,
             ClinicianRepository clinicianRepository,
             AssignmentRepository assignmentRepository,
-            AuditEventRecorder auditEventRecorder
+            AuditEventRecorder auditEventRecorder,
+            NotificationOutboxService notificationOutboxService
     ) {
         this.patientIntakeRepository = patientIntakeRepository;
         this.attachmentRepository = attachmentRepository;
@@ -76,6 +83,7 @@ public class IntakeService {
         this.clinicianRepository = clinicianRepository;
         this.assignmentRepository = assignmentRepository;
         this.auditEventRecorder = auditEventRecorder;
+        this.notificationOutboxService = notificationOutboxService;
     }
 
     @Transactional(readOnly = true)
@@ -130,6 +138,12 @@ public class IntakeService {
 
         try {
             PatientIntake saved = patientIntakeRepository.saveAndFlush(intake);
+            if (req.submitNow()) {
+                notifyActiveHeadDoctors(
+                        saved.getId(),
+                        "INTAKE_SUBMITTED:" + saved.getId() + ":" + saved.getSubmittedAt().toEpochMilli()
+                );
+            }
             return toResponse(saved);
         } catch (DataIntegrityViolationException ex) {
             throw new BusinessException(
@@ -174,7 +188,12 @@ public class IntakeService {
 
         intake.setStatus(IntakeStatus.SUBMITTED);
         intake.setSubmittedAt(Instant.now());
-        return toResponse(patientIntakeRepository.save(intake));
+        PatientIntake saved = patientIntakeRepository.save(intake);
+        notifyActiveHeadDoctors(
+                saved.getId(),
+                "INTAKE_SUBMITTED:" + saved.getId() + ":" + saved.getSubmittedAt().toEpochMilli()
+        );
+        return toResponse(saved);
     }
 
     @Transactional
@@ -187,8 +206,13 @@ public class IntakeService {
                     "Chỉ có thể rút hồ sơ tiếp nhận đang mở"
             );
         }
+        IntakeStatus previousStatus = intake.getStatus();
         intake.setStatus(IntakeStatus.WITHDRAWN);
-        return toResponse(patientIntakeRepository.save(intake));
+        PatientIntake saved = patientIntakeRepository.save(intake);
+        if (previousStatus == IntakeStatus.SUBMITTED || previousStatus == IntakeStatus.NEEDS_INFORMATION) {
+            notifyActiveHeadDoctors(saved.getId(), "INTAKE_WITHDRAWN:" + saved.getId());
+        }
+        return toResponse(saved);
     }
 
     @Transactional
@@ -300,8 +324,27 @@ public class IntakeService {
                 req.response(),
                 Map.of("decision", nextStatus.name())
         );
+        notificationOutboxService.enqueue(
+                saved.getPatientId(),
+                Channel.IN_APP,
+                "INTAKE_" + nextStatus.name() + ":" + saved.getId() + ":" + saved.getReviewedAt().toEpochMilli(),
+                Source.WORKFLOW,
+                saved.getId()
+        );
 
         return toResponse(saved);
+    }
+
+    private void notifyActiveHeadDoctors(UUID intakeId, String eventKey) {
+        for (AppUser headDoctor : appUserRepository.findByRoleAndStatus(Role.HEAD_DOCTOR, UserStatus.ACTIVE)) {
+            notificationOutboxService.enqueue(
+                    headDoctor.getId(),
+                    Channel.IN_APP,
+                    eventKey,
+                    Source.WORKFLOW,
+                    intakeId
+            );
+        }
     }
 
     private PatientIntake loadOwnedIntake(UUID intakeId, UUID patientId) {

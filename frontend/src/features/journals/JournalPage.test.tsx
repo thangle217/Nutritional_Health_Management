@@ -119,4 +119,82 @@ describe('JournalPage', () => {
     expect(await screen.findByDisplayValue('Cơm gạo lứt hấp')).toBeInTheDocument()
     vi.unstubAllGlobals()
   })
+
+  it('allows switching freely to unrecorded meal slots and updates kcal live on quantity/unit change', async () => {
+    const todayIso = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date())
+    const dayData: DailyJournalResponse = {
+      patientId: 'p-1', journalDate: todayIso, appliedDayId: null, state: 'DRAFT',
+      submittedAt: null, editDeadline: '2099-01-01T00:00:00Z', editable: true,
+      totalKcal: 111, targetKcal: 1650, proteinG: 2.6, carbG: 23, fatG: 0.9, sodiumMg: 5,
+      totalWaterMl: 0, missingSlots: ['AM_SNACK', 'LUNCH', 'PM_SNACK', 'DINNER', 'EVENING_SNACK'],
+      calorieAssessment: null, revisions: [], waterEntries: [],
+      meals: [{
+        slot: 'BREAKFAST', outcome: 'AS_PLANNED', recordedAt: `${todayIso}T01:00:00Z`,
+        items: [{ id: 'it-1', slot: 'BREAKFAST', foodVersionId: 'fv-rice', foodName: 'Cơm gạo lứt hấp', quantity: 100, unit: 'G', kcal: 111 }],
+      }],
+    }
+    vi.spyOn(journalApi, 'getByDate').mockResolvedValue(dayData)
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => new Response(JSON.stringify([{
+      id: 'fv-rice', foodId: 'f-rice', name: 'Cơm gạo lứt hấp', baseUnit: 'G', baseQuantity: 100,
+      kcal: 111, proteinG: 2.6, carbG: 23, fatG: 0.9, sodiumMg: 5,
+      unitConversions: ['CHÉN'], unitConversionDetails: [{ unitName: 'CHÉN', toBaseUnit: 150 }],
+    }]), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><ToastProvider><MemoryRouter><JournalPage /></MemoryRouter></ToastProvider></QueryClientProvider>)
+    const browser = userEvent.setup()
+
+    // Switch to unrecorded Lunch slot — must stay on Bữa trưa instead of snapping back to Bữa sáng
+    await browser.click(await screen.findByRole('button', { name: /Bữa trưa/i }))
+    expect(screen.getByRole('heading', { name: 'Bữa trưa' })).toBeVisible()
+
+    // Switch back to Breakfast, change unit to CHÉN and quantity to 2 => live kcal = 333
+    await browser.click(screen.getByRole('button', { name: /Bữa sáng ·/i }))
+    const unitSelect = await screen.findByLabelText('Đơn vị món 1, Bữa sáng')
+    await browser.selectOptions(unitSelect, 'CHÉN')
+    const qtyInput = screen.getByLabelText('Số lượng món 1, Bữa sáng')
+    await browser.clear(qtyInput)
+    await browser.type(qtyInput, '2')
+    expect(await screen.findByDisplayValue('333')).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+
+  it('supports custom water entry, removing a specific water chip, and viewing meal history tab', async () => {
+    const todayIso = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date())
+    vi.spyOn(journalApi, 'getByDate').mockResolvedValue({
+      patientId: 'p-1', journalDate: todayIso, appliedDayId: null, state: 'DRAFT',
+      submittedAt: null, editDeadline: '2099-01-01T00:00:00Z', editable: true,
+      totalKcal: null, targetKcal: 1650, proteinG: null, carbG: null, fatG: null, sodiumMg: null,
+      totalWaterMl: 200, missingSlots: ['BREAKFAST'], calorieAssessment: null, revisions: [], meals: [],
+      waterEntries: [{ id: 'w-1', quantityMl: 200, recordedAt: `${todayIso}T01:00:00Z` }],
+    })
+    vi.spyOn(journalApi, 'getHistory').mockResolvedValue([{
+      journalDate: '2026-12-27', state: 'SUBMITTED', submittedAt: '2026-12-27T12:00:00Z', editable: false,
+      mealsCount: 1, totalKcal: 340, targetKcal: 1650, proteinG: 28, carbG: 42, fatG: 6, sodiumMg: 680,
+      totalWaterMl: 1800, calorieState: 'WITHIN_TARGET', deviationPercent: null,
+      meals: [{
+        slot: 'BREAKFAST', outcome: 'AS_PLANNED', recordedAt: '2026-12-27T01:00:00Z',
+        items: [{ id: 'hi-1', slot: 'BREAKFAST', foodName: 'Phở gà ta ít bánh phở', quantity: 1, unit: 'TÔ', kcal: 340 }],
+      }],
+    }])
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><ToastProvider><MemoryRouter><JournalPage /></MemoryRouter></ToastProvider></QueryClientProvider>)
+    const browser = userEvent.setup()
+
+    await browser.type(await screen.findByLabelText('Nhập lượng nước tùy chỉnh (ml)'), '330')
+    await browser.click(screen.getByRole('button', { name: /^Thêm$/ }))
+    expect(screen.getByText('330 ml')).toBeVisible()
+    await browser.click(screen.getByRole('button', { name: 'Bỏ lần uống 200 ml thứ 1' }))
+    expect(screen.queryByText('200 ml')).not.toBeInTheDocument()
+
+    await browser.click(screen.getByRole('tab', { name: /Lịch sử thực đơn đã ăn/i }))
+    expect(await screen.findByText('Ngày 27/12/2026')).toBeVisible()
+    await browser.click(screen.getByRole('button', { name: 'Xem chi tiết' }))
+    expect(await screen.findByText('Phở gà ta ít bánh phở')).toBeVisible()
+  })
 })

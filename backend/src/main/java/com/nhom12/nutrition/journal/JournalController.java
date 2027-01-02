@@ -34,6 +34,15 @@ public class JournalController {
         return service.getTodaySummary(SecurityContextHelper.requireCurrentUser());
     }
 
+    @GetMapping("/food-journals/history")
+    @PreAuthorize("hasAnyRole('PATIENT', 'DOCTOR', 'HEAD_DOCTOR')")
+    public List<JournalDtos.JournalHistoryDayView> history(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) UUID patientId) {
+        return service.getHistory(SecurityContextHelper.requireCurrentUser(), from, to, patientId);
+    }
+
     @GetMapping("/food-journals/{date}")
     @PreAuthorize("hasAnyRole('PATIENT', 'DOCTOR', 'HEAD_DOCTOR')")
     public JournalDtos.DailyJournalResponse getJournal(

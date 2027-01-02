@@ -2,6 +2,9 @@ package com.nhom12.nutrition.alert;
 
 import com.nhom12.nutrition.auth.CurrentUser;
 import com.nhom12.nutrition.auth.Role;
+import com.nhom12.nutrition.communication.NotificationOutboxService;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.healthmetric.VitalKind;
 import com.nhom12.nutrition.shared.error.BusinessException;
 import java.time.Clock;
@@ -18,15 +21,21 @@ import org.springframework.transaction.annotation.Transactional;
 public class AlertService {
 
     private final AlertStore store;
+    private final NotificationOutboxService notificationOutboxService;
     private final Clock clock;
 
     @Autowired
-    public AlertService(AlertStore store) {
-        this(store, Clock.systemUTC());
+    public AlertService(AlertStore store, NotificationOutboxService notificationOutboxService) {
+        this(store, notificationOutboxService, Clock.systemUTC());
     }
 
     AlertService(AlertStore store, Clock clock) {
+        this(store, null, clock);
+    }
+
+    AlertService(AlertStore store, NotificationOutboxService notificationOutboxService, Clock clock) {
         this.store = store;
+        this.notificationOutboxService = notificationOutboxService;
         this.clock = clock;
     }
 
@@ -134,6 +143,10 @@ public class AlertService {
         }
         Instant ackTime = now.isBefore(alert.occurredAt()) ? alert.occurredAt() : now;
         store.acknowledgeAlert(alertId, user.clinicianId(), user.userId(), ackTime);
+        if (notificationOutboxService != null && alert.patientId() != null) {
+            notificationOutboxService.enqueue(
+                    alert.patientId(), Channel.IN_APP, "ALERT_ACKNOWLEDGED:" + alertId, Source.ALERT, alertId);
+        }
         return store.findAlertById(alertId, clock.instant()).orElseThrow();
     }
 
@@ -154,6 +167,10 @@ public class AlertService {
         Instant minTime = alert.acknowledgedAt() != null ? alert.acknowledgedAt() : alert.occurredAt();
         Instant resolveTime = now.isBefore(minTime) ? minTime : now;
         store.resolveAlert(alertId, user.clinicianId(), user.userId(), req.resolution().trim(), resolveTime);
+        if (notificationOutboxService != null && alert.patientId() != null) {
+            notificationOutboxService.enqueue(
+                    alert.patientId(), Channel.IN_APP, "ALERT_RESOLVED:" + alertId, Source.ALERT, alertId);
+        }
         return store.findAlertById(alertId, clock.instant()).orElseThrow();
     }
 

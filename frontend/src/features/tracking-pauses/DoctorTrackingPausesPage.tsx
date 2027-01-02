@@ -1,14 +1,26 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, PauseCircle, PlayCircle, XCircle } from 'lucide-react'
+import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
-import { getMyDoctorPatients, resumeMyAssignment } from '@/features/assignments/api'
+import {
+  getActiveAssignments,
+  getMyDoctorPatients,
+  resumeHeadDoctorAssignment,
+  resumeMyAssignment,
+} from '@/features/assignments/api'
 import { ApiError } from '@/services/apiClient'
-import { createTrackingPause, decideTrackingPause, listDoctorPauses } from './api'
+import { formatDateDMY } from '@/utils/format'
+import {
+  createTrackingPause,
+  decideTrackingPause,
+  listDoctorPauses,
+  listHeadDoctorPauses,
+} from './api'
 import { pauseStatusMeta, todayInVietnamIso } from './status'
 import type { PauseDecision, TrackingPauseResponse, TrackingPauseStatus } from './types'
 
@@ -26,12 +38,9 @@ const ASSIGNMENT_STATUS_LABELS: Record<string, string> = {
   WAITING_CAPACITY: 'Chờ suất',
 }
 
-function formatDateVi(iso: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
-}
-
 export function DoctorTrackingPausesPage() {
+  const { user } = useAuth()
+  const isHeadDoctor = user?.role === 'HEAD_DOCTOR'
   const toast = useToast()
   const queryClient = useQueryClient()
   const today = todayInVietnamIso()
@@ -47,13 +56,29 @@ export function DoctorTrackingPausesPage() {
   const [emergencyError, setEmergencyError] = useState<string | null>(null)
 
   const pausesQuery = useQuery({
-    queryKey: ['doctor-tracking-pauses', statusFilter],
-    queryFn: () => listDoctorPauses(statusFilter),
+    queryKey: ['doctor-tracking-pauses', user?.role, statusFilter],
+    queryFn: () =>
+      isHeadDoctor
+        ? listHeadDoctorPauses(statusFilter, 0, 100).then(page => page.content)
+        : listDoctorPauses(statusFilter),
   })
 
   const myPatientsQuery = useQuery({
-    queryKey: ['doctor-my-patients-all'],
-    queryFn: () => getMyDoctorPatients(0, 100),
+    queryKey: ['doctor-my-patients-all', user?.role],
+    queryFn: () =>
+      isHeadDoctor
+        ? getActiveAssignments().then(items =>
+            items.map(a => ({
+              assignmentId: a.assignmentId,
+              patientId: a.patientId,
+              patientCode: a.patientCode,
+              fullName: a.patientFullName,
+              status: a.status,
+              activeSlot: a.activeSlot,
+              startedAt: a.startedAt,
+            })),
+          )
+        : getMyDoctorPatients(0, 100).then(page => page.content),
   })
 
   async function refreshAll() {
@@ -62,6 +87,7 @@ export function DoctorTrackingPausesPage() {
       queryClient.invalidateQueries({ queryKey: ['doctor-my-patients-all'] }),
       queryClient.invalidateQueries({ queryKey: ['my-tracked-patients'] }),
       queryClient.invalidateQueries({ queryKey: ['my-doctor-dashboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['active-assignments'] }),
     ])
   }
 
@@ -108,7 +134,9 @@ export function DoctorTrackingPausesPage() {
 
   const resumeMutation = useMutation({
     mutationFn: (assignmentId: string) =>
-      resumeMyAssignment(assignmentId, 'Bác sĩ phục hồi theo dõi'),
+      isHeadDoctor
+        ? resumeHeadDoctorAssignment(assignmentId, 'Trưởng khoa phục hồi theo dõi')
+        : resumeMyAssignment(assignmentId, 'Bác sĩ phục hồi theo dõi'),
     onSuccess: async res => {
       toast(
         res.status === 'TRACKING'
@@ -145,6 +173,10 @@ export function DoctorTrackingPausesPage() {
       setEmergencyError('Khoảng ngày tạm dừng không hợp lệ.')
       return
     }
+    if (emergencyStart < today) {
+      setEmergencyError('Ngày bắt đầu phải từ hôm nay trở đi.')
+      return
+    }
     if (emergencyReason.trim().length < 3) {
       setEmergencyError('Vui lòng nhập lý do tạm dừng khẩn cấp.')
       return
@@ -163,7 +195,7 @@ export function DoctorTrackingPausesPage() {
 
   if (firstError) {
     if (firstError instanceof ApiError && firstError.response.status === 403) {
-      return <ForbiddenState home="/doctor" />
+      return <ForbiddenState home={isHeadDoctor ? '/head-doctor' : '/doctor'} />
     }
     const msg =
       firstError instanceof ApiError ? firstError.message : 'Không tải được dữ liệu tạm dừng.'
@@ -179,7 +211,7 @@ export function DoctorTrackingPausesPage() {
   }
 
   const pauses = pausesQuery.data ?? []
-  const myPatients = myPatientsQuery.data?.content ?? []
+  const myPatients = myPatientsQuery.data ?? []
   const trackingPatients = myPatients.filter(p => p.status === 'TRACKING')
   const resumablePatients = myPatients.filter(
     p => p.status === 'PAUSED' || p.status === 'AUTO_SUSPENDED' || p.status === 'WAITING_CAPACITY',
@@ -242,7 +274,7 @@ export function DoctorTrackingPausesPage() {
                         </span>
                       </h2>
                       <p className="text-xs font-semibold text-pine">
-                        Từ {formatDateVi(item.startDate)} đến {formatDateVi(item.endDate)}
+                        Từ {formatDateDMY(item.startDate)} đến {formatDateDMY(item.endDate)}
                       </p>
                     </div>
                     <StatusBadge label={meta.label} tone={meta.tone} />
@@ -251,6 +283,12 @@ export function DoctorTrackingPausesPage() {
                   <p className="rounded-2xl border border-line bg-cream-soft px-4 py-3 text-sm text-ink">
                     <span className="font-semibold">Lý do:</span> {item.reason}
                   </p>
+
+                  {item.status === 'APPROVED' && item.startDate > today && (
+                    <p className="rounded-xl border border-[#bfdbfe] bg-[#e3eef9] px-3 py-2 text-xs font-medium text-[#1e40af]">
+                      Đã duyệt theo lịch — ca sẽ tự động chuyển sang Tạm dừng từ ngày {formatDateDMY(item.startDate)}.
+                    </p>
+                  )}
 
                   {item.status === 'PENDING' && (
                     <div className="space-y-3 border-t border-line pt-3">
@@ -341,7 +379,7 @@ export function DoctorTrackingPausesPage() {
               </div>
             )}
 
-            <form className="grid gap-3" onSubmit={handleEmergencySubmit}>
+            <form noValidate className="grid gap-3" onSubmit={handleEmergencySubmit}>
               <div className="form-field">
                 <label htmlFor="emergency-patient">Bệnh nhân đang theo dõi</label>
                 <select
@@ -365,6 +403,7 @@ export function DoctorTrackingPausesPage() {
                   <input
                     id="emergency-start"
                     type="date"
+                    min={today}
                     value={emergencyStart}
                     onChange={e => setEmergencyStart(e.target.value)}
                   />
@@ -374,6 +413,7 @@ export function DoctorTrackingPausesPage() {
                   <input
                     id="emergency-end"
                     type="date"
+                    min={today}
                     value={emergencyEnd}
                     onChange={e => setEmergencyEnd(e.target.value)}
                   />

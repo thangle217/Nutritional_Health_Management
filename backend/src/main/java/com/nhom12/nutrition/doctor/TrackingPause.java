@@ -120,6 +120,10 @@ public class TrackingPause {
         return endDate;
     }
 
+    public void setEndDate(LocalDate endDate) {
+        this.endDate = endDate;
+    }
+
     public String getReason() {
         return reason;
     }

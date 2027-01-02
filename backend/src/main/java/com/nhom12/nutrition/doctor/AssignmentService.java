@@ -6,6 +6,9 @@ import com.nhom12.nutrition.audit.SystemSettingRepository;
 import com.nhom12.nutrition.auth.Role;
 import com.nhom12.nutrition.communication.Conversation;
 import com.nhom12.nutrition.communication.ConversationRepository;
+import com.nhom12.nutrition.communication.NotificationOutboxService;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.doctor.AssignmentRepository.DoctorLoadProjection;
 import com.nhom12.nutrition.doctor.dto.ActiveAssignmentItemResponse;
 import com.nhom12.nutrition.doctor.dto.AssignDoctorRequest;
@@ -20,6 +23,7 @@ import com.nhom12.nutrition.intake.PatientIntakeRepository;
 import com.nhom12.nutrition.patient.IntakeStatus;
 import com.nhom12.nutrition.shared.error.BusinessException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -50,6 +54,8 @@ public class AssignmentService {
     private final RowLockService rowLockService;
     private final AuditEventRecorder auditEventRecorder;
     private final AlertHandoffService alertHandoff;
+    private final TrackingPauseRepository trackingPauseRepository;
+    private final NotificationOutboxService notificationOutboxService;
 
     public AssignmentService(
             AssignmentRepository assignmentRepository,
@@ -60,7 +66,9 @@ public class AssignmentService {
             SystemSettingRepository systemSettingRepository,
             RowLockService rowLockService,
             AuditEventRecorder auditEventRecorder,
-            AlertHandoffService alertHandoff
+            AlertHandoffService alertHandoff,
+            TrackingPauseRepository trackingPauseRepository,
+            NotificationOutboxService notificationOutboxService
     ) {
         this.assignmentRepository = assignmentRepository;
         this.clinicianRepository = clinicianRepository;
@@ -71,6 +79,8 @@ public class AssignmentService {
         this.rowLockService = rowLockService;
         this.auditEventRecorder = auditEventRecorder;
         this.alertHandoff = alertHandoff;
+        this.trackingPauseRepository = trackingPauseRepository;
+        this.notificationOutboxService = notificationOutboxService;
     }
 
     @Transactional(readOnly = true)
@@ -196,6 +206,7 @@ public class AssignmentService {
             current.setEndedAt(Instant.now());
             current.setActiveSlot(null);
             assignmentRepository.saveAndFlush(current);
+            closePausesOnTransfer(current.getId(), actorId);
 
             trackingEventRepository.save(TrackingEvent.of(
                     current.getId(),
@@ -261,6 +272,17 @@ public class AssignmentService {
                         "transferred", transferred
                 )
         );
+        String eventKey = (transferred ? "ASSIGNMENT_TRANSFERRED:" : "ASSIGNMENT_CREATED:") + created.getId();
+        notificationOutboxService.enqueue(req.patientId(), Channel.IN_APP, eventKey, Source.WORKFLOW, created.getId());
+        if (!req.doctorId().equals(actorId)) {
+            notificationOutboxService.enqueue(req.doctorId(), Channel.IN_APP, eventKey, Source.WORKFLOW, created.getId());
+        }
+        if (transferred) {
+            UUID previousDoctorId = currentOpt.orElseThrow().getDoctorId();
+            if (!previousDoctorId.equals(actorId)) {
+                notificationOutboxService.enqueue(previousDoctorId, Channel.IN_APP, eventKey, Source.WORKFLOW, created.getId());
+            }
+        }
 
         return new AssignmentResponse(
                 created.getId(),
@@ -283,11 +305,26 @@ public class AssignmentService {
      * chuyển sang {@code WAITING_CAPACITY} với {@code active_slot = NULL}.
      */
     @Transactional
+    public AssignmentResponse resumeAssignmentSystem(UUID assignmentId, String reason) {
+        return resumeAssignmentInternal(assignmentId, null, null, reason, true);
+    }
+
+    @Transactional
     public AssignmentResponse resumeAssignment(
             UUID assignmentId,
             UUID actorId,
             Role actorRole,
             String reason
+    ) {
+        return resumeAssignmentInternal(assignmentId, actorId, actorRole, reason, false);
+    }
+
+    private AssignmentResponse resumeAssignmentInternal(
+            UUID assignmentId,
+            UUID actorId,
+            Role actorRole,
+            String reason,
+            boolean systemActor
     ) {
         Assignment assignment = assignmentRepository.findPatientIdByAssignmentId(assignmentId)
                 .filter(rowLockService::lockPatient)
@@ -304,7 +341,7 @@ public class AssignmentService {
                     "Phân công này đã kết thúc, không thể phục hồi"
             );
         }
-        if (actorRole != Role.HEAD_DOCTOR && !assignment.getDoctorId().equals(actorId)) {
+        if (!systemActor && actorRole != Role.HEAD_DOCTOR && !assignment.getDoctorId().equals(actorId)) {
             throw new AccessDeniedException("Bạn không có quyền phục hồi ca của bác sĩ khác");
         }
         if (assignment.getStatus() != AssignmentStatus.PAUSED
@@ -317,6 +354,7 @@ public class AssignmentService {
             );
         }
 
+        boolean wasPaused = assignment.getStatus() == AssignmentStatus.PAUSED;
         if (!rowLockService.lockActiveClinician(assignment.getDoctorId())) {
             throw new BusinessException(HttpStatus.CONFLICT, "DOCTOR_UNAVAILABLE", "Bác sĩ không còn hoạt động");
         }
@@ -328,6 +366,8 @@ public class AssignmentService {
                         AssignmentStatus.TRACKING
                 );
 
+        TrackingEvent savedEvent;
+        String eventPrefix;
         if (activeAssignments.size() < maxSlots) {
             short freeSlot = findSmallestFreeSlot(activeAssignments, maxSlots);
             assignment.setStatus(AssignmentStatus.TRACKING);
@@ -342,7 +382,7 @@ public class AssignmentService {
                 );
             }
 
-            trackingEventRepository.save(TrackingEvent.of(
+            savedEvent = trackingEventRepository.save(TrackingEvent.of(
                     assignment.getId(),
                     TrackingEventType.RESUMED,
                     actorId,
@@ -360,12 +400,13 @@ public class AssignmentService {
                             "activeSlot", freeSlot
                     )
             );
+            eventPrefix = "ASSIGNMENT_RESUMED:";
         } else {
             assignment.setStatus(AssignmentStatus.WAITING_CAPACITY);
             assignment.setActiveSlot(null);
             assignment = assignmentRepository.saveAndFlush(assignment);
 
-            trackingEventRepository.save(TrackingEvent.of(
+            savedEvent = trackingEventRepository.save(TrackingEvent.of(
                     assignment.getId(),
                     TrackingEventType.WAITING_CAPACITY,
                     actorId,
@@ -380,6 +421,20 @@ public class AssignmentService {
                     reason,
                     Map.of("doctorId", assignment.getDoctorId().toString())
             );
+            eventPrefix = "ASSIGNMENT_WAITING_CAPACITY:";
+        }
+
+        if (wasPaused && !systemActor) {
+            truncateOverlappingApprovedPauses(assignment.getId());
+        }
+
+        UUID eventId = savedEvent != null && savedEvent.getId() != null ? savedEvent.getId() : UUID.randomUUID();
+        String eventKey = eventPrefix + assignment.getId() + ":" + eventId;
+        notificationOutboxService.enqueue(
+                assignment.getPatientId(), Channel.IN_APP, eventKey, Source.TRACKING_PAUSE, assignment.getId());
+        if (actorId == null || !actorId.equals(assignment.getDoctorId())) {
+            notificationOutboxService.enqueue(
+                    assignment.getDoctorId(), Channel.IN_APP, eventKey, Source.TRACKING_PAUSE, assignment.getId());
         }
 
         UUID conversationId = conversationRepository.findByAssignmentId(assignment.getId())
@@ -399,6 +454,49 @@ public class AssignmentService {
                 conversationId,
                 false
         );
+    }
+
+    private void closePausesOnTransfer(UUID assignmentId, UUID actorId) {
+        Instant now = Instant.now();
+        List<TrackingPause> pendingPauses = trackingPauseRepository.findByAssignmentIdAndStatus(
+                assignmentId, TrackingPauseStatus.PENDING);
+        for (TrackingPause pending : pendingPauses) {
+            pending.setStatus(TrackingPauseStatus.REJECTED);
+            pending.setReviewedBy(actorId);
+            pending.setReviewedAt(now);
+            pending.setReviewNote("Đơn tạm dừng được đóng tự động do điều chuyển bác sĩ");
+            trackingPauseRepository.save(pending);
+        }
+
+        LocalDate today = LocalDate.now(TrackingPauseService.VN_ZONE);
+        List<TrackingPause> approvedPauses = trackingPauseRepository
+                .findByAssignmentIdAndStatusAndEndDateGreaterThanEqual(
+                        assignmentId, TrackingPauseStatus.APPROVED, today);
+        for (TrackingPause tp : approvedPauses) {
+            if (tp.getStartDate().isBefore(today)) {
+                tp.setEndDate(today.minusDays(1));
+            } else {
+                tp.setStatus(TrackingPauseStatus.WITHDRAWN);
+                tp.setReviewNote("Kỳ tạm dừng được đóng do điều chuyển bác sĩ — vui lòng tạo lại nếu cần");
+            }
+            trackingPauseRepository.save(tp);
+        }
+    }
+
+    private void truncateOverlappingApprovedPauses(UUID assignmentId) {
+        LocalDate today = LocalDate.now(TrackingPauseService.VN_ZONE);
+        List<TrackingPause> activeOrFuture = trackingPauseRepository
+                .findByAssignmentIdAndStatusAndEndDateGreaterThanEqual(
+                        assignmentId, TrackingPauseStatus.APPROVED, today);
+        for (TrackingPause tp : activeOrFuture) {
+            if (tp.getStartDate().isBefore(today)) {
+                tp.setEndDate(today.minusDays(1));
+            } else {
+                tp.setStatus(TrackingPauseStatus.WITHDRAWN);
+                tp.setReviewNote("Đã kết thúc sớm do phục hồi theo dõi");
+            }
+            trackingPauseRepository.save(tp);
+        }
     }
 
     private short findSmallestFreeSlot(List<Assignment> activeAssignments, int maxSlots) {

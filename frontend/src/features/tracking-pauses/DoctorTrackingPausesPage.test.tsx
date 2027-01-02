@@ -94,6 +94,47 @@ it('requires note when rejecting and approves pending pause', async () => {
   })
 })
 
+it('blocks past start date in emergency pause form', async () => {
+  const fetchMock = vi.fn<typeof fetch>(async input => {
+    const url = String(input)
+    if (url.includes('/doctors/me/patients')) {
+      return jsonResponse({
+        content: [
+          {
+            assignmentId: 'a-1',
+            patientId: 'p-1',
+            patientCode: 1002,
+            fullName: 'Lê Thị C',
+            status: 'TRACKING',
+            activeSlot: 1,
+            startedAt: '2026-12-01T00:00:00Z',
+          },
+        ],
+        page: 0,
+        size: 100,
+        totalElements: 1,
+        totalPages: 1,
+      })
+    }
+    return jsonResponse([])
+  })
+  vi.stubGlobal('fetch', fetchMock)
+
+  const user = userEvent.setup()
+  renderPage()
+
+  expect(await screen.findByText('Tạo tạm dừng khẩn cấp')).toBeInTheDocument()
+  await user.selectOptions(screen.getByLabelText('Bệnh nhân đang theo dõi'), 'p-1')
+  const startInput = screen.getByLabelText('Từ ngày')
+  await user.clear(startInput)
+  await user.type(startInput, '2020-01-01')
+  await user.type(screen.getByLabelText('Lý do lâm sàng / khẩn cấp'), 'Nhập viện')
+  await user.click(screen.getByRole('button', { name: 'Áp dụng Tạm dừng khẩn cấp' }))
+
+  expect(await screen.findByText('Ngày bắt đầu phải từ hôm nay trở đi.')).toBeInTheDocument()
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+})
+
 it('renders ForbiddenState on 403', async () => {
   const fetchMock = vi.fn<typeof fetch>(async () =>
     jsonResponse({ status: 403, code: 'FORBIDDEN', message: 'Forbidden' }, 403),

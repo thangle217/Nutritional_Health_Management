@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Pill, Trash2 } from 'lucide-react'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
@@ -204,16 +205,24 @@ export function MedicationsSection({ patientId, readOnly = false }: { patientId?
                 )}
               </div>
               {!readOnly && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="min-h-8 px-2 py-1 text-xs text-destructive"
-                  aria-label={`Ngưng thuốc ${m.medicationName}`}
-                  disabled={removeMutation.isPending}
-                  onClick={() => removeMutation.mutate(m.id)}
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                </Button>
+                <ConfirmDialog
+                  trigger={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="min-h-8 px-2 py-1 text-xs text-destructive"
+                      aria-label={`Ngưng thuốc ${m.medicationName}`}
+                      disabled={removeMutation.isPending}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </Button>
+                  }
+                  title={`Ngưng theo dõi thuốc ${m.medicationName}?`}
+                  description="Thuốc sẽ được đánh dấu ngừng dùng trong hồ sơ kê khai và không còn kích hoạt cảnh báo tương tác thực phẩm mới."
+                  confirmLabel="Xác nhận ngưng"
+                  confirmVariant="danger"
+                  onConfirm={() => removeMutation.mutate(m.id)}
+                />
               )}
             </li>
           ))}

@@ -3,6 +3,9 @@ package com.nhom12.nutrition.doctor;
 import com.nhom12.nutrition.auth.AppUser;
 import com.nhom12.nutrition.auth.AppUserRepository;
 import com.nhom12.nutrition.auth.Role;
+import com.nhom12.nutrition.communication.NotificationOutboxService;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Channel;
+import com.nhom12.nutrition.communication.NotificationOutboxService.Source;
 import com.nhom12.nutrition.doctor.dto.CreateTrackingPauseRequest;
 import com.nhom12.nutrition.doctor.dto.PageResponse;
 import com.nhom12.nutrition.doctor.dto.TrackingPauseDecisionRequest;
@@ -39,6 +42,7 @@ public class TrackingPauseService {
     private final RowLockService rowLockService;
     private final AssignmentAccessGuard assignmentAccessGuard;
     private final AuditEventRecorder auditEventRecorder;
+    private final NotificationOutboxService notificationOutboxService;
 
     public TrackingPauseService(
             TrackingPauseRepository trackingPauseRepository,
@@ -48,7 +52,8 @@ public class TrackingPauseService {
             AppUserRepository appUserRepository,
             RowLockService rowLockService,
             AssignmentAccessGuard assignmentAccessGuard,
-            AuditEventRecorder auditEventRecorder
+            AuditEventRecorder auditEventRecorder,
+            NotificationOutboxService notificationOutboxService
     ) {
         this.trackingPauseRepository = trackingPauseRepository;
         this.assignmentRepository = assignmentRepository;
@@ -58,6 +63,7 @@ public class TrackingPauseService {
         this.rowLockService = rowLockService;
         this.assignmentAccessGuard = assignmentAccessGuard;
         this.auditEventRecorder = auditEventRecorder;
+        this.notificationOutboxService = notificationOutboxService;
     }
 
     @Transactional(readOnly = true)
@@ -154,6 +160,13 @@ public class TrackingPauseService {
                     "Bạn đang có một đơn xin tạm dừng chờ duyệt"
             );
         }
+        if (trackingPauseRepository.existsOverlappingApproved(assignment.getId(), startDate, endDate)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "OVERLAPPING_PAUSE_DATES",
+                    "Khoảng ngày tạm dừng bị trùng với kỳ tạm dừng đã được duyệt"
+            );
+        }
 
         TrackingPause saved = trackingPauseRepository.save(TrackingPause.requested(
                 patientId,
@@ -171,6 +184,7 @@ public class TrackingPauseService {
                 endDate,
                 reason
         ));
+        notifyPause(assignment.getDoctorId(), "PAUSE_REQUESTED:" + saved.getId(), saved.getId());
         return toResponse(saved);
     }
 
@@ -181,6 +195,14 @@ public class TrackingPauseService {
             LocalDate endDate,
             String reason
     ) {
+        LocalDate today = LocalDate.now(VN_ZONE);
+        if (startDate.isBefore(today)) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "PAUSE_START_IN_PAST",
+                    "Ngày bắt đầu tạm dừng phải từ hôm nay trở đi"
+            );
+        }
         boolean found = rowLockService.lockPatient(patientId);
         if (actor.role() == Role.DOCTOR) {
             assignmentAccessGuard.requireActiveDoctor(actor.userId(), patientId);
@@ -203,10 +225,26 @@ public class TrackingPauseService {
                     "Chỉ có thể tạm dừng khẩn cấp khi ca đang ở trạng thái TRACKING"
             );
         }
-
+        if (trackingPauseRepository.existsOverlappingApproved(assignment.getId(), startDate, endDate)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "OVERLAPPING_PAUSE_DATES",
+                    "Khoảng ngày tạm dừng bị trùng với kỳ tạm dừng đã được duyệt"
+            );
+        }
         applyPause(assignment, startDate, endDate);
 
         Instant now = Instant.now();
+        List<TrackingPause> pendingPauses = trackingPauseRepository.findByAssignmentIdAndStatus(
+                assignment.getId(), TrackingPauseStatus.PENDING);
+        for (TrackingPause pending : pendingPauses) {
+            pending.setStatus(TrackingPauseStatus.REJECTED);
+            pending.setReviewedBy(actor.userId());
+            pending.setReviewedAt(now);
+            pending.setReviewNote("Đã thay thế bởi quyết định tạm dừng khẩn cấp");
+            trackingPauseRepository.save(pending);
+        }
+
         TrackingPause saved = trackingPauseRepository.save(TrackingPause.emergencyApproved(
                 patientId,
                 assignment.getId(),
@@ -233,6 +271,10 @@ public class TrackingPauseService {
                 reason,
                 Map.of("assignmentId", assignment.getId().toString())
         );
+        notifyPause(patientId, "PAUSE_APPROVED:" + saved.getId(), saved.getId());
+        if (!actor.userId().equals(assignment.getDoctorId())) {
+            notifyPause(assignment.getDoctorId(), "PAUSE_APPROVED:" + saved.getId(), saved.getId());
+        }
         return toResponse(saved);
     }
 
@@ -255,7 +297,14 @@ public class TrackingPauseService {
             );
         }
         pause.setStatus(TrackingPauseStatus.WITHDRAWN);
-        return toResponse(trackingPauseRepository.save(pause));
+        TrackingPause saved = trackingPauseRepository.save(pause);
+        assignmentRepository.findById(pause.getAssignmentId())
+                .ifPresent(assignment -> notifyPause(
+                        assignment.getDoctorId(),
+                        "PAUSE_WITHDRAWN:" + saved.getId(),
+                        saved.getId()
+                ));
+        return toResponse(saved);
     }
 
     @Transactional
@@ -306,6 +355,14 @@ public class TrackingPauseService {
                         "Phân công không còn ở trạng thái TRACKING để tạm dừng"
                 );
             }
+            if (trackingPauseRepository.existsOverlappingApproved(
+                    assignment.getId(), pause.getStartDate(), pause.getEndDate())) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "OVERLAPPING_PAUSE_DATES",
+                        "Khoảng ngày tạm dừng bị trùng với kỳ tạm dừng đã được duyệt"
+                );
+            }
             applyPause(assignment, pause.getStartDate(), pause.getEndDate());
 
             pause.setStatus(TrackingPauseStatus.APPROVED);
@@ -331,6 +388,10 @@ public class TrackingPauseService {
                     req.reviewNote(),
                     Map.of("assignmentId", assignment.getId().toString())
             );
+            notifyPause(pause.getPatientId(), "PAUSE_APPROVED:" + saved.getId(), saved.getId());
+            if (!actor.userId().equals(assignment.getDoctorId())) {
+                notifyPause(assignment.getDoctorId(), "PAUSE_APPROVED:" + saved.getId(), saved.getId());
+            }
             return toResponse(saved);
         }
 
@@ -357,6 +418,16 @@ public class TrackingPauseService {
                 req.reviewNote(),
                 Map.of("assignmentId", pause.getAssignmentId().toString())
         );
+        notifyPause(pause.getPatientId(), "PAUSE_REJECTED:" + saved.getId(), saved.getId());
+        if (actor.role() == Role.HEAD_DOCTOR) {
+            assignmentRepository.findById(pause.getAssignmentId())
+                    .filter(assignment -> !actor.userId().equals(assignment.getDoctorId()))
+                    .ifPresent(assignment -> notifyPause(
+                            assignment.getDoctorId(),
+                            "PAUSE_REJECTED:" + saved.getId(),
+                            saved.getId()
+                    ));
+        }
         return toResponse(saved);
     }
 
@@ -365,9 +436,29 @@ public class TrackingPauseService {
         rowLockService.lockPatient(patientId);
         LocalDate today = LocalDate.now(VN_ZONE);
         if (trackingPauseRepository.duePatients(today, patientId).isEmpty()) return;
+        List<TrackingPause> duePauses = trackingPauseRepository.findDueApprovedPausesForTrackingAssignments(today)
+                .stream()
+                .filter(p -> patientId.equals(p.getPatientId()))
+                .toList();
         assignmentRepository.findByPatientIdAndEndedAtIsNull(patientId).ifPresent(assignment -> {
             rowLockService.lockClinician(assignment.getDoctorId());
+            if (assignment.getStatus() != AssignmentStatus.TRACKING) return;
             applyPause(assignment, today, today);
+            if (!duePauses.isEmpty()) {
+                for (TrackingPause pause : duePauses) {
+                    trackingEventRepository.save(TrackingEvent.forPause(
+                            assignment.getId(),
+                            TrackingEventType.PAUSE_APPROVED,
+                            null,
+                            pause.getStartDate(),
+                            pause.getEndDate(),
+                            "Tự động kích hoạt kỳ tạm dừng theo lịch đã duyệt"
+                    ));
+                    String eventKey = "PAUSE_STARTED:" + pause.getId();
+                    notifyPause(pause.getPatientId(), eventKey, pause.getId());
+                    notifyPause(assignment.getDoctorId(), eventKey, pause.getId());
+                }
+            }
         });
     }
 
@@ -380,6 +471,12 @@ public class TrackingPauseService {
             assignment.setStatus(AssignmentStatus.PAUSED);
             assignment.setActiveSlot(null);
             assignmentRepository.saveAndFlush(assignment);
+        }
+    }
+
+    private void notifyPause(UUID recipientId, String eventKey, UUID sourceId) {
+        if (recipientId != null && sourceId != null) {
+            notificationOutboxService.enqueue(recipientId, Channel.IN_APP, eventKey, Source.TRACKING_PAUSE, sourceId);
         }
     }
 

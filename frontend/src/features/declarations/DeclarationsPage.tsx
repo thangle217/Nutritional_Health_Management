@@ -7,6 +7,7 @@ import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { apiClient, ApiError } from '@/services/apiClient'
+import { formatDateDMY } from '@/utils/format'
 import { MedicationsSection } from './MedicationsSection'
 
 type Row = Record<string, unknown>
@@ -41,11 +42,6 @@ const SAFETY_STATE_LABELS: Record<string, string> = {
 
 const message = (e: unknown) => (e ? (e as Error).message : '')
 
-function formatDateVi(iso: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
-}
-
 export function DeclarationsPage() {
   const { user } = useAuth()
   const toast = useToast()
@@ -57,6 +53,7 @@ export function DeclarationsPage() {
   const [severity, setSeverity] = useState('UNKNOWN')
   const [catalogId, setCatalogId] = useState('')
   const [patientFilter, setPatientFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState(user?.role === 'HEAD_DOCTOR' ? 'OPEN' : 'ALL')
   const [formError, setFormError] = useState<string | null>(null)
   const [reviewReplies, setReviewReplies] = useState<Record<string, string>>({})
   const [reviewSeverities, setReviewSeverities] = useState<Record<string, string>>({})
@@ -65,8 +62,9 @@ export function DeclarationsPage() {
   const [safetyError, setSafetyError] = useState<string | null>(null)
 
   const query = useQuery({
-    queryKey: ['declarations', user?.role],
-    queryFn: () => apiClient<Row[]>(patient ? '/patients/me/declarations' : '/declarations'),
+    queryKey: ['declarations', user?.role, statusFilter],
+    queryFn: () =>
+      apiClient<Row[]>(patient ? '/patients/me/declarations' : `/declarations?status=${statusFilter}`),
     enabled: Boolean(user),
   })
 
@@ -172,8 +170,37 @@ export function DeclarationsPage() {
         )}
       </header>
 
+      {!patient && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc trạng thái khai báo">
+          {([
+            { value: 'OPEN', label: 'Chờ duyệt & Cần bổ sung' },
+            { value: 'CONFIRMED', label: 'Đã xác nhận' },
+            { value: 'DECLINED', label: 'Từ chối' },
+            { value: 'ALL', label: 'Tất cả' },
+          ] as const).map(opt => {
+            const active = statusFilter === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setStatusFilter(opt.value)}
+                className={`rounded-full border px-4 py-1.5 text-xs font-bold transition ${
+                  active
+                    ? 'border-pine bg-pine text-paper'
+                    : 'border-line bg-cream-soft text-ink hover:border-pine'
+                }`}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       {patient && (
         <form
+          noValidate
           className="feature-card grid gap-3"
           onSubmit={e => {
             e.preventDefault()
@@ -240,9 +267,9 @@ export function DeclarationsPage() {
             />
           </div>
           <div className="flex flex-wrap items-center gap-3">
-              <Button disabled={create.isPending || (!catalogId && !description.trim())}>
-                {create.isPending ? 'Đang gửi…' : 'Gửi khai báo'}
-              </Button>
+            <Button disabled={create.isPending || (!catalogId && !description.trim())}>
+              {create.isPending ? 'Đang gửi…' : 'Gửi khai báo'}
+            </Button>
             {!catalogId && !description.trim() && (
               <span className="text-xs text-quiet">Chọn một mục trong danh mục hoặc nhập mô tả để gửi khai báo.</span>
             )}
@@ -348,20 +375,17 @@ export function DeclarationsPage() {
               <article className="feature-card flex flex-wrap items-center justify-between gap-3" key={String(item.id)}>
                 <div className="min-w-[200px] flex-1">
                   <strong className="text-ink">
-                    {item.patientName ? `${String(item.patientName)} — ` : ''}Ngày {formatDateVi(String(item.planDate))}
+                    {item.patientName ? `${String(item.patientName)} — ` : ''}Ngày {formatDateDMY(String(item.planDate))}
                   </strong>
                   <p className="text-sm text-quiet">
                     Trạng thái: {SAFETY_STATE_LABELS[String(item.state)] ?? String(item.state)}
                   </p>
                 </div>
-                <input
-                  className="min-h-10 min-w-[220px] flex-1 rounded-xl border border-input bg-cream px-3 text-xs text-ink"
-                  placeholder="Nhập kết luận xử lý (bắt buộc)..."
-                  value={safetyResolutions[String(item.id)] ?? ''}
-                  onChange={e => setSafetyResolutions(prev => ({ ...prev, [String(item.id)]: e.target.value }))}
-                />
-                <Button
-                  onClick={() => {
+                <form
+                  noValidate
+                  className="flex flex-1 flex-wrap items-center gap-2"
+                  onSubmit={e => {
+                    e.preventDefault()
                     const text = (safetyResolutions[String(item.id)] ?? '').trim()
                     if (!text) {
                       setSafetyError('Vui lòng nhập kết luận xử lý trước khi đóng rà soát.')
@@ -370,8 +394,16 @@ export function DeclarationsPage() {
                     resolve.mutate({ id: String(item.id), resolution: text })
                   }}
                 >
-                  Đóng rà soát
-                </Button>
+                  <input
+                    className="min-h-10 min-w-[220px] flex-1 rounded-xl border border-input bg-cream px-3 text-xs text-ink"
+                    placeholder="Nhập kết luận xử lý (bắt buộc)..."
+                    value={safetyResolutions[String(item.id)] ?? ''}
+                    onChange={e => setSafetyResolutions(prev => ({ ...prev, [String(item.id)]: e.target.value }))}
+                  />
+                  <Button type="submit">
+                    Đóng rà soát
+                  </Button>
+                </form>
               </article>
             ))
           )}

@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/app/authContext'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { FoodCombobox, type FoodComboboxOption } from '@/components/shared/FoodCombobox'
 import { StatusBadge } from '@/components/StatusBadge'
 import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from '@/components/ViewState'
 import { apiClient, ApiError } from '@/services/apiClient'
+import { calculateFoodNutrition, formatUnitLabel, getAllowedFoodUnits, type CalculableFood } from '@/utils/nutritionCalc'
 
 interface TemplateItem {
   id: string
@@ -78,7 +80,7 @@ export function TemplatesPage() {
 
   const foods = useQuery({
     queryKey: ['template-foods'],
-    queryFn: () => apiClient<Array<Record<string, unknown>>>('/foods'),
+    queryFn: () => apiClient<CalculableFood[]>('/foods'),
   })
 
   const create = useMutation({
@@ -148,6 +150,16 @@ export function TemplatesPage() {
 
   const rows = query.data ?? []
   const editableTemplates = rows.filter(r => r.status === 'IN_REVIEW')
+  const allFoods = foods.data ?? []
+  const foodById = new Map(allFoods.map(f => [f.id, f]))
+  const foodOptions: FoodComboboxOption[] = allFoods.map(f => ({
+    id: f.id,
+    name: f.name,
+    meta: f.kcal != null ? `${Math.round(Number(f.kcal))} kcal / ${Number(f.baseQuantity ?? 100)} ${formatUnitLabel(String(f.baseUnit ?? 'G'))}` : undefined,
+  }))
+  const selectedFood = foodById.get(foodVersionId)
+  const allowedUnits = getAllowedFoodUnits(selectedFood)
+  const previewNutrition = calculateFoodNutrition(selectedFood, Number(quantity), unit)
   const mutationError = formError
 
   return (
@@ -237,36 +249,46 @@ export function TemplatesPage() {
                   </select>
                 </div>
                 <div className="form-field lg:col-span-2">
-                  <label htmlFor="tpl-food">Món ăn</label>
-                  <select
+                  <label htmlFor="tpl-food">Tìm &amp; chọn món ăn</label>
+                  <FoodCombobox
                     id="tpl-food"
-                    className={fieldInput}
+                    ariaLabel="Món ăn"
+                    options={foodOptions}
                     value={foodVersionId}
-                disabled={foods.isPending || foods.isError}
-                    onChange={e => {
-                      const nextId = e.target.value
+                    placeholder={`Gõ tên món để tìm và chọn (${foodOptions.length} món)...`}
+                    onChange={nextId => {
                       setFoodVersionId(nextId)
-                      const selected = (foods.data ?? []).find(f => String(f.id) === nextId)
+                      const selected = foodById.get(nextId)
                       if (selected?.baseUnit) {
                         setUnit(String(selected.baseUnit).trim().toUpperCase())
                       }
                     }}
-                  >
-                    <option value="">Chọn món ăn</option>
-                    {(foods.data ?? []).map(f => (
-                      <option key={String(f.id)} value={String(f.id)}>{String(f.name)}</option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div className="form-field">
                   <label htmlFor="tpl-qty">Số lượng</label>
-                  <input id="tpl-qty" type="number" min="0.1" step="0.5" value={quantity} onChange={e => setQuantity(e.target.value)} />
+                  <input id="tpl-qty" type="number" min="0.1" step="any" value={quantity} onChange={e => setQuantity(e.target.value)} />
                 </div>
                 <div className="form-field">
                   <label htmlFor="tpl-unit">Đơn vị</label>
-                  <input id="tpl-unit" value={unit} onChange={e => setUnit(e.target.value)} />
+                  <select id="tpl-unit" className={fieldInput} value={allowedUnits.find(u => u.value.toLowerCase() === unit.toLowerCase())?.value ?? (allowedUnits[0]?.value ?? unit)} onChange={e => setUnit(e.target.value)}>
+                    {allowedUnits.map(opt => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
+              {selectedFood && previewNutrition.kcal != null && (
+                <p className="rounded-xl border border-pine/25 bg-mint-soft/50 px-3 py-2 text-xs font-semibold text-ink tabular-nums">
+                  Dự tính dinh dưỡng:{' '}
+                  <strong className="text-pine">≈ {previewNutrition.kcal} kcal</strong>
+                  {previewNutrition.proteinG != null && <> · Đạm {previewNutrition.proteinG}g</>}
+                  {previewNutrition.carbG != null && <> · Tinh bột {previewNutrition.carbG}g</>}
+                  {previewNutrition.sugarG != null && <> · Đường {previewNutrition.sugarG}g</>}
+                  {previewNutrition.fatG != null && <> · Béo {previewNutrition.fatG}g</>}
+                  {previewNutrition.sodiumMg != null && <> · Natri {previewNutrition.sodiumMg} mg</>}
+                </p>
+              )}
               {foods.isPending && <p className="text-xs text-quiet" role="status">Đang tải danh sách món ăn…</p>}
               {foods.isError && (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900" role="alert">
@@ -362,14 +384,22 @@ export function TemplatesPage() {
                         <span className="flex items-center gap-2 font-semibold text-pine tabular-nums">
                           <span>{it.quantity} {it.unit.toLowerCase()}</span>
                           {row.status === 'IN_REVIEW' && (
-                            <button
-                              type="button"
-                              className="text-xs font-semibold text-destructive underline"
-                              disabled={deleteItem.isPending}
-                              onClick={() => deleteItem.mutate({ tplVersionId: row.id, itemId: it.id })}
-                            >
-                              Xóa
-                            </button>
+                            <ConfirmDialog
+                              trigger={
+                                <button
+                                  type="button"
+                                  className="text-xs font-semibold text-destructive underline"
+                                  disabled={deleteItem.isPending}
+                                >
+                                  Xóa
+                                </button>
+                              }
+                              title={`Xóa món "${it.foodName ?? 'này'}" khỏi thực đơn mẫu?`}
+                              description={`Món ăn sẽ bị gỡ khỏi ngày ${it.dayOffset + 1} (${SLOT_LABELS[it.slot] ?? it.slot}) của thực đơn mẫu đang chỉnh sửa.`}
+                              confirmLabel="Xóa món"
+                              confirmVariant="danger"
+                              onConfirm={() => deleteItem.mutate({ tplVersionId: row.id, itemId: it.id })}
+                            />
                           )}
                         </span>
                       </li>

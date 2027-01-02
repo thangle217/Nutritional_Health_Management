@@ -1,5 +1,5 @@
 import { HealthIllustration } from '@/components/shared/HealthIllustration'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, FilePlus2, Paperclip, PhoneCall, Send, Trash2, Undo2 } from 'lucide-react'
@@ -95,8 +95,11 @@ export function PatientIntakePage() {
     },
   })
 
+  const lastLoadedIntakeIdRef = useRef<string | null>(null)
   useEffect(() => {
     if (!openIntake) return
+    if (openIntake.id === lastLoadedIntakeIdRef.current && editForm.formState.isDirty) return
+    lastLoadedIntakeIdRef.current = openIntake.id
     editForm.reset({
       previouslyExaminedHere: openIntake.previouslyExaminedHere,
       requestedDoctorId: openIntake.requestedDoctorId ?? '',
@@ -148,8 +151,9 @@ export function PatientIntakePage() {
         facilityVisitRef: toNullable(payload.values.facilityVisitRef),
         declarationNotes: toNullable(payload.values.declarationNotes),
       }),
-    onSuccess: async () => {
+    onSuccess: async (_updated, variables) => {
       setActionError(null)
+      editForm.reset(variables.values)
       toast('Đã cập nhật thông tin hồ sơ tiếp nhận.')
       await refreshIntakes()
     },
